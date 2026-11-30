@@ -581,3 +581,135 @@ def test_offline_mode_uses_the_cached_archive(tmp_path, monkeypatch, fake_downlo
 
     assert fake_download == [LITTLEFS_URL]
     assert marker_in(tmp_path / "src-offline") == LITTLEFS_URL
+
+
+# ---------------------------------------------------------------------------
+# Tar extraction fallback for interpreters without tarfile.data_filter.
+# These drive the fallback on any interpreter: the feature flag is turned off
+# and extraction is made to trust every member, as pre-3.12 Python did.
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def no_data_filter(monkeypatch):
+    import ebuild.packages.fetcher as fetcher_module
+
+    monkeypatch.setattr(fetcher_module, "_HAS_TAR_DATA_FILTER", False)
+    if hasattr(tarfile, "fully_trusted_filter"):
+        monkeypatch.setattr(
+            tarfile.TarFile,
+            "extraction_filter",
+            staticmethod(tarfile.fully_trusted_filter),
+            raising=False,
+        )
+
+
+def _tar_with(members):
+    """Build an in-memory tar from (name, kind, payload_or_linkname, mode)."""
+    buf = io.BytesIO()
+    with tarfile.open(fileobj=buf, mode="w") as tar:
+        for name, kind, value, mode in members:
+            info = tarfile.TarInfo(name)
+            info.mode = mode
+            if kind == "dir":
+                info.type = tarfile.DIRTYPE
+                tar.addfile(info)
+            elif kind == "sym":
+                info.type = tarfile.SYMTYPE
+                info.linkname = value
+                tar.addfile(info)
+            elif kind == "lnk":
+                info.type = tarfile.LNKTYPE
+                info.linkname = value
+                tar.addfile(info)
+            else:
+                info.size = len(value)
+                tar.addfile(info, io.BytesIO(value))
+    buf.seek(0)
+    return tarfile.open(fileobj=buf, mode="r")
+
+
+def test_fallback_rejects_escape_through_a_symlink_the_archive_creates(
+    tmp_path, no_data_filter
+):
+    # "l" -> "." is inside, and "l/../x" is inside lexically, but once "l"
+    # exists on disk the second member resolves to the parent directory.
+    dest = tmp_path / "out" / "src"
+    dest.mkdir(parents=True)
+    tar = _tar_with([
+        ("l", "sym", ".", 0o777),
+        ("l/../escaped.txt", "file", b"pwned", 0o644),
+    ])
+    with pytest.raises(FetchError, match="traversal"):
+        PackageFetcher(tmp_path / "dl")._extract_tar(tar, dest)
+    assert not (tmp_path / "out" / "escaped.txt").exists()
+
+
+def test_fallback_rejects_symlink_chained_through_another_symlink(
+    tmp_path, no_data_filter
+):
+    dest = tmp_path / "out" / "src"
+    dest.mkdir(parents=True)
+    tar = _tar_with([
+        ("a", "sym", ".", 0o777),
+        ("l", "sym", "a/..", 0o777),
+        ("l/escaped.txt", "file", b"pwned", 0o644),
+    ])
+    with pytest.raises(FetchError, match="traversal"):
+        PackageFetcher(tmp_path / "dl")._extract_tar(tar, dest)
+    assert not (tmp_path / "out" / "escaped.txt").exists()
+
+
+def test_fallback_resolves_hardlink_targets_from_the_archive_root(
+    tmp_path, no_data_filter
+):
+    # tarfile links a hardlink to <root>/<linkname>, not to a path relative
+    # to the member's directory, so "../../victim" from "a/b/h" is outside.
+    victim = tmp_path / "victim"
+    victim.write_bytes(b"original")
+    dest = tmp_path / "out"
+    dest.mkdir()
+    tar = _tar_with([
+        ("a/b/h", "lnk", "../victim", 0o644),
+    ])
+    with pytest.raises(FetchError, match="traversal"):
+        PackageFetcher(tmp_path / "dl")._extract_tar(tar, dest)
+    assert victim.read_bytes() == b"original"
+
+
+def test_fallback_extracts_a_benign_archive_with_internal_links(
+    tmp_path, no_data_filter
+):
+    dest = tmp_path / "out"
+    dest.mkdir()
+    tar = _tar_with([
+        ("pkg", "dir", None, 0o755),
+        ("pkg/lib", "dir", None, 0o755),
+        ("pkg/lib/real.txt", "file", b"data", 0o644),
+        ("pkg/include", "dir", None, 0o755),
+        ("pkg/include/alias.txt", "sym", "../lib/real.txt", 0o777),
+        ("pkg/hard.txt", "lnk", "pkg/lib/real.txt", 0o644),
+    ])
+    PackageFetcher(tmp_path / "dl")._extract_tar(tar, dest)
+    assert (dest / "pkg" / "include" / "alias.txt").read_bytes() == b"data"
+    assert (dest / "pkg" / "hard.txt").read_bytes() == b"data"
+
+
+def test_fallback_applies_a_read_only_directory_mode_after_its_contents(
+    tmp_path, no_data_filter
+):
+    import os
+    import stat as stat_module
+
+    dest = tmp_path / "out"
+    dest.mkdir()
+    tar = _tar_with([
+        ("ro", "dir", None, 0o555),
+        ("ro/file.txt", "file", b"data", 0o644),
+    ])
+    try:
+        PackageFetcher(tmp_path / "dl")._extract_tar(tar, dest)
+        assert (dest / "ro" / "file.txt").read_bytes() == b"data"
+        assert stat_module.S_IMODE(os.stat(dest / "ro").st_mode) == 0o555
+    finally:
+        os.chmod(dest / "ro", 0o755)
