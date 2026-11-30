@@ -79,10 +79,10 @@ class PackageRecipe:
             raise RecipeError(f"Package '{self.name}' must have a 'version' field.")
         if not self.url:
             raise RecipeError(f"Package '{self.name}' must have a 'url' field.")
-        for field, value in (("package", self.name), ("version", self.version)):
+        for field_name, value in (("package", self.name), ("version", self.version)):
             if not (isinstance(value, str) and self._PATH_COMPONENT_RE.match(value)):
                 raise RecipeError(
-                    f"Package '{self.name}': {field} '{value}' may contain only "
+                    f"Package '{self.name}': {field_name} '{value}' may contain only "
                     f"letters, digits and '._+~-', and must start with a "
                     f"letter or digit."
                 )
