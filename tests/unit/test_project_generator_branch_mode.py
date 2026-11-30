@@ -79,3 +79,25 @@ def test_uncommitted_tracked_changes_are_refused(repo):
         _create_branch(repo)
     assert (repo / "kernel" / "core.c").read_text() == "int edited;\n"
     assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip() != "customer/test"
+
+
+def test_a_submodule_outside_the_manifest_does_not_crash(repo, tmp_path):
+    # git ls-files lists a submodule as its directory path; unlinking it
+    # raised and left the checkout half-stripped on the new branch.
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "lib.c").write_text("int lib;\n")
+    _git(sub, "init", "-q")
+    _git(sub, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "add", "-A")
+    _git(sub, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+         "commit", "-q", "-m", "sub")
+    _git(repo, "-c", "protocol.file.allow=always", "submodule", "add", "-q",
+         str(sub), "extsub")
+    _git(repo, "-c", "user.name=t", "-c", "user.email=t@example.invalid",
+         "commit", "-q", "-m", "add submodule")
+
+    _create_branch(repo)
+
+    assert (repo / "extsub" / "lib.c").exists()
+    assert not (repo / "drivers").exists()
+    assert _git(repo, "rev-parse", "--abbrev-ref", "HEAD").strip() == "customer/test"

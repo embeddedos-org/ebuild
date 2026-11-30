@@ -863,13 +863,18 @@ class EosProjectGenerator:
         # Always keep root-level build files
         keep_files.update(["CMakeLists.txt", "README.md"])
 
-        # Remove tracked files not in the keep set
-        tracked = subprocess.run(
-            ["git", "ls-files", "-z"],
+        # Remove tracked files not in the keep set. Entries are
+        # "<mode> <object> <stage>\t<path>"; a submodule (gitlink, mode
+        # 160000) is a directory and is left to git rather than unlinked.
+        entries = subprocess.run(
+            ["git", "ls-files", "-s", "-z"],
             cwd=str(repo), check=True, capture_output=True, text=True,
         ).stdout.split("\0")
-        for rel in tracked:
-            if not rel or rel in keep_files:
+        for entry in entries:
+            if not entry:
+                continue
+            meta, _, rel = entry.partition("\t")
+            if meta.startswith("160000 ") or rel in keep_files:
                 continue
             if any(rel.startswith(d + "/") or rel == d for d in keep_dirs):
                 continue
