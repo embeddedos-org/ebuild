@@ -180,3 +180,57 @@ def test_to_dict_returns_copies_not_live_lists():
     assert recipe.configure_args == ["--enable-static"]
     assert recipe.build_args == ["VERBOSE=1"]
     assert recipe.install_args == ["DESTDIR=/tmp/stage"]
+
+
+_DIGEST = "sha256:" + "a" * 64
+
+
+@pytest.mark.parametrize("field_name, value", [
+    ("version", "1/../../../../escaped"),
+    ("version", ".."),
+    ("version", "1.0\\..\\x"),
+    ("package", "../evil"),
+    ("package", "a/b"),
+])
+def test_name_and_version_must_be_one_path_component(field_name, value):
+    # Both form the slug that names the download and build directories, and
+    # a remote index supplies them.
+    raw = {
+        "package": "demo", "version": "1.0.0",
+        "url": "https://example.com/demo.tar.gz", "checksum": _DIGEST,
+    }
+    raw[field_name] = value
+    with pytest.raises(RecipeError, match=field_name):
+        parse_recipe(raw)
+
+
+@pytest.mark.parametrize("version", ["1.0.0", "0.4.9.1", "1.0.0-test", "2.0+git1", "1"])
+def test_ordinary_versions_are_accepted(version):
+    recipe = parse_recipe({
+        "package": "demo", "version": version,
+        "url": "https://example.com/demo.tar.gz", "checksum": _DIGEST,
+    })
+    assert recipe.slug == "demo-" + version
+
+
+def test_index_entry_with_a_traversing_version_is_not_written(tmp_path):
+    import json
+    from unittest.mock import MagicMock, patch
+
+    from ebuild.packages.index_sync import IndexSyncManager
+
+    entries = [
+        {"name": "good", "version": "1.0.0",
+         "url": "https://example.com/good.tar.gz", "checksum": _DIGEST},
+        {"name": "evil", "version": "1/../../../../escaped",
+         "url": "https://example.com/evil.tar.gz", "checksum": _DIGEST},
+    ]
+    response = MagicMock()
+    response.headers = {}
+    response.read.return_value = json.dumps(entries).encode()
+    response.__enter__.return_value = response
+    manager = IndexSyncManager(index_dir=tmp_path)
+    with patch("urllib.request.urlopen", return_value=response):
+        result = manager.sync(url="https://example.com/index.json", force=True)
+    assert result.package_count == 1
+    assert sorted(p.name for p in manager.recipes_dir.glob("*.yaml")) == ["good.yaml"]
