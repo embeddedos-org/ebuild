@@ -5,7 +5,7 @@
 
 Both printed "Validation: FAIL ... arch: Architecture is required" and then
 "[ok] ... complete" with exit code 0, so a script or CI job accepted a
-board.yaml with no architecture. generate-project already exits 1 here.
+board.yaml with no architecture. generate-boot already exits 1 here.
 """
 
 import pytest
