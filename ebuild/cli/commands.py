@@ -2013,6 +2013,9 @@ def analyze(log: Logger, input_text: Optional[str], input_file: Optional[str],
         validator = EosConfigValidator()
         result = validator.validate_all(output_dir)
         log.info(result.summary())
+        if not result.valid:
+            log.error("Generated configs failed validation. Fix the hardware description and re-run.")
+            raise SystemExit(1)
 
         log.step("Generating eboot integration files...")
         integrator = EosBootIntegrator(output_dir)
@@ -2651,6 +2654,9 @@ def generate_board(
         validator = EosConfigValidator()
         val_result = validator.validate_all(output_dir)
         log.info(val_result.summary())
+        if not val_result.valid:
+            log.error("Generated configs failed validation. Fix the board description and re-run.")
+            raise SystemExit(1)
 
         # Generate eboot integration files
         log.step("Generating eboot integration files...")
