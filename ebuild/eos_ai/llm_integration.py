@@ -340,9 +340,15 @@ class LLMClient:
         }
 
         data = json.dumps(payload).encode("utf-8")
-        req = urllib.request.Request(
-            url, data=data, headers=self._build_headers(), method="POST"
-        )
+        headers = self._build_headers()
+        authorization = headers.pop("Authorization", None)
+        req = urllib.request.Request(url, data=data, headers=headers, method="POST")
+        if authorization:
+            # urllib copies ordinary headers onto a redirected request, so a
+            # 3xx from the endpoint (or anything in front of it) would hand
+            # the API key to whatever host the Location names. Unredirected
+            # headers are sent on this request only.
+            req.add_unredirected_header("Authorization", authorization)
 
         with urllib.request.urlopen(req, timeout=self.timeout) as resp:
             body = json.loads(_read_limited(resp).decode("utf-8"))
