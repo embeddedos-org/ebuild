@@ -274,6 +274,13 @@ def register_commands(cli_group: click.Group) -> None:
         Passes when --expect matches, or, with no --expect, when the guest
         printed anything and did not exit with a nonzero status.
         """
+        # Checked before the build, which can take minutes: an invalid
+        # pattern otherwise surfaced as a traceback only once QEMU started.
+        if expect:
+            try:
+                re.compile(expect)
+            except re.error as e:
+                raise click.BadParameter(str(e), param_hint="--expect")
         log.header("ebuild — Simulate")
         project_dir = Path.cwd()
         board = platform or _project_board(project_dir)

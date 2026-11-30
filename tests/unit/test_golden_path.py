@@ -226,3 +226,17 @@ def test_sim_on_qemu_cortex_m33_runs_the_fpu_context_test(tmp_path):
             os.environ["EBUILD_EOS_PATH"] = old
     assert r.exit_code == 0, r.output
     assert "0 corrupted" in r.output
+
+
+def test_sim_rejects_an_invalid_expect_pattern_before_building(tmp_path, monkeypatch):
+    # The pattern was compiled only inside run_qemu(), after the whole image
+    # had been built, and re.error escaped as a traceback.
+    def no_build(*args, **kwargs):
+        raise AssertionError("build must not start with an invalid --expect")
+
+    monkeypatch.setattr(golden_path, "build_sim_image", no_build)
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(cli, ["sim", "--platform", "stm32f4", "--expect", "("])
+    assert result.exit_code == 2
+    assert "--expect" in result.output
+    assert result.exception is None or isinstance(result.exception, SystemExit)
