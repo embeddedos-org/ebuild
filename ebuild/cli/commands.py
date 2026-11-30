@@ -792,7 +792,10 @@ def _run_pipeline_steps(
     # Drive the SDK from the detected profile, not just the board name — otherwise
     # any MCU absent from the small target table silently regressed to an x86_64 SDK.
     log.step("[4/6] Generating SDK...")
-    _, toolchain_ok, eboot_board = generate_sdk_from_profile(profile, str(sdk_dir), target=board)
+    try:
+        _, toolchain_ok, eboot_board = generate_sdk_from_profile(profile, str(sdk_dir), target=board)
+    except ValueError as e:
+        raise RuntimeError(str(e)) from e
     if not toolchain_ok:
         raise RuntimeError("no cross-toolchain ships for " + board + "; the SDK fell back "
                            "to the host x86_64 compiler. Run `ebuild sdk --list`.")

@@ -623,7 +623,11 @@ def register_commands(cli_group: click.Group) -> None:
         log.header("EoS SDK Generator")
         log.info("Target: " + target)
         log.info("Output: " + output)
-        sdk_dir = generate_sdk(target, output)
+        try:
+            sdk_dir = generate_sdk(target, output)
+        except ValueError as e:
+            log.error(str(e))
+            raise SystemExit(1)
         # Same gate as the pipeline path (commands.py step 4): a target outside
         # TARGET_ARCH is a deliberate fallback (host x86_64 compiler + FATAL_ERROR
         # eboot board), not a success. Exit non-zero instead of printing [ok].

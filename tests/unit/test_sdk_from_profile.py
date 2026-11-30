@@ -706,3 +706,29 @@ def test_mmu_class_rule_pinned():
     assert _info_from_profile(a11)["class"] == "sbc"
     assert _info_from_profile(a11)["triplet"] == "arm-linux-gnueabihf"
     assert _info_from_profile(ca9)["class"] == "sbc"
+
+
+def test_target_name_that_could_inject_shell_is_refused(tmp_path):
+    # The name is written into environment-setup, which users source. A
+    # "$(...)" inside the double-quoted export would run when sourced.
+    import pytest
+
+    marker = tmp_path / "pwned"
+    with pytest.raises(ValueError, match="invalid SDK target name"):
+        generate_sdk("x$(touch " + str(marker) + ")", str(tmp_path / "out"))
+    assert not (tmp_path / "out").exists()
+
+
+def test_target_name_that_escapes_the_output_dir_is_refused(tmp_path):
+    import pytest
+
+    out = tmp_path / "out"
+    with pytest.raises(ValueError, match="invalid SDK target name"):
+        generate_sdk("../../escaped", str(out))
+    assert not any(tmp_path.rglob("*escaped*"))
+
+
+def test_every_supported_target_name_is_accepted():
+    from ebuild.sdk_generator import _SAFE_TARGET_RE
+
+    assert all(_SAFE_TARGET_RE.match(name) for name in TARGET_ARCH)
