@@ -67,8 +67,8 @@ def _component_key(component: str) -> _ComponentKey:
 def version_sort_key(version: str) -> tuple:
     """Sort key for a package version string.
 
-    ``PackageRecipe.validate()`` accepts any non-empty version, and real
-    embedded recipes use more than dotted integers: a leading ``v``
+    ``PackageRecipe.validate()`` accepts any version that is one path
+    component (letters, digits and ``._+~-``), and real embedded recipes use more than dotted integers: a leading ``v``
     (``v2.9.3``, littlefs's own tag format), pre-release tags
     (``3.6.0-rc1``) and build metadata (``1.3.1+patch2``). Ordering used to
     be ``[int(x) for x in version.split('.')]``, which raised ValueError on

@@ -38,8 +38,11 @@
 - **`generate-project --mode branch` no longer deletes or commits untracked
   files** in the user's checkout. It removes only tracked files, stages with
   `git add -u`, and refuses to run with uncommitted tracked changes.
+  Submodules are left in place rather than stripped.
 - **`ebuild analyze` and `ebuild generate-board` exit 1** when the generated
-  configs fail validation, as `generate-boot` already did.
+  configs fail validation, as `generate-boot` already did. A description the
+  analyzer cannot identify an architecture for (for example "Raspberry Pi 4")
+  now fails instead of writing a `board.yaml` with no `arch`.
 - **`ebuild qemu` keeps the boot log when the guest runs into `--timeout`**, so
   a guest that boots but never powers off can pass.
 - **`ebuild sim --expect` rejects an invalid regex up front** (exit 2) instead
