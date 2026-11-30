@@ -825,7 +825,25 @@ class EosProjectGenerator:
         branch_name: str,
         repo_type: str,
     ) -> Path:
-        """Create a git branch in *repo* containing only required files."""
+        """Create a git branch in *repo* containing only required files.
+
+        Only files git tracks are removed, and only tracked changes are
+        staged. *repo* is the user's own checkout: walking the filesystem
+        deleted untracked and ignored files (local config, build output)
+        for good, and ``git add -A`` committed stray untracked files into
+        the generated branch.
+        """
+        dirty = subprocess.run(
+            ["git", "status", "--porcelain", "--untracked-files=no"],
+            cwd=str(repo), check=True, capture_output=True, text=True,
+        ).stdout
+        if dirty.strip():
+            raise RuntimeError(
+                f"{repo} has uncommitted changes to tracked files; commit or "
+                f"stash them before generating a branch, or they would be "
+                f"committed into it."
+            )
+
         subprocess.run(
             ["git", "checkout", "-b", branch_name],
             cwd=str(repo),
@@ -845,19 +863,17 @@ class EosProjectGenerator:
         # Always keep root-level build files
         keep_files.update(["CMakeLists.txt", "README.md"])
 
-        # Walk repo and remove files not in the keep set
-        for item in sorted(repo.rglob("*")):
-            if item.name == ".git" or ".git" in item.parts:
+        # Remove tracked files not in the keep set
+        tracked = subprocess.run(
+            ["git", "ls-files", "-z"],
+            cwd=str(repo), check=True, capture_output=True, text=True,
+        ).stdout.split("\0")
+        for rel in tracked:
+            if not rel or rel in keep_files:
                 continue
-
-            rel = item.relative_to(repo).as_posix()
-
-            if item.is_file():
-                if rel in keep_files:
-                    continue
-                if any(rel.startswith(d + "/") or rel == d for d in keep_dirs):
-                    continue
-                item.unlink()
+            if any(rel.startswith(d + "/") or rel == d for d in keep_dirs):
+                continue
+            (repo / rel).unlink(missing_ok=True)
 
         # Remove empty directories
         for item in sorted(repo.rglob("*"), reverse=True):
@@ -868,7 +884,7 @@ class EosProjectGenerator:
 
         # Stage + commit
         subprocess.run(
-            ["git", "add", "-A"],
+            ["git", "add", "-u"],
             cwd=str(repo), check=True, capture_output=True,
         )
         subprocess.run(
