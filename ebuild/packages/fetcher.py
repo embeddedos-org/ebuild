@@ -262,6 +262,7 @@ class PackageFetcher:
         # parent of extract_to once "l" exists on disk.
         extract_root = Path(os.path.realpath(extract_to))
         directories = []
+        symlinks = []
         for member in tar.getmembers():
             dest = Path(os.path.realpath(os.path.join(extract_root, member.name)))
             if not self._path_is_within(extract_root, dest):
@@ -282,6 +283,8 @@ class PackageFetcher:
                     raise FetchError(
                         f"Tar link path traversal detected: {member.name} -> {member.linkname}"
                     )
+            if member.issym():
+                symlinks.append(member)
             if member.isdir():
                 # As extractall() does: a read-only directory mode applied
                 # now would block writing the files that belong inside it.
@@ -289,6 +292,16 @@ class PackageFetcher:
                 tar.extract(member, extract_to, set_attrs=False)
             else:
                 tar.extract(member, extract_to)
+        # A symlink checked before a later member existed can resolve
+        # differently once it does: "s" -> "a/d/.." is inside while "a/d" is
+        # missing, and points at the parent once "a/d" -> ".." is extracted.
+        # Re-check every symlink against the finished tree.
+        for member in symlinks:
+            link_path = os.path.join(extract_root, member.name)
+            if not self._path_is_within(extract_root, Path(os.path.realpath(link_path))):
+                raise FetchError(
+                    f"Tar link path traversal detected: {member.name} -> {member.linkname}"
+                )
         for member in sorted(directories, key=lambda m: m.name, reverse=True):
             dirpath = os.path.join(extract_to, member.name)
             # A later member may have replaced the directory; chmod follows

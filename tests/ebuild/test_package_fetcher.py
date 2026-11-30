@@ -713,3 +713,20 @@ def test_fallback_applies_a_read_only_directory_mode_after_its_contents(
         assert stat_module.S_IMODE(os.stat(dest / "ro").st_mode) == 0o555
     finally:
         os.chmod(dest / "ro", 0o755)
+
+
+def test_fallback_rejects_a_symlink_that_escapes_once_a_later_link_exists(
+    tmp_path, no_data_filter
+):
+    # When "s" is checked, "a/d" does not exist yet, so "a/d/.." resolves
+    # lexically to "a" (inside). Once "a/d" -> ".." is extracted, "s" points
+    # at the parent of the extract directory.
+    dest = tmp_path / "out" / "src"
+    dest.mkdir(parents=True)
+    tar = _tar_with([
+        ("a", "dir", None, 0o755),
+        ("s", "sym", "a/d/..", 0o777),
+        ("a/d", "sym", "..", 0o777),
+    ])
+    with pytest.raises(FetchError, match="traversal"):
+        PackageFetcher(tmp_path / "dl")._extract_tar(tar, dest)
