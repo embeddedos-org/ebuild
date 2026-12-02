@@ -22,6 +22,33 @@
   `cjson` (v1.7.18), `nanopb` (v0.4.9.1), `lvgl` (v9.2.2), `tinyusb` (v0.18.0), and `unity` (v2.6.1).
 
 ### Fixed
+- **Security: tar extraction on Python without `tarfile.data_filter` can no
+  longer write outside the extract directory.** Members are now checked and
+  extracted one at a time against the filesystem, so a symlink the archive
+  creates (`l -> .` then `l/../x`) is seen; hardlink targets resolve from the
+  archive root as tarfile does.
+- **Security: the LLM API key is no longer forwarded on an HTTP redirect.** It
+  is sent as an unredirected header, so a 3xx cannot pass it to another host.
+- **Security: SDK target names are validated.** A name is now
+  `[A-Za-z0-9][A-Za-z0-9_.+-]*`; `$(...)` no longer runs when
+  `environment-setup` is sourced, and `../` no longer writes outside `--output`.
+- **Security: recipe `package` and `version` must be one path component.** A
+  remote index entry with `version: "1/../../x"` resolved its build directory
+  outside the build tree.
+- **`generate-project --mode branch` no longer deletes or commits untracked
+  files** in the user's checkout. It removes only tracked files, stages with
+  `git add -u`, and refuses to run with uncommitted tracked changes.
+  Submodules are left in place rather than stripped.
+- **`ebuild analyze` and `ebuild generate-board` exit 1** when the generated
+  configs fail validation, as `generate-boot` already did. A description the
+  analyzer cannot identify an architecture for (for example "Raspberry Pi 4")
+  now fails instead of writing a `board.yaml` with no `arch`.
+- **`ebuild qemu` keeps the boot log when the guest runs into `--timeout`**, so
+  a guest that boots but never powers off can pass.
+- **`ebuild sim --expect` rejects an invalid regex up front** (exit 2) instead
+  of failing with a traceback after the build.
+- KiCad parsing no longer crashes on an empty list `()`; `git clone` ends option
+  parsing with `--` and a checkout branch starting with `-` is refused.
 - **`/etc/shadow` in a built image is no longer world-readable.** It was
   written with plain `open()`, so its mode was the build host's umask
   (normally 0644) and the image shipped root's password hash readable by

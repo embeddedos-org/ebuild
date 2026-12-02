@@ -61,6 +61,11 @@ class PackageRecipe:
     #: A bare SHA-256 digest, with or without the "sha256:" prefix.
     _SHA256_RE = re.compile(r"^(?:sha256:)?[0-9a-fA-F]{64}$")
 
+    #: name and version form the slug that names the package's download and
+    #: build directories, so each must be one plain path component: a version
+    #: of "1/../../x" from a remote index resolved outside the build tree.
+    _PATH_COMPONENT_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._+~-]*\Z")
+
     @property
     def slug(self) -> str:
         """Unique identifier: name-version."""
@@ -74,6 +79,13 @@ class PackageRecipe:
             raise RecipeError(f"Package '{self.name}' must have a 'version' field.")
         if not self.url:
             raise RecipeError(f"Package '{self.name}' must have a 'url' field.")
+        for field_name, value in (("package", self.name), ("version", self.version)):
+            if not (isinstance(value, str) and self._PATH_COMPONENT_RE.match(value)):
+                raise RecipeError(
+                    f"Package '{self.name}': {field_name} '{value}' may contain only "
+                    f"letters, digits and '._+~-', and must start with a "
+                    f"letter or digit."
+                )
 
         # A recipe with a checksum is a pin: a URL plus the digest of exactly
         # what should be at it. The digest is not required here -- a recipe is

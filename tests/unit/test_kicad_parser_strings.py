@@ -116,3 +116,17 @@ def test_control_escapes_survive_a_whole_parse(tmp_path: Path) -> None:
     # said 'C:\\parts\\r0603.pdf' with a single backslash, '\\r' would be a
     # carriage return, which is KiCad's behaviour too, not a bug.
     assert r1.properties["Escaped"] == "C:\\parts\\r0603.pdf"
+
+
+@pytest.mark.parametrize("content", [
+    "(kicad_sch (version 20230121) ())",
+    "(kicad_sch ())",
+    '(kicad_sch (version 20230121) () (label "SDA" (at 1 1 0)))',
+])
+def test_empty_list_in_the_schematic_does_not_crash(tmp_path: Path, content: str) -> None:
+    # "()" is valid S-expression syntax and parses to []. Indexing item[0]
+    # on it raised IndexError out of parse() instead of returning a result.
+    path = tmp_path / "board.kicad_sch"
+    path.write_text(content)
+    result = KiCadParser().parse(str(path))
+    assert result.errors == []

@@ -417,7 +417,7 @@ class KiCadParser:
     def _extract_wires(self, tree: List, result: KiCadParseResult) -> None:
         """Extract wire segments."""
         for item in tree:
-            if not isinstance(item, list) or item[0] != "wire":
+            if not isinstance(item, list) or not item or item[0] != "wire":
                 continue
             pts = _find_node(item, "pts")
             if pts and len(pts) >= 3:
@@ -436,7 +436,8 @@ class KiCadParser:
 
         # Find net labels (local)
         for item in tree:
-            if not isinstance(item, list):
+            # "()" parses to an empty list; it is valid S-expression syntax.
+            if not isinstance(item, list) or not item:
                 continue
             if item[0] in ("label", "global_label", "hierarchical_label"):
                 if len(item) >= 2:
@@ -447,7 +448,8 @@ class KiCadParser:
         # Match labels to nearby component pins by position proximity
         label_positions: List[Tuple[str, Tuple[float, float]]] = []
         for item in tree:
-            if not isinstance(item, list):
+            # "()" parses to an empty list; it is valid S-expression syntax.
+            if not isinstance(item, list) or not item:
                 continue
             if item[0] in ("label", "global_label", "hierarchical_label"):
                 name = str(item[1]) if len(item) >= 2 else ""

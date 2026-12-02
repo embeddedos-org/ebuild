@@ -469,6 +469,14 @@ def _info_from_profile(profile):
     return None
 
 
+#: A target name becomes a directory name and is written unquoted-safe into
+#: environment-setup (sh) and environment-setup.bat. It can come from a parsed
+#: hardware description, not only the CLI, so anything that could break out
+#: of a quoted shell string ("$(...)", '"', '%') or out of output_dir ("/",
+#: "..") is refused rather than escaped.
+_SAFE_TARGET_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.+-]*\Z")
+
+
 def generate_sdk(target, output_dir, hardware_file=None):
     info = get_target_info(target)
     sdk_dir, _, _ = _write_sdk_files(target, info, output_dir,
@@ -490,6 +498,11 @@ def _write_sdk_files(target, info, output_dir, profile=None, toolchain_ok=True):
     resolved board directory is then dropped so the output can never pair a
     real board with a fallback arch and look valid.
     """
+    if not _SAFE_TARGET_RE.match(target):
+        raise ValueError(
+            "invalid SDK target name " + repr(target) + ": use letters, digits, "
+            "'_', '.', '+' or '-', starting with a letter or digit"
+        )
     sdk_dir = os.path.join(output_dir, "eos-sdk-" + target)
     for d in ["sysroot/usr/include", "sysroot/usr/lib", "sysroot/usr/lib/pkgconfig"]:
         os.makedirs(os.path.join(sdk_dir, d), exist_ok=True)

@@ -19,6 +19,7 @@ import hashlib
 import http.client
 import os
 import re
+import stat
 import tarfile
 import urllib.error
 import urllib.parse
@@ -43,6 +44,11 @@ MAX_ARCHIVE_SIZE_BYTES = 512 * 1024 * 1024
 
 # Chunk size for streaming a download to disk.
 DOWNLOAD_CHUNK_SIZE_BYTES = 256 * 1024
+
+# Whether tarfile offers extraction filters (3.12+, and security backports
+# to 3.8.17+/3.9.17+/3.10.12+/3.11.4+). A module constant so tests can
+# drive the fallback path on an interpreter that has them.
+_HAS_TAR_DATA_FILTER = hasattr(tarfile, "data_filter")
 
 
 class FetchError(Exception):
@@ -236,7 +242,7 @@ class PackageFetcher:
         interpreters must extract without that keyword and with an explicit
         member-path check instead.
         """
-        if hasattr(tarfile, "data_filter"):
+        if _HAS_TAR_DATA_FILTER:
             try:
                 tar.extractall(extract_to, filter="data")
             except Exception as e:
@@ -248,20 +254,70 @@ class PackageFetcher:
                 raise
             return
 
-        extract_root = extract_to.resolve()
+        # Members are checked and extracted one at a time, resolving against
+        # the filesystem as it stands after the previous member, which is
+        # what data_filter does. Checking every name up front cannot see
+        # symlinks the archive itself creates: a member "l" -> "." passes,
+        # and a later "l/../x" looks inside lexically but writes to the
+        # parent of extract_to once "l" exists on disk.
+        extract_root = Path(os.path.realpath(extract_to))
+        directories = []
+        symlinks = []
         for member in tar.getmembers():
-            dest = extract_to / member.name
+            dest = Path(os.path.realpath(os.path.join(extract_root, member.name)))
             if not self._path_is_within(extract_root, dest):
                 raise FetchError(f"Tar path traversal detected: {member.name}")
             if member.issym() or member.islnk():
-                link_dest = dest.parent / member.linkname
-                if Path(member.linkname).is_absolute():
-                    link_dest = Path(member.linkname)
+                # tarfile resolves a symlink target against the member's own
+                # directory, but a hardlink target against the archive root.
+                if member.issym():
+                    link_base = os.path.join(
+                        extract_root, os.path.dirname(member.name)
+                    )
+                else:
+                    link_base = str(extract_root)
+                link_dest = Path(
+                    os.path.realpath(os.path.join(link_base, member.linkname))
+                )
                 if not self._path_is_within(extract_root, link_dest):
                     raise FetchError(
                         f"Tar link path traversal detected: {member.name} -> {member.linkname}"
                     )
-        tar.extractall(extract_to)
+            if member.issym():
+                symlinks.append(member)
+            if member.isdir():
+                # As extractall() does: a read-only directory mode applied
+                # now would block writing the files that belong inside it.
+                directories.append(member)
+                tar.extract(member, extract_to, set_attrs=False)
+            else:
+                tar.extract(member, extract_to)
+        # A symlink checked before a later member existed can resolve
+        # differently once it does: "s" -> "a/d/.." is inside while "a/d" is
+        # missing, and points at the parent once "a/d" -> ".." is extracted.
+        # Re-check every symlink against the finished tree.
+        for member in symlinks:
+            link_path = os.path.join(extract_root, member.name)
+            if not self._path_is_within(extract_root, Path(os.path.realpath(link_path))):
+                raise FetchError(
+                    f"Tar link path traversal detected: {member.name} -> {member.linkname}"
+                )
+        for member in sorted(directories, key=lambda m: m.name, reverse=True):
+            dirpath = os.path.join(extract_to, member.name)
+            # A later member may have replaced the directory; chmod follows
+            # symlinks, so touch only what is still a real directory.
+            try:
+                if not stat.S_ISDIR(os.lstat(dirpath).st_mode):
+                    continue
+            except FileNotFoundError:
+                continue
+            try:
+                tar.chown(member, dirpath, False)
+                tar.utime(member, dirpath)
+                tar.chmod(member, dirpath)
+            except tarfile.ExtractError:
+                if tar.errorlevel > 1:
+                    raise
 
     def _extract_zip(self, zf: zipfile.ZipFile, extract_to: Path) -> None:
         """Extract a zip archive after rejecting path-traversal members."""

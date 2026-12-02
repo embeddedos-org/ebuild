@@ -493,7 +493,9 @@ class DepsManager:
         if branch:
             cmd.extend(["--branch", branch])
 
-        cmd.extend([url, str(dest)])
+        # "--" ends option parsing: a configured URL such as
+        # "--upload-pack=<cmd>" must be a repository, not an option.
+        cmd.extend(["--", url, str(dest)])
 
         result = subprocess.run(
             cmd,
@@ -517,6 +519,11 @@ class DepsManager:
         """
         if not branch:
             return
+
+        # A leading "-" would be read by git checkout as an option, and "--"
+        # cannot be used here because it makes the argument a pathspec.
+        if branch.startswith("-"):
+            raise RuntimeError(f"Invalid branch name: {branch!r}")
 
         current = DepsManager._git_current_branch(repo_dir)
 

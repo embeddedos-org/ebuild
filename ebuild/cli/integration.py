@@ -340,6 +340,13 @@ def _find_kernel(arch: str) -> Optional[Path]:
     return None
 
 
+def _decoded(output) -> str:
+    """Text of captured process output that may be bytes, str or None."""
+    if isinstance(output, bytes):
+        return output.decode(errors="replace")
+    return output or ""
+
+
 def _boot_qemu(arch: str, kernel: Path, initramfs: Path,
                timeout: int, log: Logger) -> List[str]:
     """Boot QEMU and capture serial output. Returns output lines."""
@@ -364,7 +371,10 @@ def _boot_qemu(arch: str, kernel: Path, initramfs: Path,
         )
         lines = result.stdout.splitlines() + result.stderr.splitlines()
     except subprocess.TimeoutExpired as e:
-        lines = (e.stdout or "").splitlines() if isinstance(e.stdout, str) else []
+        # A guest that boots but never powers off runs into the timeout. The
+        # output captured so far is bytes here even with text=True, and it
+        # is the boot log the caller searches for the success marker.
+        lines = _decoded(e.stdout).splitlines() + _decoded(e.stderr).splitlines()
     except FileNotFoundError:
         log.error(f"  {cfg['bin']} not found. Install QEMU.")
         return []
@@ -623,7 +633,11 @@ def register_commands(cli_group: click.Group) -> None:
         log.header("EoS SDK Generator")
         log.info("Target: " + target)
         log.info("Output: " + output)
-        sdk_dir = generate_sdk(target, output)
+        try:
+            sdk_dir = generate_sdk(target, output)
+        except ValueError as e:
+            log.error(str(e))
+            raise SystemExit(1)
         # Same gate as the pipeline path (commands.py step 4): a target outside
         # TARGET_ARCH is a deliberate fallback (host x86_64 compiler + FATAL_ERROR
         # eboot board), not a success. Exit non-zero instead of printing [ok].
