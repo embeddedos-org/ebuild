@@ -293,7 +293,7 @@ class EConverter(ttk.Frame):
                 safe = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
                 stream_text += f"({safe}) Tj T*\n"
             stream_text += "ET"
-            stream_id = add_obj(f"<< /Length {len(stream_text)} >>\nstream\n{stream_text}\nendstream")
+            stream_id = add_obj(f"<< /Length {len(stream_text.encode())} >>\nstream\n{stream_text}\nendstream")
             stream_ids.append(stream_id)
             page_id = add_obj(None)
             page_ids.append(page_id)
