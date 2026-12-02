@@ -198,7 +198,7 @@ def package_deliverable(target, version="0.1.0", build_dir="build",
         f.write("# EoS Deliverable - %s %s (%s)\n\n" % (info["vendor"], info["soc"], target))
         f.write("Version: %s | Architecture: %s (%s)\n\n" % (version, info["arch"], info["cpu"]))
         f.write("## Contents\n\n| Directory | Description |\n|---|---|\n")
-        f.write("| source/ | EoS source code (all 8 repos + product config) |\n")
+        f.write("| source/ | EoS source code (all %d repos + product config) |\n" % len(SOURCE_REPOS))
         f.write("| sdk/ | Target SDK (toolchain.cmake, sysroot) |\n")
         f.write("| libs/ | Cross-compiled libraries |\n")
         f.write("| eosuite/ | eApps binaries + config |\n")
