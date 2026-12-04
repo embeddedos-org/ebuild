@@ -97,12 +97,35 @@ class DependencyGraph:
 
         if len(result) != len(self._nodes):
             built = set(result)
-            cycle_members = self._nodes - built
+            cycle_members = self._cycle_members(self._nodes - built)
             raise CycleError(
                 f"Dependency cycle detected among targets: {', '.join(sorted(cycle_members))}"
             )
 
         return result
+
+    def _cycle_members(self, unbuilt: Set[str]) -> Set[str]:
+        """Nodes of *unbuilt* that lie on a dependency cycle.
+
+        Kahn's algorithm leaves behind every node it could not order: the
+        cycle itself, plus every target that merely depends on the cycle,
+        directly or not. Only a node that can reach itself again through
+        its dependencies is part of a cycle.
+        """
+        members: Set[str] = set()
+        for start in unbuilt:
+            seen: Set[str] = set()
+            stack = [d for d in self._adj.get(start, set()) if d in unbuilt]
+            while stack:
+                current = stack.pop()
+                if current == start:
+                    members.add(start)
+                    break
+                if current in seen:
+                    continue
+                seen.add(current)
+                stack.extend(d for d in self._adj.get(current, set()) if d in unbuilt)
+        return members
 
     def validate(self) -> None:
         """Check the graph for cycles. Raises CycleError if found."""
