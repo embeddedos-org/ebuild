@@ -194,11 +194,22 @@ The hardware analyzer parses schematic inputs (KiCad, Eagle, YAML, BOM CSV, plai
 
 The **project generator** maps hardware profiles to eboot board ports, eos toolchains, and platform configurations.
 
-The eboot board port is chosen by core, not by vendor family. Where a part
-has no port of its own it maps to the generic port for its core, so an
-RP2040 SDK selects the `cortex_m0plus` board rather than a Cortex-M4F board
-such as `samd51`. `_resolve_eboot_board_dir()` in `ebuild/sdk_generator.py`
-holds the table, and `test_rp2040_eboot_board_matches_its_core` pins this
+The eboot board port comes from a three-stage lookup in
+`_resolve_eboot_board_dir()` (`ebuild/sdk_generator.py`), tried in order:
+
+1. exact target name in the `EBOOT_BOARD` table;
+2. MCU-prefix match in `MCU_TO_EBOOT_BOARD`, so a detected `nrf52840`
+   resolves to `nrf52`;
+3. core-class match against the generic boards eBoot ships, so `stm32f103`
+   resolves to `cortex_m3`.
+
+No stage matching is a hard error; the caller fails closed rather than
+inventing a board. Change a mapping in `EBOOT_BOARD` or
+`MCU_TO_EBOOT_BOARD`, not in the resolver, which only reads them.
+
+Whichever stage answers, the board must match the part's **core**: RP2040 is
+a Cortex-M0+, so its `EBOOT_BOARD` row is `cortex_m0plus`, not a Cortex-M4F
+board such as `samd51`. `test_rp2040_eboot_board_matches_its_core` pins that
 case.
 
 ### Layer System
