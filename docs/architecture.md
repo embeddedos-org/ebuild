@@ -194,6 +194,13 @@ The hardware analyzer parses schematic inputs (KiCad, Eagle, YAML, BOM CSV, plai
 
 The **project generator** maps hardware profiles to eboot board ports, eos toolchains, and platform configurations.
 
+The eboot board port is chosen by core, not by vendor family. Where a part
+has no port of its own it maps to the generic port for its core, so an
+RP2040 SDK selects the `cortex_m0plus` board rather than a Cortex-M4F board
+such as `samd51`. `_resolve_eboot_board_dir()` in `ebuild/sdk_generator.py`
+holds the table, and `test_rp2040_eboot_board_matches_its_core` pins this
+case.
+
 ### Layer System
 
 Layers are optional components activated via `--with`:
