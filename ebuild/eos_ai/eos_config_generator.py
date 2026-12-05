@@ -90,7 +90,16 @@ class EosConfigGenerator:
         stage0_size = max(8 * 1024, min(16 * 1024, flash // 32))
         stage1_size = min(64 * 1024, flash // 8)
         bootctl_size = 4096
-        slot_size = (flash - stage0_size - stage1_size - bootctl_size * 2) // 2
+        overhead = stage0_size + stage1_size + bootctl_size * 2
+        if flash <= overhead:
+            raise ValueError(
+                f"Flash size ({flash} bytes) is too small for the boot layout. "
+                f"Slot size would be negative: the fixed regions "
+                f"(stage0={stage0_size}, stage1={stage1_size}, "
+                f"2×bootctl={bootctl_size * 2}) require at least "
+                f"{overhead + 2} bytes."
+            )
+        slot_size = (flash - overhead) // 2
 
         boot = {
             "boot": {
