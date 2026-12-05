@@ -61,6 +61,31 @@ class TestDependencyGraph:
         with pytest.raises(CycleError, match="a, b"):
             graph.topological_sort()
 
+    def test_cycle_error_names_only_targets_on_the_cycle(self):
+        """Targets that only depend on a cycle are not part of it."""
+        graph = DependencyGraph()
+        graph.add_edge("a", "b")
+        graph.add_edge("b", "a")
+        graph.add_edge("app", "a")        # depends on the cycle
+        graph.add_edge("tests", "app")    # depends on it indirectly
+        graph.add_edge("a", "core")       # the cycle depends on this
+        with pytest.raises(CycleError) as info:
+            graph.topological_sort()
+        assert str(info.value).endswith("among targets: a, b")
+
+    def test_cycle_error_with_two_cycles_and_a_target_between_them(self):
+        graph = DependencyGraph()
+        graph.add_edge("a", "b")
+        graph.add_edge("b", "a")
+        graph.add_edge("mid", "a")        # downstream of the first cycle
+        graph.add_edge("x", "mid")        # the second cycle depends on mid
+        graph.add_edge("x", "y")
+        graph.add_edge("y", "x")
+        graph.add_edge("self", "self")
+        with pytest.raises(CycleError) as info:
+            graph.topological_sort()
+        assert str(info.value).endswith("among targets: a, b, self, x, y")
+
     def test_self_cycle_raises(self):
         graph = DependencyGraph()
         graph.add_edge("app", "app")
