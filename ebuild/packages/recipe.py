@@ -17,6 +17,11 @@ import re
 
 import yaml
 
+# libyaml's parser when available; same SafeConstructor, so the same result,
+# but registry.scan() parses every recipe in every search path on each run.
+# See ebuild/core/config.py for why the pure-Python fallback is kept.
+_SafeLoader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
 
 class RecipeError(Exception):
     """Raised when a package recipe is invalid or cannot be loaded."""
@@ -239,7 +244,7 @@ def load_recipe(recipe_path: str | Path) -> PackageRecipe:
         raise FileNotFoundError(f"Recipe file not found: {recipe_path}")
 
     with open(recipe_path, "r", encoding="utf-8") as f:
-        raw = yaml.safe_load(f)
+        raw = yaml.load(f, Loader=_SafeLoader)
 
     if not isinstance(raw, dict):
         raise RecipeError(f"Invalid recipe format in {recipe_path}")
@@ -249,7 +254,7 @@ def load_recipe(recipe_path: str | Path) -> PackageRecipe:
 
 def load_recipe_from_string(content: str) -> PackageRecipe:
     """Load a package recipe from a YAML string."""
-    raw = yaml.safe_load(content)
+    raw = yaml.load(content, Loader=_SafeLoader)
 
     if not isinstance(raw, dict):
         raise RecipeError("Invalid recipe format: expected a YAML mapping.")

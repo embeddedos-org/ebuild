@@ -9,11 +9,18 @@ dependencies, compiler flags, and cross-compilation toolchains.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import yaml
+
+# libyaml's parser when PyYAML was built with it, else the pure-Python one.
+# Both use SafeConstructor, so what loads is identical; the C parser is
+# several times faster on large build.yaml files. PyYAML wheels on PyPI
+# ship it, but a source build without libyaml does not, hence the fallback.
+_SafeLoader = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
 
 
 class ConfigError(Exception):
@@ -238,7 +245,7 @@ def load_config(config_path: str | Path) -> ProjectConfig:
 
     try:
         with open(config_path, "r", encoding="utf-8") as f:
-            raw = yaml.safe_load(f)
+            raw = yaml.load(f, Loader=_SafeLoader)
     except yaml.YAMLError as exc:
         raise ConfigError(_format_yaml_error(config_path, exc)) from exc
 
@@ -304,11 +311,11 @@ def load_config(config_path: str | Path) -> ProjectConfig:
 
     targets = [_parse_target(t) for t in raw_targets]
 
-    # Target names must be unique.
-    target_names = [target.name for target in targets]
+    # Target names must be unique. One Counter pass: list.count() per name
+    # made this quadratic in the number of targets.
     duplicates = {
-        name for name in target_names
-        if target_names.count(name) > 1
+        name for name, count in Counter(t.name for t in targets).items()
+        if count > 1
     }
 
     if duplicates:

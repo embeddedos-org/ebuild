@@ -434,3 +434,28 @@ def test_a_failing_callback_is_recorded_not_swallowed(jobs):
         assert notes, "callback failure was swallowed"
         assert "the logger itself is broken" in " ".join(notes)
         assert "a" in " ".join(notes)
+
+
+
+@pytest.mark.parametrize("jobs", [2, 8])
+def test_large_wide_graph_runs_each_node_once_after_its_dependencies(jobs):
+    """Hundreds of nodes become ready at once. Every node must run exactly
+    once, and only after its dependency has finished. Guards the deque that
+    replaced list.pop(0) for the ready queue."""
+    edges = [(f"n{i:04d}", f"n{i % 10:04d}") for i in range(10, 600)]
+    g = _graph(edges)
+    finished = []
+    lock = threading.Lock()
+
+    def task(node):
+        with lock:
+            finished.append(node)
+        return node
+
+    result = run_graph(g, task, jobs=jobs)
+
+    assert result == {n: n for n in g.nodes}
+    assert sorted(finished) == sorted(g.nodes)
+    position = {n: i for i, n in enumerate(finished)}
+    for dependent, dependency in edges:
+        assert position[dependency] < position[dependent]

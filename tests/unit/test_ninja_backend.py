@@ -1033,3 +1033,50 @@ def test_the_same_source_listed_by_two_targets_is_still_allowed(tmp_path):
     ])
     outputs = _build_outputs(ninja)
     assert len(outputs) == len(set(outputs)) == 2
+
+
+def test_generate_resolves_each_target_once(tmp_path, monkeypatch):
+    """build.ninja and compile_commands.json share one per-target plan.
+    Object paths and cflags used to be computed separately for each file,
+    which doubled generation time on large projects."""
+    targets = [
+        TargetConfig(name="lib", target_type="static_library", sources=["a.c", "b.c"]),
+        TargetConfig(name="app", target_type="executable", sources=["m.c"],
+                     depends=["lib"]),
+    ]
+    calls = {"objects": [], "cflags": []}
+    real_objects = NinjaBackend._target_object_paths
+    real_cflags = NinjaBackend._resolve_target_cflags
+
+    def count_objects(self, target):
+        calls["objects"].append(target.name)
+        return real_objects(self, target)
+
+    def count_cflags(self, target):
+        calls["cflags"].append(target.name)
+        return real_cflags(self, target)
+
+    monkeypatch.setattr(NinjaBackend, "_target_object_paths", count_objects)
+    monkeypatch.setattr(NinjaBackend, "_resolve_target_cflags", count_cflags)
+
+    ninja = _ninja_for(tmp_path, targets)
+
+    assert calls == {"objects": ["lib", "app"], "cflags": ["lib", "app"]}
+    # Both outputs still carry every object.
+    db = json.loads((tmp_path / "_build" / "compile_commands.json").read_text())
+    assert [entry["file"] for entry in db] == ["a.c", "b.c", "m.c"]
+    for entry in db:
+        obj = entry["command"].rsplit(" -o ", 1)[1]
+        assert escape_ninja_path(obj) in ninja
+
+
+def test_object_clash_writes_neither_file(tmp_path):
+    """A clash is still reported before anything is written."""
+    with pytest.raises(ConfigError, match="would share one object file"):
+        _ninja_for(tmp_path, [
+            TargetConfig(name="ok", target_type="executable", sources=["m.c"]),
+            TargetConfig(name="bad", target_type="executable",
+                         sources=["../x.c", "__/x.c"]),
+        ])
+    assert not (tmp_path / "_build" / "build.ninja").exists()
+    assert not (tmp_path / "_build" / "compile_commands.json").exists()
