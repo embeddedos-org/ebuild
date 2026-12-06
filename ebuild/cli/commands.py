@@ -196,9 +196,10 @@ def _workspace_repo_paths() -> Dict[str, PackagePaths]:
     """
     from ebuild.deps import EBUILD_REPOS_DIR
 
+    repos_root = Path(os.environ.get("EBUILD_REPOS_DIR") or EBUILD_REPOS_DIR)
     paths: Dict[str, PackagePaths] = {}
     for name in ("eos", "eboot"):
-        root = Path(EBUILD_REPOS_DIR) / name
+        root = repos_root / name
         if not root.is_dir():
             continue
         # Headers sit at two depths: kernel/include, hal/include ... and
@@ -243,18 +244,9 @@ def _cached_repo_libraries(root: Path) -> Tuple[List[Path], List[str]]:
     archives = sorted(build_dir.rglob("*.a")) if build_dir.is_dir() else []
 
     if not archives:
-        if shutil.which("cmake") is None:
-            return [], []
-        try:
-            subprocess.run(
-                ["cmake", "-S", str(root), "-B", str(build_dir)],
-                check=True, capture_output=True, timeout=600,
-            )
-            subprocess.run(
-                ["cmake", "--build", str(build_dir), "-j", str(os.cpu_count() or 1)],
-                check=True, capture_output=True, timeout=1800,
-            )
-        except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+        from ebuild.build.dispatch import build_cmake_checkout
+
+        if not build_cmake_checkout(root, build_dir):
             return [], []
         archives = sorted(build_dir.rglob("*.a"))
 
@@ -276,14 +268,18 @@ def _detect_libraries(lib_dir: Path, pkg_name: str) -> List[str]:
     libs = []
     for f in sorted(lib_dir.iterdir()):
         name = f.name
-        if name.startswith("lib") and (name.endswith(".a") or name.endswith(".so")):
-            lib_name = name[3:]  # strip "lib"
-            if lib_name.endswith(".a"):
-                lib_name = lib_name[:-2]
-            elif lib_name.endswith(".so"):
-                lib_name = lib_name[:-3]
-            if lib_name and lib_name not in libs:
-                libs.append(lib_name)
+        for ext in (".a", ".so", ".dylib", ".lib"):
+            if name.endswith(ext):
+                stem = name[: -len(ext)]
+                if ext == ".lib":
+                    lib_name = stem[3:] if stem.startswith("lib") else stem
+                elif stem.startswith("lib"):
+                    lib_name = stem[3:]
+                else:
+                    lib_name = ""
+                if lib_name and lib_name not in libs:
+                    libs.append(lib_name)
+                break
 
     return libs if libs else [pkg_name]
 
@@ -416,14 +412,15 @@ def _record_board_selection(board: str, log: Logger) -> None:
         log.info(f"Board: {board}")
 
 
-def _selected_board(default: str = "generic") -> str:
+def _selected_board(default: str = "generic", source_dir: Optional[Path] = None) -> str:
     """The board this project targets, from its eos.yaml.
 
     Read rather than passed in: `ebuild build` takes no --board of its own in
     the documented walk, so the value has to survive from `ebuild new` or
     `ebuild configure`.
     """
-    path = Path("eos.yaml")
+    base = source_dir if source_dir is not None else Path(".")
+    path = base / "eos.yaml"
     if not path.is_file():
         return default
     try:
@@ -503,7 +500,12 @@ def _report_footprint(cfg: "ProjectConfig", build_path: Path, log: Logger) -> No
         log.debug(f"no artifact at {artifact}; skipping footprint")
         return
 
-    prefix = getattr(cfg.toolchain, "target", None) or "host"
+    resolved_tc = resolve_toolchain(cfg.toolchain) if cfg.toolchain is not None else None
+    prefix = (
+        getattr(cfg.toolchain, "target", None)
+        or (resolved_tc.prefix.rstrip("-") if resolved_tc and resolved_tc.prefix else "")
+        or "host"
+    )
     tool = find_size_tool(prefix)
     if tool is None:
         log.debug(f"no size tool for toolchain {prefix!r}; skipping footprint")
@@ -515,8 +517,8 @@ def _report_footprint(cfg: "ProjectConfig", build_path: Path, log: Logger) -> No
         log.debug(f"footprint unavailable: {exc}")
         return
 
-    board = _selected_board(default="")
-    flash_cap, ram_cap = board_capacity(board or None, _board_config())
+    board = _selected_board(default="", source_dir=cfg.source_dir)
+    flash_cap, ram_cap = board_capacity(board or None, _board_config(source_dir=cfg.source_dir))
     log.info("")
     for line in format_report(fp, flash_cap, ram_cap).splitlines():
         log.info(line)
@@ -531,13 +533,14 @@ def _report_footprint(cfg: "ProjectConfig", build_path: Path, log: Logger) -> No
         log.info("Ready to flash.")
 
 
-def _board_config() -> Optional[Dict[str, Any]]:
+def _board_config(source_dir: Optional[Path] = None) -> Optional[Dict[str, Any]]:
     """The project's own board description, if it ships one.
 
     A project that states its part's real capacity should not be measured
     against the reference part for its family.
     """
-    path = Path("board.yaml")
+    base = source_dir if source_dir is not None else Path(".")
+    path = base / "board.yaml"
     if not path.is_file():
         return None
     try:
@@ -554,8 +557,9 @@ def _configure_ninja_backend(
     log: Logger,
     *,
     suggest_build: bool = True,
-) -> None:
-    """Generate native ebuild Ninja files for configure-only workflows.
+    jobs: int = 1,
+) -> Tuple[Any, Dict[str, PackagePaths]]:
+    """Generate native ebuild Ninja files for configure and build workflows.
 
     The package paths are merged exactly as `ebuild build` merges them. If
     they were not, `configure` and `build` would each write a different
@@ -565,9 +569,10 @@ def _configure_ninja_backend(
     """
     log.step("Resolving toolchain...")
     compiler = resolve_toolchain(cfg.toolchain)
+    log.debug(f"Compiler: {compiler.cc}")
 
     package_paths = {**_workspace_repo_paths(),
-                     **_install_packages(cfg, build_path, log, verbose=log.verbose)}
+                     **_install_packages(cfg, build_path, log, verbose=log.verbose, jobs=jobs)}
 
     log.step(f"Generating build.ninja in {_shown(build_path)}/...")
     ninja_backend = NinjaBackend(cfg, build_path, compiler, package_paths=package_paths)
@@ -577,6 +582,7 @@ def _configure_ninja_backend(
     log.success(f"Generated {_shown(build_path / 'compile_commands.json')}")
     if suggest_build:
         log.info("Run 'ebuild build' to compile.")
+    return compiler, package_paths
 
 
 def _configure_external_backend(
@@ -1014,22 +1020,14 @@ def build(log: Logger, config_path: str, build_dir: str, backend: Optional[str],
         build_order = graph.topological_sort()
         log.debug(f"Build order: {' → '.join(build_order)}")
 
-        log.step("Resolving toolchain...")
-        compiler = resolve_toolchain(cfg.toolchain)
-        log.debug(f"Compiler: {compiler.cc}")
+        compiler, package_paths = _configure_ninja_backend(
+            cfg, build_path, log, suggest_build=False, jobs=jobs,
+        )
 
-        # Install packages if any are declared
-        package_paths = {**_workspace_repo_paths(),
-                         **_install_packages(cfg, build_path, log, verbose=log.verbose, jobs=jobs)}
-
-        log.step(f"Generating build.ninja in {_shown(build_path)}/...")
-        ninja_backend = NinjaBackend(cfg, build_path, compiler, package_paths=package_paths)
-        ninja_backend.generate()
-        log.success(f"Generated {_shown(build_path / 'build.ninja')}")
-        log.success(f"Generated {_shown(build_path / 'compile_commands.json')}")
+        from ebuild.build.dispatch import ninja_command
 
         log.step("Invoking ninja...")
-        ninja_cmd = [sys.executable, "-m", "ninja", "-f", str(build_path / "build.ninja")]
+        ninja_cmd = ninja_command() + ["-f", str(build_path / "build.ninja")]
         if log.verbose:
             ninja_cmd.append("-v")
 
@@ -1439,11 +1437,24 @@ def add_package(log: Logger, package_name: str, pkg_version: Optional[str],
             )
 
     # Load and update config
-    with open(config_path_obj, "r", encoding="utf-8") as f:
-        raw = yaml.safe_load(f)
+    try:
+        with open(config_path_obj, "r", encoding="utf-8") as f:
+            raw = yaml.safe_load(f)
+    except yaml.YAMLError as e:
+        log.error(f"Invalid YAML in {config_path}: {e}")
+        raise SystemExit(1)
 
-    if "packages" not in raw:
+    if raw is None:
+        raw = {}
+    if not isinstance(raw, dict):
+        log.error(f"Invalid config format in {config_path}: expected a YAML mapping.")
+        raise SystemExit(1)
+
+    if raw.get("packages") is None:
         raw["packages"] = []
+    elif not isinstance(raw["packages"], list):
+        log.error(f"Invalid 'packages' field in {config_path}: expected a list.")
+        raise SystemExit(1)
 
     # Check for duplicates
     for p in raw["packages"]:
@@ -2635,9 +2646,10 @@ def package(log: Logger, config_path: str, build_dir: str,
         log.error(f"No built artifact at {artifact}. Run 'ebuild build' first.")
         raise SystemExit(1)
 
-    efwtool = find_efwtool(Path(EBUILD_REPOS_DIR))
+    repos_dir = Path(os.environ.get("EBUILD_REPOS_DIR") or EBUILD_REPOS_DIR)
+    efwtool = find_efwtool(repos_dir)
     if efwtool is None:
-        log.error(missing_tool_message(Path(EBUILD_REPOS_DIR)))
+        log.error(missing_tool_message(repos_dir))
         raise SystemExit(1)
 
     output = Path(output_path or f"{cfg.name}.efw")
@@ -2722,7 +2734,7 @@ def _run_native_tests(
         + ["-f", str(build_path / "build.ninja")]
         + [str(executable_output_path(build_path, t.name)) for t in selected]
     )
-    result = subprocess.run(argv)
+    result = subprocess.run(argv, cwd=str(cfg.source_dir))
     if result.returncode != 0:
         log.error("Test targets failed to build.")
         raise SystemExit(result.returncode)

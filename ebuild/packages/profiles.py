@@ -167,8 +167,11 @@ def get_profile(name: str, custom_dirs: Optional[List[Path]] = None) -> BuildPro
         BuildProfile instance.
 
     Raises:
-        ProfileError: If the profile is not found.
+        ProfileError: If the profile is not found or the name is unsafe.
     """
+    if not name or "/" in name or "\\" in name or ".." in name or ":" in name:
+        raise ProfileError(f"Invalid profile name '{name}'.")
+
     if name in BUILTIN_PROFILES:
         return BUILTIN_PROFILES[name]
 
@@ -187,7 +190,9 @@ def get_profile(name: str, custom_dirs: Optional[List[Path]] = None) -> BuildPro
 
 
 def resolve_profile(
-    name: str, custom_dirs: Optional[List[Path]] = None
+    name: str,
+    custom_dirs: Optional[List[Path]] = None,
+    _seen: Optional[Set[str]] = None,
 ) -> BuildProfile:
     """Resolve a profile and its inheritance chain.
 
@@ -200,11 +205,19 @@ def resolve_profile(
 
     Returns:
         Fully resolved BuildProfile with merged packages.
+
+    Raises:
+        ProfileError: If a profile is missing or extends forms a cycle.
     """
+    seen = set(_seen or ())
+    if name in seen:
+        raise ProfileError(f"Circular profile inheritance detected involving '{name}'.")
+    seen.add(name)
+
     profile = get_profile(name, custom_dirs)
 
     if profile.extends:
-        parent = resolve_profile(profile.extends, custom_dirs)
+        parent = resolve_profile(profile.extends, custom_dirs, _seen=seen)
         effective = profile.effective_packages(parent)
         merged_vars = {**parent.variables, **profile.variables}
         return BuildProfile(

@@ -25,8 +25,11 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 from typing import List, Optional
+
+from ebuild.build.dispatch import build_cmake_checkout
 
 #: Where `ebuild setup` caches the sibling repositories.
 _EFW_REPO = "efirmware"
@@ -59,15 +62,7 @@ def find_efwtool(repos_dir: Path) -> Optional[Path]:
     if existing:
         return existing
 
-    if shutil.which("cmake") is None:
-        return None
-    try:
-        subprocess.run(["cmake", "-S", str(root), "-B", str(build_dir)],
-                       check=True, capture_output=True, timeout=600)
-        subprocess.run(["cmake", "--build", str(build_dir), "-j",
-                        str(os.cpu_count() or 1)],
-                       check=True, capture_output=True, timeout=1800)
-    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+    if not build_cmake_checkout(root, build_dir):
         return None
     return _first_efwtool(build_dir)
 
@@ -75,9 +70,11 @@ def find_efwtool(repos_dir: Path) -> Optional[Path]:
 def _first_efwtool(build_dir: Path) -> Optional[Path]:
     if not build_dir.is_dir():
         return None
-    for candidate in sorted(build_dir.rglob("efwtool")):
-        if candidate.is_file() and os.access(candidate, os.X_OK):
-            return candidate
+    names = ("efwtool.exe", "efwtool") if sys.platform == "win32" else ("efwtool",)
+    for name in names:
+        for candidate in sorted(build_dir.rglob(name)):
+            if candidate.is_file() and os.access(candidate, os.X_OK):
+                return candidate
     return None
 
 

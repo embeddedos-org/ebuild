@@ -73,6 +73,25 @@ class RootfsBuilder:
         if os.name != "nt":
             rcs.chmod(0o755)
 
+    @staticmethod
+    def _validate_passwd_field(value: str, field: str) -> None:
+        """Reject characters that break /etc/passwd, /etc/group, or /etc/shadow."""
+        if not value or any(ch in value for ch in (":", "\n", "\r", "\x00")):
+            raise RootfsError(f"Invalid {field} value: {value!r}")
+
+    def _safe_rootfs_path(self, rel_or_abs: str, context: str) -> Path:
+        """Resolve *rel_or_abs* under rootfs_dir and reject any escape."""
+        cleaned = rel_or_abs.lstrip("/\\")
+        if not cleaned or ":" in cleaned:
+            raise RootfsError(f"Invalid path for {context}: {rel_or_abs!r}")
+        rootfs_root = self.rootfs_dir.resolve()
+        candidate = (self.rootfs_dir / cleaned).resolve()
+        try:
+            candidate.relative_to(rootfs_root)
+        except ValueError as exc:
+            raise RootfsError(f"Invalid path for {context}: {rel_or_abs!r}") from exc
+        return candidate
+
     def configure_users(
         self,
         users: Optional[List[Dict[str, str]]] = None,
@@ -88,13 +107,16 @@ class RootfsBuilder:
                 name = user.get("name", "user")
                 shell = user.get("shell", "/bin/sh")
                 home = user.get("home", f"/home/{name}")
+                self._validate_passwd_field(name, "user name")
+                self._validate_passwd_field(shell, "user shell")
+                self._validate_passwd_field(home, "user home")
+                if "/" in name or "\\" in name or ".." in name:
+                    raise RootfsError(f"Invalid user name: {name!r}")
+                home_dir = self._safe_rootfs_path(home, f"user {name!r}")
                 passwd_lines.append(f"{name}:x:{uid}:{uid}:{name}:{home}:{shell}\n")
                 group_lines.append(f"{name}:x:{uid}:\n")
                 shadow_lines.append(f"{name}::0:0:99999:7:::\n")
-                safe_home = os.path.normpath(home.lstrip("/"))
-                if ".." in safe_home.split(os.sep):
-                    raise RootfsError(f"Invalid home path for user {name!r}: {home!r}")
-                (self.rootfs_dir / safe_home).mkdir(parents=True, exist_ok=True)
+                home_dir.mkdir(parents=True, exist_ok=True)
                 uid += 1
 
         (self.rootfs_dir / "etc" / "passwd").write_text("".join(passwd_lines))
@@ -103,6 +125,8 @@ class RootfsBuilder:
 
     def configure_network(self, hostname: str = "eos") -> None:
         """Create basic network configuration."""
+        if not hostname or any(ch.isspace() or ch == "\x00" for ch in hostname):
+            raise RootfsError(f"Invalid hostname: {hostname!r}")
         (self.rootfs_dir / "etc" / "hostname").write_text(f"{hostname}\n")
         (self.rootfs_dir / "etc" / "hosts").write_text(
             f"127.0.0.1\tlocalhost\n"

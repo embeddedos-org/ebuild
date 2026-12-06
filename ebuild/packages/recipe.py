@@ -49,12 +49,31 @@ class PackageRecipe:
         """Unique identifier: name-version."""
         return f"{self.name}-{self.version}"
 
+    @staticmethod
+    def _validate_path_segment(value: str, field_name: str, label: str) -> None:
+        """Reject path-traversal or drive-letter sequences in slug components."""
+        if (
+            not isinstance(value, str)
+            or "/" in value
+            or "\\" in value
+            or ":" in value
+            or "\x00" in value
+            or ".." in value
+            or value in (".", "")
+        ):
+            raise RecipeError(
+                f"Package '{label}': invalid {field_name} '{value}' — must be a "
+                f"single path-safe identifier without '/', '\\\\', ':', or '..'."
+            )
+
     def validate(self) -> None:
         """Validate recipe fields."""
-        if not self.name:
+        if not self.name or not isinstance(self.name, str):
             raise RecipeError("Package recipe must have a 'package' (name) field.")
-        if not self.version:
+        self._validate_path_segment(self.name, "name", self.name)
+        if not self.version or not isinstance(self.version, str):
             raise RecipeError(f"Package '{self.name}' must have a 'version' field.")
+        self._validate_path_segment(self.version, "version", self.name)
         if not self.url:
             raise RecipeError(f"Package '{self.name}' must have a 'url' field.")
 
@@ -88,6 +107,32 @@ class PackageRecipe:
                 f"Package '{self.name}': invalid build system '{self.build_system}'. "
                 f"Must be one of {self.VALID_BUILD_SYSTEMS}."
             )
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert recipe to dictionary for YAML serialization."""
+        data: Dict[str, Any] = {
+            "package": self.name,
+            "version": self.version,
+        }
+        if self.description:
+            data["description"] = self.description
+        if self.license:
+            data["license"] = self.license
+        data["url"] = self.url
+        if self.checksum:
+            data["checksum"] = self.checksum
+        data["build"] = self.build_system
+        if self.dependencies:
+            data["dependencies"] = list(self.dependencies)
+        if self.configure_args:
+            data["configure_args"] = list(self.configure_args)
+        if self.build_args:
+            data["build_args"] = list(self.build_args)
+        if self.install_args:
+            data["install_args"] = list(self.install_args)
+        if self.patches:
+            data["patches"] = list(self.patches)
+        return data
 
 
 def _parse_string_list(
@@ -130,11 +175,13 @@ def parse_recipe(
     source_path: Optional[Path] = None,
 ) -> PackageRecipe:
     """Parse a raw YAML dict into a PackageRecipe."""
+    raw_name = raw.get("package", raw.get("name", ""))
+    raw_version = raw.get("version")
     recipe = PackageRecipe(
-        name=raw.get("package", raw.get("name", "")),
-        version=str(raw.get("version", "")),
-        url=raw.get("url", ""),
-        checksum=raw.get("checksum", ""),
+        name="" if raw_name is None else raw_name,
+        version="" if raw_version is None else str(raw_version),
+        url=raw.get("url") or "",
+        checksum=raw.get("checksum") or "",
         build_system=raw.get("build", raw.get("build_system", "cmake")),
         dependencies=_parse_string_list(
             raw,

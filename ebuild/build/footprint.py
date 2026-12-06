@@ -106,12 +106,14 @@ def find_size_tool(toolchain_prefix: Optional[str] = None) -> Optional[str]:
     reporting none. Returns None when nothing suitable is installed.
     """
     if toolchain_prefix and toolchain_prefix != "host":
-        cross = shutil.which(f"{toolchain_prefix}-size")
-        if cross:
-            return cross
-        # No fallback to the host tool: the numbers would be for a different
-        # target and nothing in the output would say so.
-        return None
+        norm_prefix = toolchain_prefix.rstrip("-")
+        if norm_prefix:
+            cross = shutil.which(f"{norm_prefix}-size")
+            if cross:
+                return cross
+            # No fallback to the host tool: the numbers would be for a different
+            # target and nothing in the output would say so.
+            return None
     return shutil.which("size")
 
 

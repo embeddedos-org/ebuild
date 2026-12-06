@@ -10,10 +10,13 @@ tar/zip extraction into the package cache directory.
 from __future__ import annotations
 
 import hashlib
+import hmac
+import stat
 import tarfile
 import zipfile
 from pathlib import Path
 from typing import Optional
+from urllib.parse import urlparse
 from urllib.request import urlretrieve
 
 from ebuild.packages.recipe import PackageRecipe
@@ -103,9 +106,10 @@ class PackageFetcher:
 
     def _verify_checksum(self, archive_path: Path, checksum: str) -> None:
         """Verify SHA-256 checksum of a downloaded archive."""
-        expected = checksum
-        if expected.startswith("sha256:"):
+        expected = checksum.strip()
+        if expected.lower().startswith("sha256:"):
             expected = expected[7:]
+        expected = expected.lower()
 
         sha256 = hashlib.sha256()
         with open(archive_path, "rb") as f:
@@ -113,7 +117,7 @@ class PackageFetcher:
                 sha256.update(chunk)
 
         actual = sha256.hexdigest()
-        if actual != expected:
+        if not hmac.compare_digest(actual, expected):
             raise FetchError(
                 f"Checksum mismatch for {archive_path.name}:\n"
                 f"  expected: {expected}\n"
@@ -179,32 +183,59 @@ class PackageFetcher:
             return
 
         extract_root = extract_to.resolve()
-        for member in tar.getmembers():
+        members = tar.getmembers()
+        for member in members:
+            parts = member.name.replace("\\", "/").split("/")
+            if any(p == ".." for p in parts):
+                raise FetchError(f"Tar path traversal detected: {member.name}")
             dest = extract_to / member.name
             if not self._path_is_within(extract_root, dest):
                 raise FetchError(f"Tar path traversal detected: {member.name}")
+            if not (member.isfile() or member.isdir() or member.issym() or member.islnk()):
+                raise FetchError(f"Unsupported special tar member rejected: {member.name}")
             if member.issym() or member.islnk():
-                link_dest = dest.parent / member.linkname
                 if Path(member.linkname).is_absolute():
-                    link_dest = Path(member.linkname)
+                    raise FetchError(
+                        f"Tar link path traversal detected: {member.name} -> {member.linkname}"
+                    )
+                # Hardlink targets in tar are archive-root-relative; symlinks are relative to dest.parent.
+                link_base = extract_to if member.islnk() else dest.parent
+                link_dest = link_base / member.linkname
                 if not self._path_is_within(extract_root, link_dest):
                     raise FetchError(
                         f"Tar link path traversal detected: {member.name} -> {member.linkname}"
                     )
-        tar.extractall(extract_to)
+        # Extract directories and regular files before links so a symlink cannot
+        # redirect a later file write outside extract_root.
+        non_links = [m for m in members if not (m.issym() or m.islnk())]
+        links = [m for m in members if m.issym() or m.islnk()]
+        tar.extractall(extract_to, members=non_links)
+        tar.extractall(extract_to, members=links)
 
     def _extract_zip(self, zf: zipfile.ZipFile, extract_to: Path) -> None:
-        """Extract a zip archive after rejecting path-traversal members."""
+        """Extract a zip archive after rejecting path-traversal and symlink members."""
         extract_root = extract_to.resolve()
-        for member in zf.namelist():
+        for info in zf.infolist():
+            member = info.filename
+            if stat.S_ISLNK(info.external_attr >> 16):
+                raise FetchError(f"Zip symlink rejected: {member}")
+            normalized = member.replace("\\", "/")
+            if normalized.startswith("/") or (len(normalized) >= 2 and normalized[1] == ":"):
+                raise FetchError(f"Zip path traversal detected: {member}")
+            if ".." in normalized.split("/"):
+                raise FetchError(f"Zip path traversal detected: {member}")
             if not self._path_is_within(extract_root, extract_to / member):
                 raise FetchError(f"Zip path traversal detected: {member}")
         zf.extractall(extract_to)
 
     def _archive_filename(self, recipe: PackageRecipe) -> str:
-        """Derive archive filename from recipe URL."""
-        url_path = recipe.url.rstrip("/")
-        return url_path.split("/")[-1]
+        """Derive archive filename from recipe URL, ignoring query/fragment."""
+        parsed = urlparse(recipe.url)
+        url_path = parsed.path.rstrip("/")
+        filename = url_path.split("/")[-1] if url_path else ""
+        if filename in ("", ".", "..") or "\\" in filename:
+            return ""
+        return filename
 
     def _archive_path(self, recipe: PackageRecipe) -> Optional[Path]:
         """Cache path for *recipe*'s archive, namespaced by package slug.
@@ -222,7 +253,13 @@ class PackageFetcher:
         filename = self._archive_filename(recipe)
         if not filename:
             return None
-        return self.download_dir / recipe.slug / filename
+        slug = recipe.slug
+        if "/" in slug or "\\" in slug or ".." in slug or ":" in slug:
+            raise FetchError(f"Unsafe package slug '{slug}' for download cache.")
+        candidate = self.download_dir / slug / filename
+        if not self._path_is_within(self.download_dir, candidate):
+            raise FetchError(f"Unsafe archive cache path for '{slug}'.")
+        return candidate
 
     def is_downloaded(self, recipe: PackageRecipe) -> bool:
         """Check if the archive is already downloaded."""

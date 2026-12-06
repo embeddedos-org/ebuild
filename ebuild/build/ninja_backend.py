@@ -12,7 +12,7 @@ import json
 import sys
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 
 @dataclass
@@ -134,6 +134,19 @@ class NinjaBackend:
             cflags.append(f"--sysroot={sysroot}")
         return cflags
 
+    def _resolve_package_link_flags(self, target) -> Tuple[List[str], List[str]]:
+        """Resolve -L and -l flags for packages in *target.uses*."""
+        lib_flags: List[str] = []
+        libs: List[str] = []
+        for pkg_name in target.uses:
+            pkg = self.package_paths.get(pkg_name)
+            if pkg:
+                for lib_dir in pkg.lib_dirs:
+                    lib_flags.append(f"-L{lib_dir}")
+                for lib in pkg.libraries:
+                    libs.append(f"-l{lib}")
+        return lib_flags, libs
+
     def _get_toolchain_ldflags(self) -> List[str]:
         """Return toolchain-level ldflags including sysroot."""
         ldflags = list(getattr(self.toolchain, "ldflags", []))
@@ -167,6 +180,19 @@ class NinjaBackend:
                     cflags.append(f"-I{inc_dir}")
 
         return cflags
+
+    def _resolve_package_link_flags(self, target) -> Tuple[List[str], List[str]]:
+        """Resolve -L and -l flags for packages in *target.uses*."""
+        lib_flags: List[str] = []
+        libs: List[str] = []
+        for pkg_name in target.uses:
+            pkg = self.package_paths.get(pkg_name)
+            if pkg:
+                for lib_dir in pkg.lib_dirs:
+                    lib_flags.append(f"-L{lib_dir}")
+                for lib in pkg.libraries:
+                    libs.append(f"-l{lib}")
+        return lib_flags, libs
 
     def _object_path(self, target, src: str) -> Path:
         """Object file path for *src* as compiled by *target*.
@@ -233,16 +259,9 @@ class NinjaBackend:
                 lines.append("")
 
             if target.target_type in ("executable", "test"):
-                ldflags = toolchain_ldflags + list(target.ldflags)
-                libs = []
+                pkg_ldflags, libs = self._resolve_package_link_flags(target)
+                ldflags = toolchain_ldflags + list(target.ldflags) + pkg_ldflags
                 dep_archives = []
-                for pkg_name in target.uses:
-                    pkg = self.package_paths.get(pkg_name)
-                    if pkg:
-                        for lib_dir in pkg.lib_dirs:
-                            ldflags.append(f"-L{lib_dir}")
-                        for lib in pkg.libraries:
-                            libs.append(f"-l{lib}")
 
                 # Add internal library dependencies (static_library targets)
                 for dep_name in target.depends:
@@ -280,15 +299,8 @@ class NinjaBackend:
                     # get, which the rule preamble alone does not supply. The
                     # "build a shared object" flag itself lives in the
                     # link_shared rule, so it must not be repeated here.
-                    ldflags = list(target.ldflags)
-                    libs = []
-                    for pkg_name in target.uses:
-                        pkg = self.package_paths.get(pkg_name)
-                        if pkg:
-                            for lib_dir in pkg.lib_dirs:
-                                ldflags.append(f"-L{lib_dir}")
-                            for lib in pkg.libraries:
-                                libs.append(f"-l{lib}")
+                    pkg_ldflags, libs = self._resolve_package_link_flags(target)
+                    ldflags = toolchain_ldflags + list(target.ldflags) + pkg_ldflags
 
                     lines.append(f"build {out}: link_shared " f"{' '.join(obj_files)}")
                     if ldflags:

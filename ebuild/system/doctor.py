@@ -18,6 +18,7 @@ diagnostic tool starts doing damage.
 
 from __future__ import annotations
 
+import os
 import platform
 import re
 import shutil
@@ -117,9 +118,10 @@ def repo_checks() -> List[Check]:
     """The cached eos and eboot checkouts `uses: [eos]` resolves against."""
     from ebuild.deps import EBUILD_REPOS_DIR
 
+    repos_root = Path(os.environ.get("EBUILD_REPOS_DIR") or EBUILD_REPOS_DIR)
     out = []
     for name in ("eos", "eboot"):
-        root = Path(EBUILD_REPOS_DIR) / name
+        root = repos_root / name
         if not root.is_dir():
             out.append(Check(f"{name} repo", MISSING,
                              f"not cloned at {root}", "run `ebuild setup`"))

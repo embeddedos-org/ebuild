@@ -10,6 +10,8 @@ CMake, Make, Meson, Cargo, Kbuild.
 from __future__ import annotations
 
 import logging
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -107,6 +109,33 @@ def detect_backend(source_dir: Path) -> str:
     if (source_dir / "Makefile").exists() or (source_dir / "makefile").exists():
         return "make"
     return "ninja"
+
+
+def build_cmake_checkout(root: Path, build_dir: Path) -> bool:
+    """Configure and build a CMake checkout into *build_dir*.
+
+    Returns True when CMake succeeds, or False when CMake is missing or the
+    configure/build fails (timeouts and OS errors included). Shared between
+    cached-repo library building and ``efwtool`` discovery.
+    """
+    if shutil.which("cmake") is None:
+        return False
+    try:
+        subprocess.run(
+            ["cmake", "-S", str(root), "-B", str(build_dir)],
+            check=True,
+            capture_output=True,
+            timeout=600,
+        )
+        subprocess.run(
+            ["cmake", "--build", str(build_dir), "-j", str(os.cpu_count() or 1)],
+            check=True,
+            capture_output=True,
+            timeout=1800,
+        )
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired, OSError):
+        return False
+    return True
 
 
 def _run_or_log(

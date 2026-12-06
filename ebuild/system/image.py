@@ -73,6 +73,12 @@ class ImageBuilder:
                 f"Supported: {', '.join(self.SUPPORTED_FORMATS)}"
             )
 
+        if not label or "/" in label or "\\" in label or ".." in label or ":" in label or "\x00" in label:
+            raise ImageError(f"Unsafe image label '{label}'.")
+
+        if image_format in ("raw", "qcow2", "ext4") and image_size_mb <= 0:
+            raise ImageError(f"image_size_mb must be positive, got {image_size_mb}.")
+
         self.output_dir.mkdir(parents=True, exist_ok=True)
 
         if image_format == "tar":
@@ -99,6 +105,21 @@ class ImageBuilder:
 
         return output
 
+    @staticmethod
+    def _write_sparse_file(output: Path, size_mb: int) -> None:
+        """Create a sparse file of *size_mb* MiB using pure Python."""
+        with open(str(output), "wb") as f:
+            f.seek(size_mb * 1024 * 1024 - 1)
+            f.write(b"\0")
+
+    @staticmethod
+    def _run_tool(cmd: list[str], tool_name: str) -> None:
+        """Execute an image creation tool and raise ImageError on failure."""
+        result = subprocess.run(cmd, capture_output=True)
+        if result.returncode != 0:
+            err = (result.stderr or result.stdout or b"").decode(errors="replace").strip()
+            raise ImageError(f"{tool_name} failed: {err}")
+
     def _create_empty_image(self, output: Path, size_mb: int) -> None:
         """Create an empty image file (cross-platform)."""
         if IS_WINDOWS:
@@ -110,10 +131,7 @@ class ImageBuilder:
                     capture_output=True, check=True,
                 )
             except (subprocess.CalledProcessError, FileNotFoundError):
-                # Python fallback — works everywhere
-                with open(str(output), "wb") as f:
-                    f.seek(size_mb * 1024 * 1024 - 1)
-                    f.write(b"\0")
+                self._write_sparse_file(output, size_mb)
         else:
             # Unix: try dd, fall back to Python
             try:
@@ -123,9 +141,7 @@ class ImageBuilder:
                     capture_output=True, check=True,
                 )
             except (subprocess.CalledProcessError, FileNotFoundError):
-                with open(str(output), "wb") as f:
-                    f.seek(size_mb * 1024 * 1024 - 1)
-                    f.write(b"\0")
+                self._write_sparse_file(output, size_mb)
 
     def _create_raw(
         self,
@@ -161,9 +177,7 @@ class ImageBuilder:
             )
 
         cmd = ["qemu-img", "create", "-f", "qcow2", str(output), f"{size_mb}M"]
-        result = subprocess.run(cmd, capture_output=True)
-        if result.returncode != 0:
-            raise ImageError(f"qemu-img failed: {result.stderr.decode()}")
+        self._run_tool(cmd, "qemu-img")
 
         return output
 
@@ -178,19 +192,18 @@ class ImageBuilder:
                 "Use WSL or a Linux VM, or choose 'tar' or 'raw' format instead."
             )
 
-        self._create_empty_image(output, size_mb)
-
-        if _has_command("mkfs.ext4"):
-            subprocess.run(
-                ["mkfs.ext4", "-L", label, "-d", str(rootfs_dir), str(output)],
-                capture_output=True,
-            )
-        else:
+        if not _has_command("mkfs.ext4"):
             raise ImageError(
                 "mkfs.ext4 not found. Install e2fsprogs:\n"
                 "  Linux: sudo apt install e2fsprogs\n"
                 "  macOS: brew install e2fsprogs"
             )
+
+        self._create_empty_image(output, size_mb)
+        self._run_tool(
+            ["mkfs.ext4", "-L", label, "-d", str(rootfs_dir), str(output)],
+            "mkfs.ext4",
+        )
 
         return output
 
@@ -214,8 +227,6 @@ class ImageBuilder:
 
         cmd = ["mksquashfs", str(rootfs_dir), str(output),
                "-noappend", "-comp", "zstd"]
-        result = subprocess.run(cmd, capture_output=True)
-        if result.returncode != 0:
-            raise ImageError(f"mksquashfs failed: {result.stderr.decode()}")
+        self._run_tool(cmd, "mksquashfs")
 
         return output
