@@ -91,6 +91,71 @@ class TargetSelectsToolchain(unittest.TestCase):
         self.assertEqual(t.cc, "arm-none-eabi-gcc")
 
 
+class TargetKeepsTheCompiler(unittest.TestCase):
+    """`target:` picks the toolchain; `compiler:` still picks the driver.
+
+    With a target set, the driver used to be hard-wired to gcc, so
+    `{target: host, compiler: clang}` built with gcc -- the #154 bug, back
+    for every config that also names a target.
+    """
+
+    def _resolve_with(self, shim: str, **kwargs):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            bindir = _fake_toolchain_dir(Path(td), name=shim)
+            with mock.patch.dict(os.environ, {"PATH": str(bindir) + os.pathsep + os.environ["PATH"]}):
+                return resolve_toolchain(ToolchainConfig(**kwargs))
+
+    def test_target_host_with_clang_is_clang(self):
+        t = self._resolve_with("clang", target="host", compiler="clang")
+        self.assertEqual((t.cc, t.cxx), ("clang", "clang++"))
+
+    def test_target_host_with_cc_is_cc(self):
+        t = self._resolve_with("cc", target="host", compiler="cc")
+        self.assertEqual((t.cc, t.cxx), ("cc", "c++"))
+
+    def test_cross_target_with_its_own_full_compiler_name(self):
+        t = self._resolve_with(
+            "arm-none-eabi-gcc", target="arm-none-eabi", compiler="arm-none-eabi-gcc"
+        )
+        self.assertEqual((t.cc, t.cxx, t.prefix), ("arm-none-eabi-gcc", "arm-none-eabi-g++", "arm-none-eabi-"))
+
+    def test_cross_target_with_a_driver_that_is_not_installed_raises(self):
+        # arm-none-eabi-clang does not exist here: say so instead of quietly
+        # building with arm-none-eabi-gcc.
+        with mock.patch.dict(os.environ, {"PATH": "/nonexistent-dir-for-test"}):
+            with self.assertRaisesRegex(ToolchainError, "arm-none-eabi-clang"):
+                resolve_toolchain(ToolchainConfig(target="arm-none-eabi", compiler="clang"))
+
+    def test_empty_or_non_string_compiler_with_a_target_means_gcc(self):
+        # A bare `compiler:` key (None), an empty string or a number used to
+        # build with gcc when a target was set; it must not raise now.
+        for compiler in (None, "", 12):
+            with self.subTest(compiler=compiler):
+                t = resolve_toolchain(ToolchainConfig(target="host", compiler=compiler))
+                self.assertEqual((t.cc, t.cxx), ("gcc", "g++"))
+
+    def test_bare_compiler_key_in_build_yaml_with_a_target_means_gcc(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "build.yaml"
+            p.write_text(
+                "project: {name: demo, version: 0.1.0}\n"
+                "toolchain:\n  target: host\n  compiler:\n"
+                "targets: []\n",
+                encoding="utf-8",
+            )
+            cfg = load_config(p)
+        self.assertIsNone(cfg.toolchain.compiler)
+        self.assertEqual(resolve_toolchain(cfg.toolchain).cc, "gcc")
+
+    def test_compiler_naming_a_toolchain_still_means_gcc(self):
+        t = resolve_toolchain(ToolchainConfig(compiler="arm-none-eabi"))
+        self.assertEqual((t.cc, t.prefix), ("arm-none-eabi-gcc", "arm-none-eabi-"))
+
+
 class ToolchainKeysAreStrict(unittest.TestCase):
     def _write(self, tmp: Path, toolchain: dict) -> Path:
         p = tmp / "build.yaml"

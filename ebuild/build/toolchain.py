@@ -128,7 +128,15 @@ def resolve_toolchain(toolchain_config) -> ResolvedToolchain:
             prefix = predef["prefix"]
         if arch == "x86_64" and predef.get("arch"):
             arch = predef["arch"]
+        # The toolchain supplies the prefix; `compiler` still names the
+        # driver (clang, cc, ...). A `compiler` that is itself a toolchain
+        # name ("arm-none-eabi"), carries no known driver, or is empty or not
+        # a string (a bare `compiler:` key in build.yaml) means gcc.
         driver = "gcc"
+        if isinstance(compiler, str) and compiler:
+            _, named = _split_driver(compiler)
+            if named in _COMPILER_DRIVERS:
+                driver = named
     else:
         # Otherwise `compiler` names the compiler binary, which is how the
         # documentation spells it (`compiler: gcc` with `prefix:` alongside,

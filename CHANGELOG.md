@@ -22,6 +22,12 @@
   `cjson` (v1.7.18), `nanopb` (v0.4.9.1), `lvgl` (v9.2.2), `tinyusb` (v0.18.0), and `unity` (v2.6.1).
 
 ### Fixed
+- **`toolchain.compiler` selects the compiler again when `toolchain.target` is set.**
+  Since `target:` was honoured (#171), a config that named a target ran `gcc`
+  whatever `compiler:` said, so `{target: host, compiler: clang}` built with
+  gcc, the #154 bug back for any config with a target. The target now supplies
+  the prefix and `compiler:` the driver (`clang`, `cc`, ...); a driver that is
+  not installed for the target fails with the existing "not found on PATH" error.
 - **`/etc/shadow` in a built image is no longer world-readable.** It was
   written with plain `open()`, so its mode was the build host's umask
   (normally 0644) and the image shipped root's password hash readable by
