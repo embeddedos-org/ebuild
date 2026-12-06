@@ -16,6 +16,7 @@ at the same depth.
 from __future__ import annotations
 
 import threading
+from collections import deque
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from typing import Callable, Dict, List, Set, TypeVar
 
@@ -133,7 +134,9 @@ def run_graph(
     # `order.index` would be a linear scan per freed node; a position map makes
     # the same ordering O(1) per lookup.
     position: Dict[str, int] = {node: i for i, node in enumerate(order)}
-    ready: List[str] = [n for n in order if not pending[n]]
+    # A deque: dispatch pops from the front, which on a list is a linear
+    # shift per node and made scheduling quadratic in the graph size.
+    ready: deque[str] = deque(n for n in order if not pending[n])
     results: Dict[str, T] = {}
     failure: BaseException | None = None
     # Every node that ran and raised, with its exception. Not just the one
@@ -147,7 +150,7 @@ def run_graph(
 
         while (ready or running) and failure is None:
             while ready and len(running) < jobs:
-                node = ready.pop(0)
+                node = ready.popleft()
                 running[pool.submit(task, node)] = node
 
             if not running:

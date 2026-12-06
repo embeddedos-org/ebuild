@@ -234,3 +234,19 @@ def test_index_entry_with_a_traversing_version_is_not_written(tmp_path):
         result = manager.sync(url="https://example.com/index.json", force=True)
     assert result.package_count == 1
     assert sorted(p.name for p in manager.recipes_dir.glob("*.yaml")) == ["good.yaml"]
+
+
+def test_pure_python_yaml_fallback_parses_the_same_recipe(monkeypatch):
+    """Without libyaml there is no CSafeLoader; recipes must still load,
+    through SafeLoader, to the same result."""
+    import ebuild.packages.recipe as recipe_module
+
+    fast = load_recipe_from_string(BASE_RECIPE)
+    monkeypatch.setattr(recipe_module, "_SafeLoader", yaml.SafeLoader)
+    assert load_recipe_from_string(BASE_RECIPE) == fast
+
+
+def test_recipe_loader_does_not_construct_python_objects():
+    """The faster loader must stay a *safe* loader."""
+    with pytest.raises(yaml.YAMLError):
+        load_recipe_from_string("package: !!python/object/apply:os.system ['true']\n")

@@ -21,6 +21,21 @@
   Added 5 verified recipes with HTTPS release pins and SHA-256 integrity digests:
   `cjson` (v1.7.18), `nanopb` (v0.4.9.1), `lvgl` (v9.2.2), `tinyusb` (v0.18.0), and `unity` (v2.6.1).
 
+### Performance
+Output is unchanged: generated `build.ninja` and `compile_commands.json`
+compare byte-identical, and every tracked YAML file loads to the same data.
+Timings are medians on one macOS/Python 3.14 machine; the benchmark lives
+outside the repository.
+- **`build.yaml` and recipe parsing use libyaml when PyYAML has it**
+  (`CSafeLoader`, still a safe loader; falls back to `SafeLoader`).
+  Scanning the shipped recipes: 2.20 ms → 0.49 ms.
+- **Duplicate target-name check in `load_config` is linear**, not quadratic.
+  With the loader change, a 5000-target `build.yaml` loads in 69 ms instead of 548 ms.
+- **The Ninja backend resolves each target's flags and object paths once**
+  rather than once per output file: 500 targets × 40 sources, 187 ms → 105 ms.
+- **The parallel scheduler's ready queue is a deque**, so dispatch no longer
+  shifts a list per node (20000 trivial nodes, `jobs=8`: 257 ms → 224 ms).
+
 ### Fixed
 - **Security: tar extraction on Python without `tarfile.data_filter` can no
   longer write outside the extract directory.** Members are now checked and

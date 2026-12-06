@@ -192,3 +192,61 @@ def test_system_config_must_be_mapping(tmp_path):
 
     with pytest.raises(ConfigError, match="'system' must be a mapping"):
         load_config(path)
+
+
+def test_duplicate_target_names_are_all_reported_sorted(tmp_path):
+    """Every duplicated name is named once, in sorted order, however many
+    times it repeats. Guards the Counter-based check that replaced a
+    per-name list.count() scan."""
+    targets = [
+        {"name": name, "type": "executable", "sources": ["main.c"]}
+        for name in ("zeta", "app", "zeta", "lib", "app", "zeta")
+    ]
+    path = write_config(tmp_path, {"project": {"name": "demo"}, "targets": targets})
+
+    with pytest.raises(
+        ConfigError, match=r"^Found duplicate target name\(s\): app, zeta$"
+    ):
+        load_config(path)
+
+
+def test_unique_target_names_load(tmp_path):
+    targets = [
+        {"name": f"t{i}", "type": "executable", "sources": ["main.c"]}
+        for i in range(50)
+    ]
+    path = write_config(tmp_path, {"project": {"name": "demo"}, "targets": targets})
+
+    assert load_config(path).target_names() == [f"t{i}" for i in range(50)]
+
+
+def test_pure_python_yaml_fallback_loads_the_same_config(tmp_path, monkeypatch):
+    """A PyYAML built without libyaml has no CSafeLoader. load_config must
+    still work, through SafeLoader, and produce the same configuration."""
+    import ebuild.core.config as config_module
+
+    data = {
+        "project": {"name": "demo", "version": 1.5},
+        "targets": [
+            {"name": "lib", "type": "static_library", "sources": ["a.c"]},
+            {"name": "app", "type": "executable", "sources": ["m.c"],
+             "depends": ["lib"], "defines": ["X=1"]},
+        ],
+        "packages": [{"name": "zlib", "version": 1.3}],
+    }
+    path = write_config(tmp_path, data)
+    fast = load_config(path)
+
+    monkeypatch.setattr(config_module, "_SafeLoader", yaml.SafeLoader)
+    assert load_config(path) == fast
+
+
+def test_yaml_loader_does_not_construct_python_objects(tmp_path):
+    """The faster loader must stay a *safe* loader."""
+    path = tmp_path / "build.yaml"
+    path.write_text(
+        "project: !!python/object/apply:os.system ['true']\n", encoding="utf-8"
+    )
+
+    with pytest.raises(ConfigError, match="Invalid YAML"):
+        load_config(path)
