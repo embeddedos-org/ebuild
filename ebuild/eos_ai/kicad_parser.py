@@ -482,7 +482,8 @@ class KiCadParser:
         connections: Dict[str, List[str]] = {}
         peripheral_net_patterns = [
             (r"(?i)sda|i2c.*sda", "I2C_SDA"),
-            (r"(?i)scl|i2c.*scl", "I2C_SCL"),
+            # "scl" is a substring of an SPI "SCLK"; leave that to SPI_SCK.
+            (r"(?i)scl(?!k)|i2c.*scl", "I2C_SCL"),
             (r"(?i)mosi|spi.*mosi", "SPI_MOSI"),
             (r"(?i)miso|spi.*miso", "SPI_MISO"),
             (r"(?i)sck|sclk|spi.*clk", "SPI_SCK"),
