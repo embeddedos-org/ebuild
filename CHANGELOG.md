@@ -22,6 +22,12 @@
   `cjson` (v1.7.18), `nanopb` (v0.4.9.1), `lvgl` (v9.2.2), `tinyusb` (v0.18.0), and `unity` (v2.6.1).
 
 ### Fixed
+- **KiCad nets named `SCLK` are reported as an SPI clock.** In
+  `KiCadParser.infer_peripheral_connections()` the I2C_SCL pattern `scl`
+  was checked first and matched inside `SCLK`, so `SPI_SCLK`, `SCLK` and
+  `LCD_SCLK` were listed under `I2C_SCL` and the SPI_SCK pattern's `sclk`
+  could never match. The I2C pattern no longer matches `scl` followed by
+  `k`; `I2C_SCLK` is still I2C (`ebuild/eos_ai/kicad_parser.py`).
 - **`/etc/shadow` in a built image is no longer world-readable.** It was
   written with plain `open()`, so its mode was the build host's umask
   (normally 0644) and the image shipped root's password hash readable by
