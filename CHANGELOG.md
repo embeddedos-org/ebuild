@@ -28,6 +28,18 @@
   `LCD_SCLK` were listed under `I2C_SCL` and the SPI_SCK pattern's `sclk`
   could never match. The I2C pattern no longer matches `scl` followed by
   `k`; `I2C_SCLK` is still I2C (`ebuild/eos_ai/kicad_parser.py`).
+- **A recipe that is not YAML, not UTF-8, or has a blank `checksum:` no
+  longer breaks package lookup for the whole project.**
+  `PackageRegistry.scan()` skips a recipe that raises
+  `RecipeError`, but a recipe file that was not valid YAML or not UTF-8
+  raised `yaml.YAMLError` or `UnicodeDecodeError`, and a blank `checksum:`
+  raised `AttributeError`. Any of these in `recipes/`, the shipped recipes or
+  the synced index cache made `ebuild build`, `ebuild add` and
+  `ebuild list-packages` fail with a traceback. They are now `RecipeError`s,
+  so the bad file is skipped and the rest still resolve. A blank or null
+  checksum means no checksum, and the fetcher still refuses to download a
+  package without one. A `"checksum": null` in a remote index entry no
+  longer aborts `ebuild update-index` either.
 - **`/etc/shadow` in a built image is no longer world-readable.** It was
   written with plain `open()`, so its mode was the build host's umask
   (normally 0644) and the image shipped root's password hash readable by

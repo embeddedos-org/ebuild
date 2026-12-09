@@ -181,11 +181,16 @@ def parse_recipe(
     # A blank "version:" is YAML null; str(None) would be the truthy "None"
     # and slip past validate()'s missing-version check.
     raw_version = raw.get("version")
+    # Same for a blank "checksum:", or a null one from a synced index entry:
+    # it means no checksum, which the fetcher refuses to download. Passing
+    # None through raised AttributeError in normalize_checksum(), which no
+    # caller catches -- one such file broke every lookup in the registry.
+    raw_checksum = raw.get("checksum")
     recipe = PackageRecipe(
         name=raw.get("package", raw.get("name", "")),
         version="" if raw_version is None else str(raw_version),
         url=raw.get("url", ""),
-        checksum=raw.get("checksum", ""),
+        checksum="" if raw_checksum is None else str(raw_checksum),
         build_system=raw.get("build", raw.get("build_system", "cmake")),
         dependencies=_parse_string_list(
             raw,
@@ -218,7 +223,8 @@ def load_recipe(recipe_path: str | Path) -> PackageRecipe:
         A validated PackageRecipe instance.
 
     Raises:
-        RecipeError: If the recipe is invalid.
+        RecipeError: If the recipe is invalid, including a file that is not
+            YAML or not UTF-8.
         FileNotFoundError: If the file doesn't exist.
     """
     recipe_path = Path(recipe_path)
@@ -226,8 +232,16 @@ def load_recipe(recipe_path: str | Path) -> PackageRecipe:
     if not recipe_path.exists():
         raise FileNotFoundError(f"Recipe file not found: {recipe_path}")
 
-    with open(recipe_path, "r", encoding="utf-8") as f:
-        raw = yaml.safe_load(f)
+    # A file that does not parse is an invalid recipe like any other.
+    # PackageRegistry.scan() skips RecipeError; a YAMLError or the
+    # UnicodeDecodeError of a non-UTF-8 file escaped it instead, so one bad
+    # file in any recipe directory -- the synced index cache included --
+    # aborted the scan and took down package lookup for the whole project.
+    try:
+        with open(recipe_path, "r", encoding="utf-8") as f:
+            raw = yaml.safe_load(f)
+    except (yaml.YAMLError, UnicodeDecodeError) as e:
+        raise RecipeError(f"Recipe {recipe_path} is not valid YAML: {e}") from e
 
     if not isinstance(raw, dict):
         raise RecipeError(f"Invalid recipe format in {recipe_path}")
@@ -237,7 +251,10 @@ def load_recipe(recipe_path: str | Path) -> PackageRecipe:
 
 def load_recipe_from_string(content: str) -> PackageRecipe:
     """Load a package recipe from a YAML string."""
-    raw = yaml.safe_load(content)
+    try:
+        raw = yaml.safe_load(content)
+    except yaml.YAMLError as e:
+        raise RecipeError(f"Recipe is not valid YAML: {e}") from e
 
     if not isinstance(raw, dict):
         raise RecipeError("Invalid recipe format: expected a YAML mapping.")
