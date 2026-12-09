@@ -173,6 +173,37 @@ def _parse_string_list(
     return list(value)
 
 
+def _parse_string(
+    raw: Dict[str, Any],
+    field_name: str,
+    default: str = "",
+    fallback_field: Optional[str] = None,
+) -> str:
+    """Parse a recipe field that must be a single string.
+
+    An absent field and a blank one (YAML null) both give ``default``, as a
+    null version or checksum already does. Any other non-string value is an
+    invalid recipe: ``url: 123`` used to reach ``url.startswith()`` and
+    ``package: 123`` the registry's name sort, and both raised something
+    other than RecipeError, which aborted the whole registry scan.
+
+    Raises:
+        RecipeError: If the field holds a value that is not a string.
+    """
+    if field_name in raw:
+        value = raw[field_name]
+    elif fallback_field is not None and fallback_field in raw:
+        value = raw[fallback_field]
+    else:
+        value = None
+
+    if value is None:
+        return default
+    if not isinstance(value, str):
+        raise RecipeError(f"'{field_name}' must be a string.")
+    return value
+
+
 def parse_recipe(
     raw: Dict[str, Any],
     source_path: Optional[Path] = None,
@@ -181,12 +212,19 @@ def parse_recipe(
     # A blank "version:" is YAML null; str(None) would be the truthy "None"
     # and slip past validate()'s missing-version check.
     raw_version = raw.get("version")
+    # Same for a blank "checksum:", or a null one from a synced index entry:
+    # it means no checksum, which the fetcher refuses to download. Passing
+    # None through raised AttributeError in normalize_checksum(), which no
+    # caller catches -- one such file broke every lookup in the registry.
+    raw_checksum = raw.get("checksum")
     recipe = PackageRecipe(
-        name=raw.get("package", raw.get("name", "")),
+        name=_parse_string(raw, "package", fallback_field="name"),
         version="" if raw_version is None else str(raw_version),
-        url=raw.get("url", ""),
-        checksum=raw.get("checksum", ""),
-        build_system=raw.get("build", raw.get("build_system", "cmake")),
+        url=_parse_string(raw, "url"),
+        checksum="" if raw_checksum is None else str(raw_checksum),
+        build_system=_parse_string(
+            raw, "build", default="cmake", fallback_field="build_system"
+        ),
         dependencies=_parse_string_list(
             raw,
             "dependencies",
@@ -196,8 +234,8 @@ def parse_recipe(
         configure_args=_parse_string_list(raw, "configure_args"),
         build_args=_parse_string_list(raw, "build_args"),
         install_args=_parse_string_list(raw, "install_args"),
-        description=raw.get("description", ""),
-        license=raw.get("license", ""),
+        description=_parse_string(raw, "description"),
+        license=_parse_string(raw, "license"),
     )
 
     recipe.validate()
@@ -206,6 +244,50 @@ def parse_recipe(
 
 # Alias for backward compatibility
 _parse_recipe = parse_recipe
+
+_YAML_NUMBER_TAGS = ("tag:yaml.org,2002:int", "tag:yaml.org,2002:float")
+
+
+def _safe_load_recipe(stream: Any) -> Any:
+    """``yaml.safe_load()``, keeping an unquoted numeric version as written.
+
+    YAML reads ``version: 1.10`` as the float 1.1 and ``version: 01`` as the
+    int 1, so ``str()`` of the parsed value registered a different version
+    than the recipe states -- and 1.10 then sorted below 1.9. Only the
+    top-level ``version`` value is recovered from its source text; every
+    other value parses exactly as ``safe_load`` parses it. A quoted or null
+    version is not a number and is left to ``parse_recipe()``.
+
+    Raises:
+        yaml.YAMLError: If the stream is not valid YAML.
+    """
+    # The same steps safe_load() takes, keeping the node it constructs from.
+    loader = yaml.SafeLoader(stream)
+    try:
+        node = loader.get_single_node()
+        raw = None if node is None else loader.construct_document(node)
+    finally:
+        loader.dispose()
+
+    if isinstance(raw, dict) and isinstance(node, yaml.MappingNode):
+        # The last "version" pair is the one the dict holds: a later
+        # duplicate key overrides an earlier one, and construction has
+        # already moved any "<<" merged pairs ahead of the local ones. Only
+        # that pair may be restored -- an earlier numeric duplicate must not
+        # override a later string.
+        version_nodes = [
+            value_node
+            for key_node, value_node in node.value
+            if isinstance(key_node, yaml.ScalarNode)
+            and key_node.value == "version"
+        ]
+        if (
+            version_nodes
+            and isinstance(version_nodes[-1], yaml.ScalarNode)
+            and version_nodes[-1].tag in _YAML_NUMBER_TAGS
+        ):
+            raw["version"] = version_nodes[-1].value
+    return raw
 
 
 def load_recipe(recipe_path: str | Path) -> PackageRecipe:
@@ -218,7 +300,8 @@ def load_recipe(recipe_path: str | Path) -> PackageRecipe:
         A validated PackageRecipe instance.
 
     Raises:
-        RecipeError: If the recipe is invalid.
+        RecipeError: If the recipe is invalid, including a file that is not
+            YAML or not UTF-8.
         FileNotFoundError: If the file doesn't exist.
     """
     recipe_path = Path(recipe_path)
@@ -226,8 +309,16 @@ def load_recipe(recipe_path: str | Path) -> PackageRecipe:
     if not recipe_path.exists():
         raise FileNotFoundError(f"Recipe file not found: {recipe_path}")
 
-    with open(recipe_path, "r", encoding="utf-8") as f:
-        raw = yaml.safe_load(f)
+    # A file that does not parse is an invalid recipe like any other.
+    # PackageRegistry.scan() skips RecipeError; a YAMLError or the
+    # UnicodeDecodeError of a non-UTF-8 file escaped it instead, so one bad
+    # file in any recipe directory -- the synced index cache included --
+    # aborted the scan and took down package lookup for the whole project.
+    try:
+        with open(recipe_path, "r", encoding="utf-8") as f:
+            raw = _safe_load_recipe(f)
+    except (yaml.YAMLError, UnicodeDecodeError) as e:
+        raise RecipeError(f"Recipe {recipe_path} is not valid YAML: {e}") from e
 
     if not isinstance(raw, dict):
         raise RecipeError(f"Invalid recipe format in {recipe_path}")
@@ -237,7 +328,10 @@ def load_recipe(recipe_path: str | Path) -> PackageRecipe:
 
 def load_recipe_from_string(content: str) -> PackageRecipe:
     """Load a package recipe from a YAML string."""
-    raw = yaml.safe_load(content)
+    try:
+        raw = _safe_load_recipe(content)
+    except yaml.YAMLError as e:
+        raise RecipeError(f"Recipe is not valid YAML: {e}") from e
 
     if not isinstance(raw, dict):
         raise RecipeError("Invalid recipe format: expected a YAML mapping.")

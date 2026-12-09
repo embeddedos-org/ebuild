@@ -28,6 +28,34 @@
   `LCD_SCLK` were listed under `I2C_SCL` and the SPI_SCK pattern's `sclk`
   could never match. The I2C pattern no longer matches `scl` followed by
   `k`; `I2C_SCLK` is still I2C (`ebuild/eos_ai/kicad_parser.py`).
+- **An unquoted numeric recipe version is read as written.** YAML reads
+  `version: 1.10` as the float 1.1 and `version: 01` as the int 1, so such a
+  recipe registered a version it does not state, and 1.10 sorted below 1.9.
+  The recipe loader now keeps a numeric `version` value's source text
+  (`ebuild/packages/recipe.py`).
+- **More kinds of bad recipe are skipped instead of aborting the registry
+  scan, and every skip is reported.** A non-string `url:` or `package:`
+  raised `AttributeError`/`TypeError` out of `PackageRegistry.scan()`, and a
+  path matching `*.yaml` that cannot be read (a directory) raised `OSError`;
+  either broke `ebuild build`, `ebuild add` and `ebuild list-packages`. A
+  non-string `description:` or `license:` loaded and then crashed
+  `ebuild search`. The text fields `package`, `url`, `build`, `description`
+  and `license` must now be strings (blank means the default, so a blank
+  `build:` is `cmake` rather than an error), and `scan()` skips unreadable
+  paths. Recipes that fail to load used to be skipped silently; each one is
+  now logged as a warning that names the file and the reason.
+- **A recipe that is not YAML, not UTF-8, or has a blank `checksum:` no
+  longer breaks package lookup for the whole project.**
+  `PackageRegistry.scan()` skips a recipe that raises
+  `RecipeError`, but a recipe file that was not valid YAML or not UTF-8
+  raised `yaml.YAMLError` or `UnicodeDecodeError`, and a blank `checksum:`
+  raised `AttributeError`. Any of these in `recipes/`, the shipped recipes or
+  the synced index cache made `ebuild build`, `ebuild add` and
+  `ebuild list-packages` fail with a traceback. They are now `RecipeError`s,
+  so the bad file is skipped and the rest still resolve. A blank or null
+  checksum means no checksum, and the fetcher still refuses to download a
+  package without one. A `"checksum": null` in a remote index entry no
+  longer aborts `ebuild update-index` either.
 - **`/etc/shadow` in a built image is no longer world-readable.** It was
   written with plain `open()`, so its mode was the build host's umask
   (normally 0644) and the image shipped root's password hash readable by
