@@ -103,6 +103,11 @@ class Tetris(ttk.Frame):
                                 font=("Segoe UI", 16), fill="#555555")
 
     def _start_game(self):
+        # New Game can be pressed while a game is running: stop its loop
+        # first, or the _tick() below starts a second one beside it.
+        if self._after_id:
+            self.after_cancel(self._after_id)
+            self._after_id = None
         self._grid = [[None] * GRID_WIDTH for _ in range(GRID_HEIGHT)]
         self._score = 0
         self._level = 1
