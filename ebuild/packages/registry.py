@@ -117,6 +117,13 @@ class PackageRegistry:
     def scan(self) -> int:
         """Scan all search paths for recipe YAML files.
 
+        A file that cannot be loaded -- an invalid recipe, or a path that
+        cannot be read, such as a directory named ``x.yaml`` -- is skipped
+        with a warning that names it, so the rest of the registry still
+        loads. It used to be skipped silently, and a project whose only
+        recipe for a package was broken saw nothing but "not found";
+        an unreadable path was not caught at all and aborted the scan.
+
         Returns:
             Number of recipes loaded.
         """
@@ -127,14 +134,16 @@ class PackageRegistry:
                     recipe = load_recipe(recipe_file)
                     self._register(recipe, rank=rank)
                     count += 1
-                except (RecipeError, FileNotFoundError):
+                except (RecipeError, OSError) as e:
+                    logger.warning("Skipping recipe %s: %s", recipe_file, e)
                     continue
             for recipe_file in sorted(search_path.glob("*.yml")):
                 try:
                     recipe = load_recipe(recipe_file)
                     self._register(recipe, rank=rank)
                     count += 1
-                except (RecipeError, FileNotFoundError):
+                except (RecipeError, OSError) as e:
+                    logger.warning("Skipping recipe %s: %s", recipe_file, e)
                     continue
         return count
 
