@@ -190,9 +190,14 @@ class Tetris(ttk.Frame):
         self._after_id = self.after(speed, self._tick)
 
     def _on_key(self, event):
+        key = event.keysym
+        if key == "p":
+            # Checked before the running test below: a paused game is not
+            # running, and P must still resume it.
+            self._toggle_pause()
+            return
         if not self._running:
             return
-        key = event.keysym
         if key in ("Left", "a"):
             if self._valid_pos(self._current, self._current_x - 1, self._current_y):
                 self._current_x -= 1
@@ -210,10 +215,21 @@ class Tetris(ttk.Frame):
                 self._current_y += 1
                 self._score += 2
             self._lock_piece()
-        elif key == "p":
-            self._running = not self._running
-            if self._running:
-                self._tick()
+        self._draw()
+        self._update_labels()
+
+    def _toggle_pause(self):
+        """Pause a game in progress, or resume a paused one."""
+        if self._current is None or self._game_over:
+            return
+        if self._running:
+            self._running = False
+            if self._after_id:
+                self.after_cancel(self._after_id)
+                self._after_id = None
+        else:
+            self._running = True
+            self._tick()
         self._draw()
         self._update_labels()
 
