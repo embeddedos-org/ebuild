@@ -130,8 +130,9 @@ class EConverter(ttk.Frame):
     def _browse(self):
         conv = self._get_conv()
         src_type = conv[2] if conv else "txt"
-        ft = self.FILE_FILTERS.get(src_type, [("All files", "*.*")])
-        ft.append(("All files", "*.*"))
+        # A new list each time: appending to the one in FILE_FILTERS changed
+        # the class attribute, so every Browse added another "All files".
+        ft = list(self.FILE_FILTERS.get(src_type, [])) + [("All files", "*.*")]
         path = filedialog.askopenfilename(filetypes=ft)
         if path:
             self._source_path = path
