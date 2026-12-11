@@ -32,16 +32,26 @@
   as `None` and crashed with `TypeError`, in `variables`' case only once the
   profile was inherited. A bare string (`packages: core`) was accepted and
   then split into the characters `c`, `o`, `r`, `e`, silently selecting the
-  wrong packages. `load_profile()` now raises `ProfileError` naming the file
-  and the field.
+  wrong packages. A list or mapping given as `extends` crashed with
+  `TypeError: unhashable type`. `load_profile()` now raises `ProfileError`
+  naming the file and the field (and, for a list, the offending item or the
+  `[]` to write for none). An empty `extends:` still means no parent.
 - **An autoconf package with no `configure` script fails with a clear error.**
   When neither `configure` nor `autogen.sh` existed, or `autogen.sh` did not
-  create `configure`, the builder tried to run the missing script.
-  `ebuild install`/`build`/`configure` then printed only the operating
-  system's message (on Windows `[WinError 2] The system cannot find the file
-  specified`), naming neither the package nor the file. It now raises
-  `BuildError`, reported as a package error naming the package, the source
-  directory and the missing script.
+  create `configure`, the builder tried to run the missing script, and
+  `ebuild install`/`build`/`configure` reported the bare operating-system
+  error for the package: on Windows `demo — failed: [WinError 2] The system
+  cannot find the file specified`, which does not say what is missing; on
+  POSIX the path of `configure`, but not why it was absent. It now raises
+  `BuildError` saying the source directory has no `configure` script and
+  whether `autogen.sh` was missing or ran without creating one.
+- **A build tool that cannot be started is named in the error.** When a
+  package's build tool (`cmake`, `make`, `meson`, ...) was not installed,
+  not on PATH, or not executable, the `OSError` from starting it escaped
+  `PackageBuilder` and the CLI reported only the operating-system text --
+  on Windows the same `[WinError 2]` message, naming no tool. It is now a
+  `BuildError` naming the build step and the tool, suggesting a check that
+  it is installed and on PATH, and pointing at the package's build log.
 - **`/etc/shadow` in a built image is no longer world-readable.** It was
   written with plain `open()`, so its mode was the build host's umask
   (normally 0644) and the image shipped root's password hash readable by

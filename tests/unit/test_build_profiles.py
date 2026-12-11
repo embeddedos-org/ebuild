@@ -183,21 +183,45 @@ def test_load_profile_rejects_list_field_that_is_not_a_list_of_strings(tmp_path,
     assert str(path) in str(excinfo.value)
 
 
+def test_empty_list_message_suggests_the_fix(tmp_path):
+    path = _write(tmp_path / "p.yaml", "profile: p\nexclude:\n")
+
+    with pytest.raises(ProfileError, match=r"write 'exclude: \[\]' for none"):
+        load_profile(path)
+
+
+def test_non_string_item_is_named(tmp_path):
+    path = _write(tmp_path / "p.yaml", "profile: p\npackages: [core, 3]\n")
+
+    with pytest.raises(ProfileError, match="3 is not a name"):
+        load_profile(path)
+
+
+@pytest.mark.parametrize("value", [" [minimal]", " {a: 1}", " 3"])
+def test_load_profile_rejects_extends_that_is_not_one_name(tmp_path, value):
+    """Regression: a list or mapping crashed get_profile() with
+    TypeError: unhashable type."""
+    path = _write(tmp_path / "p.yaml", f"profile: p\nextends:{value}\n")
+
+    with pytest.raises(ProfileError, match="'extends' must be a single profile name"):
+        load_profile(path)
+
+
+def test_empty_extends_still_means_no_parent(tmp_path):
+    _write(tmp_path / "p.yaml", "profile: p\nextends:\npackages: [core]\n")
+
+    resolved = resolve_profile("p", [tmp_path])
+
+    assert resolved.extends == ""
+    assert resolved.packages == ["core"]
+
+
 @pytest.mark.parametrize("value", ["", " [A, B]", " ON"])
 def test_load_profile_rejects_variables_that_are_not_a_mapping(tmp_path, value):
     path = _write(tmp_path / "p.yaml", f"profile: p\nvariables:{value}\n")
 
     with pytest.raises(ProfileError, match="'variables' must be a mapping"):
         load_profile(path)
-
-
-def test_null_variables_no_longer_crash_inheritance(tmp_path):
-    """Regression: 'variables:' with no value crashed resolve_profile() with
-    TypeError when the profile extended another; it is now rejected on load."""
-    _write(tmp_path / "v.yaml", "profile: v\nextends: minimal\nvariables:\n")
-
-    with pytest.raises(ProfileError):
-        resolve_profile("v", [tmp_path])
 
 
 def test_load_profile_accepts_empty_lists_and_mapping(tmp_path):

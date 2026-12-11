@@ -257,7 +257,7 @@ def test_autoconf_without_configure_or_autogen_raises_build_error(cache, fake_ru
     """Regression: a missing ./configure escaped as a raw FileNotFoundError.
 
     The CLI printed that bare (on Windows "[WinError 2] The system cannot
-    find the file specified"), naming neither the package nor the file.
+    find the file specified"), not saying that configure was what was missing.
     """
     recipe = _recipe("autoconf")
     src = _extracted(cache, recipe)
@@ -285,13 +285,48 @@ def test_autoconf_autogen_that_creates_no_configure_raises_build_error(cache, fa
     assert not cache.is_built(recipe)
 
 
-def test_autoconf_without_configure_fails_cleanly_with_real_process_launch(cache):
-    """No fake: before the fix this raised FileNotFoundError from subprocess."""
-    recipe = _recipe("autoconf")
+@pytest.mark.parametrize(
+    "error", [FileNotFoundError(2, "No such file or directory"), PermissionError(13, "Permission denied")]
+)
+def test_build_tool_that_cannot_start_raises_build_error(cache, monkeypatch, error):
+    """Regression: a missing or non-executable tool escaped _run() as OSError.
+
+    The CLI printed only the OS text (on Windows "[WinError 2] The system
+    cannot find the file specified"), without naming the tool.
+    """
+    recipe = _recipe("meson")
     _extracted(cache, recipe)
 
-    with pytest.raises(BuildError):
+    def cannot_start(cmd, **kwargs):
+        raise error
+
+    monkeypatch.setattr(builder_mod.subprocess, "run", cannot_start)
+
+    with pytest.raises(BuildError) as excinfo:
         PackageBuilder(cache, jobs=1).build(recipe)
+
+    msg = str(excinfo.value)
+    assert "step 'meson setup'" in msg
+    assert "cannot run 'meson'" in msg
+    assert error.strerror in msg
+    assert "installed and on PATH" in msg
+    assert isinstance(excinfo.value.__cause__, OSError)
+    assert not cache.is_built(recipe)
+    assert "\nmeson setup\n" in cache.log_file(recipe).read_text(encoding="utf-8")
+
+
+def test_build_tool_missing_from_path_with_real_process_launch(cache, monkeypatch, tmp_path):
+    """No fake: the real OS lookup fails because PATH holds no tools."""
+    empty = tmp_path / "empty-path"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+    recipe = _recipe("cmake")
+    _extracted(cache, recipe)
+
+    with pytest.raises(BuildError, match="cannot run 'cmake'"):
+        PackageBuilder(cache, jobs=1).build(recipe)
+
+    assert not cache.is_built(recipe)
 
 
 def test_every_step_is_recorded_in_the_build_log(cache, fake_run):

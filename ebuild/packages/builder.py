@@ -141,13 +141,26 @@ class PackageBuilder:
             # banner is not left in Python's buffer and appended after it.
             log.flush()
 
-            result = subprocess.run(
-                cmd,
-                cwd=str(cwd),
-                env=env,
-                stdout=log if not self.verbose else None,
-                stderr=subprocess.STDOUT if not self.verbose else None,
-            )
+            try:
+                result = subprocess.run(
+                    cmd,
+                    cwd=str(cwd),
+                    env=env,
+                    stdout=log if not self.verbose else None,
+                    stderr=subprocess.STDOUT if not self.verbose else None,
+                )
+            except OSError as exc:
+                # The tool could not be started at all (not installed, not on
+                # PATH, not executable). Left as OSError, the CLI printed only
+                # the OS text -- on Windows "[WinError 2] The system cannot
+                # find the file specified" -- without saying which tool.
+                raise BuildError(
+                    f"Package build failed at step '{step_name}': cannot run "
+                    f"'{cmd[0]}' ({exc.strerror or exc}). Check that it is "
+                    f"installed and on PATH.\n"
+                    f"Command: {' '.join(cmd)}\n"
+                    f"See log: {log_path}"
+                ) from exc
 
         if result.returncode != 0:
             raise BuildError(
@@ -207,7 +220,7 @@ class PackageBuilder:
         # Checked after autogen, which is what normally creates the script.
         # Running a missing ./configure raised FileNotFoundError, which the
         # CLI prints bare: on Windows "[WinError 2] The system cannot find the
-        # file specified", naming neither the package nor the file.
+        # file specified", which does not say that configure is what's missing.
         if not configure_script.exists():
             raise BuildError(
                 f"Package '{recipe.name}' uses build system 'autoconf', but "

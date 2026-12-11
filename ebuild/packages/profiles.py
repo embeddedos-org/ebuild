@@ -146,7 +146,7 @@ def load_profile(profile_path: str | Path) -> BuildProfile:
         description=raw.get("description", ""),
         packages=_string_list(raw, "packages", profile_path),
         exclude=_string_list(raw, "exclude", profile_path),
-        extends=raw.get("extends", ""),
+        extends=_optional_name(raw, "extends", profile_path),
         variables=_mapping(raw, "variables", profile_path),
     )
     profile.validate()
@@ -162,8 +162,31 @@ def _string_list(raw: Dict[str, Any], key: str, path: Path) -> List[str]:
     the profile fails to load instead of selecting the wrong packages.
     """
     value = raw.get(key, [])
-    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
-        raise ProfileError(f"{path}: '{key}' must be a list of package names.")
+    if not isinstance(value, list):
+        raise ProfileError(
+            f"{path}: '{key}' must be a list of package names "
+            f"(write '{key}: []' for none)."
+        )
+    for item in value:
+        if not isinstance(item, str):
+            raise ProfileError(
+                f"{path}: '{key}' must be a list of package names; "
+                f"{item!r} is not a name."
+            )
+    return value
+
+
+def _optional_name(raw: Dict[str, Any], key: str, path: Path) -> str:
+    """Return ``raw[key]`` as a profile name, ``""`` when absent or empty.
+
+    A list or mapping here reached get_profile() and crashed with
+    ``TypeError: unhashable type``.
+    """
+    value = raw.get(key)
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ProfileError(f"{path}: '{key}' must be a single profile name.")
     return value
 
 
