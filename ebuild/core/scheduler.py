@@ -52,6 +52,11 @@ def _report(
         problems.append(f"{node}: {type(exc).__name__}: {exc}")
 
 
+#: Start of the note _attach_problems adds; lets callers tell it apart from
+#: notes a task or library added to the same exception.
+REPORTING_FAILED_NOTE = "scheduler reporting callback failed for "
+
+
 def _attach_problems(exc: BaseException, problems: List[str]) -> None:
     """Record reporting-callback failures on the exception being raised.
 
@@ -65,7 +70,7 @@ def _attach_problems(exc: BaseException, problems: List[str]) -> None:
     if add_note is None:
         return
     add_note(
-        "scheduler reporting callback failed for " + "; ".join(problems)
+        REPORTING_FAILED_NOTE + "; ".join(problems)
     )
 
 

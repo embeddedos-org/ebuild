@@ -28,6 +28,7 @@ from ebuild.cli import commands
 from ebuild.cli.commands import PackagesFailedError, cli
 from ebuild.cli.logger import Logger
 from ebuild.core.graph import CycleError
+from ebuild.core.scheduler import REPORTING_FAILED_NOTE
 from ebuild.packages.builder import BuildError
 from ebuild.packages.fetcher import FetchError
 
@@ -465,33 +466,21 @@ def test_summary_names_failures_in_graph_order(tmp_path, monkeypatch):
     assert excinfo.value.names == ["beta", "alpha"]
 
 
-class _BrokenStream(Logger):
-    """A logger whose error stream is unusable (not an encoding problem)."""
-
-    def error(self, msg):
-        raise OSError(22, "Invalid argument")
+_NOTES_3_11 = pytest.mark.skipif(
+    not hasattr(BaseException, "add_note"), reason="exception notes are 3.11+"
+)
 
 
-def test_no_summary_points_at_a_line_that_was_never_printed(tmp_path, monkeypatch):
-    """Review finding: if the failure line could not be printed at all, the
-    summary still said "see the error above". The original is re-raised."""
-    exc = BuildError("DETAIL-XYZ")
-    cfg = _cfg_failing_fetch(tmp_path, monkeypatch, exc)
-
-    with pytest.raises(BuildError) as excinfo:
-        commands._install_packages(cfg, tmp_path / "build", _BrokenStream())
-
-    assert excinfo.value is exc
-    assert not isinstance(excinfo.value, PackagesFailedError)
-
-
-@pytest.mark.skipif(not hasattr(BaseException, "add_note"), reason="exception notes are 3.11+")
+@_NOTES_3_11
 @pytest.mark.parametrize("reraised", ["alpha", "beta"])
 def test_scheduler_notes_survive_whichever_exception_is_raised(tmp_path, monkeypatch, reraised):
-    """Review finding: notes run_graph attaches to the exception it re-raises
-    were dropped when a different failure was raised to the caller."""
-    failures = [("alpha", KeyError("alpha-bug")), ("beta", BuildError("B"))]
-    note = "scheduler reporting callback failed for x: OSError: boom"
+    """Review findings: notes run_graph attaches to the exception it re-raises
+    were dropped when a different failure was raised to the caller; and only
+    run_graph's own note may move, not notes that belong to that exception."""
+    alpha_err, beta_err = KeyError("alpha-bug"), BuildError("B")
+    beta_err.add_note("beta's own note")
+    failures = [("alpha", alpha_err), ("beta", beta_err)]
+    note = REPORTING_FAILED_NOTE + "x: OSError: boom"
     monkeypatch.setattr(
         commands, "run_graph", _scheduler_with_skips(failures, reraised, [], [note])
     )
@@ -499,7 +488,26 @@ def test_scheduler_notes_survive_whichever_exception_is_raised(tmp_path, monkeyp
     with pytest.raises(KeyError) as excinfo:
         commands._install_packages(_cfg_two(tmp_path), tmp_path / "build", Logger())
 
+    assert excinfo.value is alpha_err
     assert excinfo.value.__notes__.count(note) == 1
+    assert "beta's own note" not in excinfo.value.__notes__
+
+
+@_NOTES_3_11
+def test_scheduler_note_reaches_the_summary_but_the_failures_own_notes_do_not(
+    tmp_path, monkeypatch
+):
+    beta_err = BuildError("B")
+    beta_err.add_note("beta's own note")
+    failures = [("alpha", BuildError("A")), ("beta", beta_err)]
+    note = REPORTING_FAILED_NOTE + "x: OSError: boom"
+    monkeypatch.setattr(commands, "run_graph", _scheduler_with_skips(failures, "beta", [], [note]))
+
+    with pytest.raises(PackagesFailedError) as excinfo:
+        commands._install_packages(_cfg_two(tmp_path), tmp_path / "build", Logger())
+
+    assert excinfo.value.__notes__ == [note]
+    assert excinfo.value.__cause__ is beta_err
 
 
 def test_summary_is_a_build_error_so_existing_handlers_still_catch_it():

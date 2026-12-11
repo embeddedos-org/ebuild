@@ -66,9 +66,7 @@
   it; it is therefore still printed twice, and it keeps its own exception
   chain. A `KeyboardInterrupt` or `SystemExit` raised by any package task
   ends the run as itself. In a parallel run the outcome no longer depends on
-  which package failed first. If a failure's line could not be printed at
-  all, the summary is not used (it would point at nothing) and the original
-  exception is re-raised unchanged.
+  which package failed first.
 - **Ctrl-C no longer prints misleading package lines.** Interrupting a
   sequential build printed an empty `<pkg> — failed:` line and reported the
   remaining packages as `skipped (a dependency failed)`; it now prints

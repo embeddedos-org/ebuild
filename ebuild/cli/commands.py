@@ -18,7 +18,7 @@ import subprocess
 import threading
 import sys
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Set, Tuple, TYPE_CHECKING
+from typing import Any, Callable, Dict, List, Optional, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ebuild.eos_ai.eos_hw_analyzer import HardwareProfile
@@ -37,7 +37,7 @@ from ebuild.cli.integration import register_commands as _register_integration_co
 from ebuild.cli.logger import Logger
 from ebuild.core.config import ConfigError, load_config, ProjectConfig
 from ebuild.core.graph import CycleError, DependencyGraph, build_dependency_graph
-from ebuild.core.scheduler import run_graph
+from ebuild.core.scheduler import REPORTING_FAILED_NOTE, run_graph
 from ebuild.hashing import sha256_file
 from ebuild.packages.builder import BuildError, PackageBuilder
 from ebuild.packages.cache import PackageCache
@@ -151,8 +151,9 @@ def _log_error_safely(log: Logger, message: str) -> None:
     when sys.stderr has been replaced by a strict stream (an embedding host,
     a wrapper). There, a failure line would otherwise vanish: run_graph
     swallows errors raised by its reporting callbacks. Any other error means
-    the stream itself is unusable and nothing could reach the user, so it is
-    left to propagate to run_graph.
+    the stream itself is unusable: the summary, or any message a handler
+    prints, could not reach the user either. It is left to run_graph, which
+    records it as a note on the exception it re-raises.
     """
     try:
         log.error(message)
@@ -268,9 +269,12 @@ def _install_packages(
     def note_skipped(name: str, cause: BaseException) -> None:
         # run_graph reports every failure (on_failure) before any skip, and
         # passes the first failure as each skip's cause, whatever this
-        # node's own dependency hit. So decide from all failures: stay
-        # quiet only if the run was merely interrupted (Ctrl-C, SystemExit),
-        # in which case no dependency failed.
+        # node's own dependency hit; it does not say which dependency that
+        # was. So decide from all failures: stay quiet only if every failure
+        # was an interruption (Ctrl-C, SystemExit). If an unrelated package
+        # really failed while this node's dependency was interrupted, this
+        # still says "a dependency failed", which over-reports rather than
+        # hiding a real skip.
         if not any(isinstance(e, Exception) for _, e in failed):
             return
         with log_lock:
@@ -280,19 +284,14 @@ def _install_packages(
     # order, after all running tasks have finished, so it does not depend
     # on timing (only the exception run_graph re-raises does).
     failed: List[Tuple[str, BaseException]] = []
-    unprinted: Set[str] = set()
 
     def note_failed(name: str, exc: BaseException) -> None:
         # Only one exception can be re-raised, so without this the second and
         # later failures of a parallel build are reported nowhere.
         failed.append((name, exc))
         if isinstance(exc, Exception):
-            try:
-                with log_lock:
-                    _log_error_safely(log, f"  {name} — failed: {exc}")
-            except BaseException:
-                unprinted.add(name)
-                raise  # run_graph notes it on the exception it re-raises
+            with log_lock:
+                _log_error_safely(log, f"  {name} — failed: {exc}")
 
     if jobs > 1:
         log.debug(f"Building packages with up to {jobs} concurrent jobs")
@@ -311,26 +310,27 @@ def _install_packages(
         #   2. any other non-package error (a bug's KeyError, a missing
         #      tool's FileNotFoundError) is raised as itself, for its own
         #      handler or a traceback to report;
-        #   3. otherwise, if every failure's line was printed, callers get a
-        #      one-line summary naming them all. If one was not, there is
-        #      nothing "above" to point at: run_graph's exception, with its
-        #      note about the reporting failure, is re-raised unchanged.
+        #   3. otherwise every failure was a printed fetch/build error, and
+        #      callers get a one-line summary naming them all.
         errors = [e for _, e in failed]
         chosen = next((e for e in errors if not isinstance(e, Exception)), None)
         if chosen is None:
             chosen = next(
                 (e for e in errors if not isinstance(e, (FetchError, BuildError))), None
             )
-        if chosen is exc or (chosen is None and unprinted):
+        if chosen is exc:
             raise
-        notes = getattr(exc, "__notes__", [])
+        # Only run_graph's own note moves; others belong to exc itself.
+        notes = [
+            n for n in getattr(exc, "__notes__", []) if n.startswith(REPORTING_FAILED_NOTE)
+        ]
         if chosen is None:
             summary = PackagesFailedError([n for n, _ in failed])
             for note in notes:
                 summary.add_note(note)  # __notes__ exists only on 3.11+
             raise summary from exc
         for note in notes:
-            chosen.add_note(note)  # run_graph noted only exc, never chosen
+            chosen.add_note(note)  # run_graph notes only exc, never chosen
         # Raised below, outside this handler: inside it, Python would replace
         # chosen's own __context__ with exc (and "from None" would also clear
         # its __cause__), losing the task's real exception chain.
