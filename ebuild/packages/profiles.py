@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Set
+from typing import Any, Dict, List, Optional, Set
 
 import yaml
 
@@ -144,13 +144,35 @@ def load_profile(profile_path: str | Path) -> BuildProfile:
     profile = BuildProfile(
         name=raw.get("profile", raw.get("name", "")),
         description=raw.get("description", ""),
-        packages=raw.get("packages", []),
-        exclude=raw.get("exclude", []),
+        packages=_string_list(raw, "packages", profile_path),
+        exclude=_string_list(raw, "exclude", profile_path),
         extends=raw.get("extends", ""),
-        variables=raw.get("variables", {}),
+        variables=_mapping(raw, "variables", profile_path),
     )
     profile.validate()
     return profile
+
+
+def _string_list(raw: Dict[str, Any], key: str, path: Path) -> List[str]:
+    """Return ``raw[key]`` as a list of strings, ``[]`` when the key is absent.
+
+    A key written with no value (``packages:``) loads as None, and a bare
+    scalar (``packages: core``) as a string, which the set arithmetic in
+    effective_packages() would split into characters. Both are rejected so
+    the profile fails to load instead of selecting the wrong packages.
+    """
+    value = raw.get(key, [])
+    if not isinstance(value, list) or not all(isinstance(v, str) for v in value):
+        raise ProfileError(f"{path}: '{key}' must be a list of package names.")
+    return value
+
+
+def _mapping(raw: Dict[str, Any], key: str, path: Path) -> Dict[str, Any]:
+    """Return ``raw[key]`` as a mapping, ``{}`` when the key is absent."""
+    value = raw.get(key, {})
+    if not isinstance(value, dict):
+        raise ProfileError(f"{path}: '{key}' must be a mapping of NAME: value.")
+    return value
 
 
 def get_profile(name: str, custom_dirs: Optional[List[Path]] = None) -> BuildProfile:
@@ -200,11 +222,27 @@ def resolve_profile(
 
     Returns:
         Fully resolved BuildProfile with merged packages.
+
+    Raises:
+        ProfileError: If a profile in the chain is not found, or the chain
+            extends back onto itself (e.g. ``a`` extends ``b`` extends ``a``).
     """
+    return _resolve_profile(name, custom_dirs, [])
+
+
+def _resolve_profile(
+    name: str, custom_dirs: Optional[List[Path]], chain: List[str]
+) -> BuildProfile:
+    # ``chain`` holds the profiles already being resolved, outermost first.
+    # Without it, a cycle recursed until Python's RecursionError.
+    if name in chain:
+        cycle = " -> ".join(chain[chain.index(name):] + [name])
+        raise ProfileError(f"Profile inheritance cycle: {cycle}")
+
     profile = get_profile(name, custom_dirs)
 
     if profile.extends:
-        parent = resolve_profile(profile.extends, custom_dirs)
+        parent = _resolve_profile(profile.extends, custom_dirs, chain + [name])
         effective = profile.effective_packages(parent)
         merged_vars = {**parent.variables, **profile.variables}
         return BuildProfile(

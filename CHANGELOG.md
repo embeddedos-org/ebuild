@@ -22,6 +22,26 @@
   `cjson` (v1.7.18), `nanopb` (v0.4.9.1), `lvgl` (v9.2.2), `tinyusb` (v0.18.0), and `unity` (v2.6.1).
 
 ### Fixed
+- **A build-profile inheritance cycle is reported instead of crashing.**
+  `resolve_profile()` had no cycle detection, so a profile that extended
+  itself, directly or through others (`a` extends `b` extends `a`), recursed
+  until Python raised `RecursionError`. It now raises `ProfileError` naming
+  only the profiles on the cycle, e.g. `Profile inheritance cycle: a -> b -> a`.
+- **Malformed list and mapping fields in a build profile are rejected on load.**
+  A key written with no value (`packages:`, `exclude:`, `variables:`) loaded
+  as `None` and crashed with `TypeError`, in `variables`' case only once the
+  profile was inherited. A bare string (`packages: core`) was accepted and
+  then split into the characters `c`, `o`, `r`, `e`, silently selecting the
+  wrong packages. `load_profile()` now raises `ProfileError` naming the file
+  and the field.
+- **An autoconf package with no `configure` script fails with a clear error.**
+  When neither `configure` nor `autogen.sh` existed, or `autogen.sh` did not
+  create `configure`, the builder tried to run the missing script.
+  `ebuild install`/`build`/`configure` then printed only the operating
+  system's message (on Windows `[WinError 2] The system cannot find the file
+  specified`), naming neither the package nor the file. It now raises
+  `BuildError`, reported as a package error naming the package, the source
+  directory and the missing script.
 - **`/etc/shadow` in a built image is no longer world-readable.** It was
   written with plain `open()`, so its mode was the build host's umask
   (normally 0644) and the image shipped root's password hash readable by

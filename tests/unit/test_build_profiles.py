@@ -162,19 +162,50 @@ def test_load_profile_reads_non_ascii_text(tmp_path):
     assert load_profile(path).description == "à la carte — ✓"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=TypeError,
-    reason="Known defect: an empty 'packages:'/'exclude:' key loads as None and "
-    "validate() crashes with TypeError. Expected fix: ProfileError. If the fix "
-    "instead treats the empty key as [], replace this test with one asserting that.",
+@pytest.mark.parametrize(
+    "key, value",
+    [
+        ("packages", ""),          # "packages:" with no value loads as None
+        ("exclude", ""),
+        ("packages", " core"),     # a bare string, not a list
+        ("exclude", " {a: 1}"),
+        ("packages", " [core, 3]"),  # a non-string item
+    ],
 )
-@pytest.mark.parametrize("key", ["packages", "exclude"])
-def test_load_profile_with_null_list_raises_profile_error(tmp_path, key):
-    path = _write(tmp_path / "p.yaml", f"profile: p\n{key}:\n")
+def test_load_profile_rejects_list_field_that_is_not_a_list_of_strings(tmp_path, key, value):
+    """Regression: a null list crashed with TypeError, and a bare string was
+    accepted and later split into characters by the set arithmetic."""
+    path = _write(tmp_path / "p.yaml", f"profile: p\n{key}:{value}\n")
+
+    with pytest.raises(ProfileError, match=f"'{key}' must be a list") as excinfo:
+        load_profile(path)
+
+    assert str(path) in str(excinfo.value)
+
+
+@pytest.mark.parametrize("value", ["", " [A, B]", " ON"])
+def test_load_profile_rejects_variables_that_are_not_a_mapping(tmp_path, value):
+    path = _write(tmp_path / "p.yaml", f"profile: p\nvariables:{value}\n")
+
+    with pytest.raises(ProfileError, match="'variables' must be a mapping"):
+        load_profile(path)
+
+
+def test_null_variables_no_longer_crash_inheritance(tmp_path):
+    """Regression: 'variables:' with no value crashed resolve_profile() with
+    TypeError when the profile extended another; it is now rejected on load."""
+    _write(tmp_path / "v.yaml", "profile: v\nextends: minimal\nvariables:\n")
 
     with pytest.raises(ProfileError):
-        load_profile(path)
+        resolve_profile("v", [tmp_path])
+
+
+def test_load_profile_accepts_empty_lists_and_mapping(tmp_path):
+    path = _write(tmp_path / "p.yaml", "profile: p\npackages: []\nexclude: []\nvariables: {}\n")
+
+    profile = load_profile(path)
+
+    assert (profile.packages, profile.exclude, profile.variables) == ([], [], {})
 
 
 # ── get_profile ─────────────────────────────────────────────────────
@@ -288,15 +319,35 @@ def test_resolve_profile_with_missing_parent_raises(tmp_path):
         resolve_profile("orphan", [tmp_path])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=RecursionError,
-    reason="Known defect: resolve_profile() has no cycle detection, so a "
-    "profile chain that extends itself recurses until RecursionError.",
-)
 def test_resolve_profile_rejects_extends_cycle(tmp_path):
+    """Regression: a cycle recursed until RecursionError."""
     _write(tmp_path / "a.yaml", "profile: a\nextends: b\n")
     _write(tmp_path / "b.yaml", "profile: b\nextends: a\n")
 
-    with pytest.raises(ProfileError):
+    with pytest.raises(ProfileError, match="inheritance cycle: a -> b -> a"):
         resolve_profile("a", [tmp_path])
+
+
+def test_resolve_profile_rejects_self_extension(tmp_path):
+    _write(tmp_path / "a.yaml", "profile: a\nextends: a\n")
+
+    with pytest.raises(ProfileError, match="inheritance cycle: a -> a"):
+        resolve_profile("a", [tmp_path])
+
+
+def test_cycle_message_names_only_the_profiles_on_the_cycle(tmp_path):
+    _write(tmp_path / "leaf.yaml", "profile: leaf\nextends: a\n")
+    _write(tmp_path / "a.yaml", "profile: a\nextends: b\n")
+    _write(tmp_path / "b.yaml", "profile: b\nextends: a\n")
+
+    with pytest.raises(ProfileError) as excinfo:
+        resolve_profile("leaf", [tmp_path])
+
+    assert str(excinfo.value).endswith("cycle: a -> b -> a")
+
+
+def test_reusing_a_parent_in_separate_resolutions_is_not_a_cycle(tmp_path):
+    _write(tmp_path / "c1.yaml", "profile: c1\nextends: minimal\n")
+    _write(tmp_path / "c2.yaml", "profile: c2\nextends: c1\n")
+
+    assert resolve_profile("c2", [tmp_path]).packages == resolve_profile("c1", [tmp_path]).packages

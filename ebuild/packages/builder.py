@@ -204,6 +204,21 @@ class PackageBuilder:
             if autogen.exists():
                 self._run(["sh", "autogen.sh"], src_dir, env, log_path, "autogen")
 
+        # Checked after autogen, which is what normally creates the script.
+        # Running a missing ./configure raised FileNotFoundError, which the
+        # CLI prints bare: on Windows "[WinError 2] The system cannot find the
+        # file specified", naming neither the package nor the file.
+        if not configure_script.exists():
+            raise BuildError(
+                f"Package '{recipe.name}' uses build system 'autoconf', but "
+                f"{src_dir} has no 'configure' script"
+                + (
+                    " (autogen.sh ran but did not create one)."
+                    if (src_dir / "autogen.sh").exists()
+                    else " and no 'autogen.sh' to generate one."
+                )
+            )
+
         configure_cmd = [
             str(configure_script),
             f"--prefix={install_dir}",

@@ -233,11 +233,18 @@ def test_autoconf_with_configure_script_skips_autogen(cache, fake_run):
     ]
 
 
-def test_autoconf_runs_autogen_when_configure_is_missing(cache, fake_run):
+def test_autoconf_runs_autogen_when_configure_is_missing(cache, fake_run, monkeypatch):
     recipe = _recipe("autoconf")
     src = _extracted(cache, recipe)
     (src / "autogen.sh").write_text("", encoding="utf-8")
     runner = fake_run()
+
+    def autogen_creates_configure(cmd, **kwargs):
+        if cmd == ["sh", "autogen.sh"]:
+            (src / "configure").write_text("", encoding="utf-8")
+        return runner(cmd, **kwargs)
+
+    monkeypatch.setattr(builder_mod.subprocess, "run", autogen_creates_configure)
 
     PackageBuilder(cache, jobs=1).build(recipe)
 
@@ -246,22 +253,45 @@ def test_autoconf_runs_autogen_when_configure_is_missing(cache, fake_run):
     assert runner.cmds[1][0] == str(src / "configure")
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=OSError,
-    reason="Known defect: with neither configure nor autogen.sh present, the "
-    "builder executes the missing ./configure and the raw FileNotFoundError "
-    "escapes _run() instead of a BuildError naming the missing script.",
-)
-def test_autoconf_without_configure_or_autogen_raises_build_error(cache):
-    # No fake: the real process launch is what fails here.
+def test_autoconf_without_configure_or_autogen_raises_build_error(cache, fake_run):
+    """Regression: a missing ./configure escaped as a raw FileNotFoundError.
+
+    The CLI printed that bare (on Windows "[WinError 2] The system cannot
+    find the file specified"), naming neither the package nor the file.
+    """
+    recipe = _recipe("autoconf")
+    src = _extracted(cache, recipe)
+    runner = fake_run()
+
+    with pytest.raises(BuildError, match="no 'configure' script") as excinfo:
+        PackageBuilder(cache, jobs=1).build(recipe)
+
+    assert "no 'autogen.sh'" in str(excinfo.value)
+    assert str(src) in str(excinfo.value)
+    assert runner.calls == []
+    assert not cache.is_built(recipe)
+
+
+def test_autoconf_autogen_that_creates_no_configure_raises_build_error(cache, fake_run):
+    recipe = _recipe("autoconf")
+    src = _extracted(cache, recipe)
+    (src / "autogen.sh").write_text("", encoding="utf-8")
+    runner = fake_run()
+
+    with pytest.raises(BuildError, match="autogen.sh ran but did not create one"):
+        PackageBuilder(cache, jobs=1).build(recipe)
+
+    assert runner.cmds == [["sh", "autogen.sh"]]
+    assert not cache.is_built(recipe)
+
+
+def test_autoconf_without_configure_fails_cleanly_with_real_process_launch(cache):
+    """No fake: before the fix this raised FileNotFoundError from subprocess."""
     recipe = _recipe("autoconf")
     _extracted(cache, recipe)
 
     with pytest.raises(BuildError):
         PackageBuilder(cache, jobs=1).build(recipe)
-
-    assert not cache.is_built(recipe)
 
 
 def test_every_step_is_recorded_in_the_build_log(cache, fake_run):
