@@ -52,17 +52,22 @@
   on Windows the same `[WinError 2]` message, naming no tool. It is now a
   `BuildError` naming the build step and the tool, suggesting a check that
   it is installed and on PATH, and pointing at the package's build log.
-- **A failed package's error is printed once.** `ebuild install`, `build`
-  and `configure` printed the first failed package's full error twice: once
-  as `<pkg> — failed: ...` and again as the command's final error line
-  (`Package error: ...`; `Error: ...` for `configure`). The per-package line
-  stays (it is how every failure of a parallel build gets reported); for a
-  fetch or build failure the final line is now a summary naming the failed
-  packages, e.g. `Package error: demo failed (see the error above).`, with
-  the original exception kept as its `__cause__`. Any other exception from a
-  package (a missing tool's `FileNotFoundError`, an unexpected error) still
-  reaches its own handler unchanged, as does an error whose per-package line
-  could not be printed.
+- **A package's fetch or build error is printed once.** `ebuild install`,
+  `build` and `configure` printed the first failed package's full error
+  twice: once as `<pkg> — failed: ...` and again as the command's final error
+  line (`Package error: ...`; `Error: ...` for `configure`). The per-package
+  line stays (it is how every failure of a parallel build gets reported).
+  When every failure is a fetch or build error, the final line is now a
+  summary naming all failed packages, e.g.
+  `Package error: demo failed (see the error above).`, with the re-raised
+  exception kept as its `__cause__`. If a package's own line could not be
+  printed, its detail is included in the summary instead. If any failure is
+  some other exception (a missing tool's `FileNotFoundError`, an unexpected
+  error), that exception is raised unchanged, as before, so its own handler
+  or a traceback reports it; it is therefore still printed twice. In a
+  parallel run this no longer depends on which package failed first.
+  Interrupting a build with Ctrl-C no longer prints an empty
+  `<pkg> — failed:` line.
 - **`/etc/shadow` in a built image is no longer world-readable.** It was
   written with plain `open()`, so its mode was the build host's umask
   (normally 0644) and the image shipped root's password hash readable by

@@ -170,22 +170,127 @@ def test_non_package_errors_pass_through_unchanged(tmp_path, monkeypatch, exc):
     assert excinfo.value is exc
 
 
-def test_error_reaches_caller_intact_when_its_line_could_not_be_printed(tmp_path, monkeypatch):
-    """Review finding: if printing the per-package line fails, the summary
-    "see the error above" would point at nothing and the detail was lost."""
+class _UnprintableFor(Logger):
+    """A logger whose per-package "failed" line raises for one package."""
+
+    def __init__(self, name):
+        super().__init__()
+        self.name = name
+
+    def error(self, msg):
+        if f"{self.name} — failed" in msg:
+            raise UnicodeEncodeError("cp1252", msg, 0, 1, "cannot encode")
+        super().error(msg)
+
+
+def test_detail_of_an_unprintable_failure_is_carried_in_the_summary(tmp_path, monkeypatch):
+    """If the per-package line cannot be printed, the summary must not say
+    "see the error above": it carries the detail itself."""
     exc = FetchError("DETAIL-XYZ")
     cfg = _cfg_failing_fetch(tmp_path, monkeypatch, exc)
 
-    class UnprintableErrors(Logger):
-        def error(self, msg):
-            if "— failed" in msg:
-                raise UnicodeEncodeError("cp1252", msg, 0, 1, "cannot encode")
-            super().error(msg)
+    with pytest.raises(PackagesFailedError) as excinfo:
+        commands._install_packages(cfg, tmp_path / "build", _UnprintableFor("demo"))
 
-    with pytest.raises(FetchError) as excinfo:
-        commands._install_packages(cfg, tmp_path / "build", UnprintableErrors())
+    assert str(excinfo.value) == "demo failed: DETAIL-XYZ"
+    assert excinfo.value.__cause__ is exc
 
-    assert excinfo.value is exc
+
+def test_fetch_failure_is_summarised_and_printed_once(tmp_path, monkeypatch, capsys):
+    """Review finding: no test exercised the FetchError half of the summary."""
+    exc = FetchError("Checksum mismatch for demo-1.0.tar.gz")
+    cfg = _cfg_failing_fetch(tmp_path, monkeypatch, exc)
+
+    with pytest.raises(PackagesFailedError, match=r"^demo failed \(see the error above\)\.$"):
+        commands._install_packages(cfg, tmp_path / "build", Logger())
+
+    captured = capsys.readouterr()
+    assert (captured.out + captured.err).count("Checksum mismatch") == 1
+
+
+def test_keyboard_interrupt_prints_no_failed_line(tmp_path, monkeypatch, capsys):
+    cfg = _cfg_failing_fetch(tmp_path, monkeypatch, KeyboardInterrupt())
+
+    with pytest.raises(KeyboardInterrupt):
+        commands._install_packages(cfg, tmp_path / "build", Logger())
+
+    captured = capsys.readouterr()
+    assert "— failed" not in captured.out + captured.err
+
+
+# ── parallel outcomes must not depend on which failure came first ──────
+#
+# run_graph re-raises whichever task failed first, which in a real parallel
+# run is a race. This stand-in follows its contract (every failure goes to
+# on_failure, a callback that raises is swallowed, then one failure is
+# re-raised) with the re-raised one chosen by the test.
+
+
+def _scheduler_reraising(failures, reraise):
+    def fake_run_graph(graph, task, jobs=1, on_skip=None, on_failure=None):
+        for name, exc in failures:
+            try:
+                on_failure(name, exc)
+            except Exception:
+                pass  # run_graph's _report swallows callback errors
+        raise dict(failures)[reraise]
+
+    return fake_run_graph
+
+
+def _cfg_two(tmp_path):
+    src = _project(tmp_path / "proj", "alpha", "beta")
+    return SimpleNamespace(
+        packages=[SimpleNamespace(name=n, version="1.0") for n in ("alpha", "beta")],
+        source_dir=src,
+    )
+
+
+@pytest.mark.parametrize("reraised", ["alpha", "beta"])
+@pytest.mark.parametrize("completion", ["alpha-first", "beta-first"])
+def test_mixed_failures_always_surface_the_unexpected_error(tmp_path, monkeypatch, reraised, completion):
+    """Review finding: with one BuildError and one KeyError, the result was a
+    summary hiding the KeyError or the raw KeyError, depending on timing."""
+    build_err, key_err = BuildError("B-DETAIL"), KeyError("K-DETAIL")
+    failures = [("alpha", build_err), ("beta", key_err)]
+    if completion == "beta-first":
+        failures.reverse()
+    monkeypatch.setattr(commands, "run_graph", _scheduler_reraising(failures, reraised))
+
+    with pytest.raises(KeyError) as excinfo:
+        commands._install_packages(_cfg_two(tmp_path), tmp_path / "build", Logger())
+
+    assert excinfo.value is key_err
+
+
+def test_first_unexpected_error_in_package_order_wins(tmp_path, monkeypatch):
+    first, second = KeyError("alpha-bug"), RuntimeError("beta-bug")
+    failures = [("beta", second), ("alpha", first)]
+    monkeypatch.setattr(commands, "run_graph", _scheduler_reraising(failures, "beta"))
+
+    with pytest.raises(KeyError) as excinfo:
+        commands._install_packages(_cfg_two(tmp_path), tmp_path / "build", Logger())
+
+    assert excinfo.value is first
+
+
+@pytest.mark.parametrize("reraised", ["alpha", "beta"])
+def test_unprintable_failure_in_a_parallel_run_is_never_lost(tmp_path, monkeypatch, capsys, reraised):
+    """Review finding: alpha's line failed to print and beta's error was the
+    one re-raised, so alpha was neither named nor shown."""
+    failures = [("alpha", BuildError("ALPHA-DETAIL")), ("beta", BuildError("BETA-DETAIL"))]
+    monkeypatch.setattr(commands, "run_graph", _scheduler_reraising(failures, reraised))
+
+    with pytest.raises(PackagesFailedError) as excinfo:
+        commands._install_packages(_cfg_two(tmp_path), tmp_path / "build", _UnprintableFor("alpha"))
+
+    assert excinfo.value.names == ["alpha", "beta"]
+    msg = str(excinfo.value)
+    assert "alpha: ALPHA-DETAIL" in msg
+    assert "BETA-DETAIL" not in msg  # printed above; not repeated
+    assert "(the others are shown above)" in msg
+    captured = capsys.readouterr()
+    assert (captured.out + captured.err).count("BETA-DETAIL") == 1
 
 
 def test_summary_is_a_build_error_so_existing_handlers_still_catch_it():
