@@ -91,9 +91,10 @@ class PackageFetcher:
                 f"Re-run without offline mode to download it."
             )
 
-        # PackageRecipe.validate() rejects a recipe without a checksum, but
-        # fetch() is reachable with a hand-built recipe too, so refuse here as
-        # well rather than falling through to an unverified extract.
+        # PackageRecipe.validate() accepts a recipe without a checksum (a
+        # recipe also models packages that are never downloaded), so this is
+        # the only check that stops an unpinned download. Refuse here rather
+        # than fall through to an unverified extract.
         if not recipe.checksum:
             raise FetchError(
                 f"Refusing to fetch {recipe.name} v{recipe.version}: the recipe "

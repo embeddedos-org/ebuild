@@ -5,6 +5,10 @@
 
 Discovers and loads plugins via Python entry points.
 Plugins extend build lifecycle, CLI commands, and package resolution.
+
+The ``ebuild`` CLI does not call into this module yet: nothing outside it
+runs discovery or the ``notify_*`` hooks, so callers that want plugins
+must invoke these functions themselves.
 """
 
 from __future__ import annotations
@@ -24,7 +28,12 @@ def discover_plugins() -> List[PluginBase]:
     """Discover and instantiate all registered ebuild plugins.
 
     Scans the ``ebuild.plugins`` entry point group for registered
-    plugin classes and instantiates them.
+    plugin classes and instantiates them. An entry point that fails to
+    load, or is not a ``PluginBase`` subclass, is skipped with a warning.
+
+    The first non-empty result is cached and returned by every later call
+    without rescanning; an empty result is not cached, so a later call
+    scans again.
 
     Returns:
         List of instantiated plugin objects.

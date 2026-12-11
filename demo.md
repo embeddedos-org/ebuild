@@ -1,11 +1,11 @@
 # Quick Demo
 
-A 5-minute, self-contained walkthrough that builds and runs a tiny "thermostat"-style
-C program end-to-end via `ebuild build`.
+A 5-minute, self-contained walkthrough that builds and runs the tiny C program in
+`examples/hello_world` end-to-end via `ebuild build`.
 
 ## Prerequisites
 
-- Python 3.8+
+- Python 3.8+ (CI tests 3.11, 3.12 and 3.13)
 - A system C compiler (`gcc` or `clang`)
 - A `ninja` binary on PATH, or the `ninja` pip package as fallback —
   `ebuild` prefers the binary and uses `python -m ninja` only if none is present.
@@ -14,7 +14,8 @@ C program end-to-end via `ebuild build`.
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate      # Linux / macOS
+# .venv\Scripts\activate        # Windows (cmd or PowerShell)
 ```
 
 ## 2. Install ebuild
@@ -46,7 +47,11 @@ pip install -e '.[dev]'
 pytest
 ```
 
-You should see all tests pass.
+You should see no failures. Some tests are reported as *skipped* when a host
+tool they need (for example QEMU, or a C compiler) is missing; that is expected.
+On Windows, one hardware-validation test needs permission to create symbolic
+links and fails with `WinError 1314` unless Developer Mode is enabled; it does
+not affect the steps below.
 
 ## 4. Build and run the example
 
@@ -56,7 +61,7 @@ cat build.yaml   # see how the project is described
 ebuild build
 ```
 
-Expected output ends with:
+Expected output (sizes vary by compiler and platform):
 
 ```
 [info] Auto-detected backend: ninja
@@ -67,12 +72,22 @@ Expected output ends with:
 [ok] Generated _build/compile_commands.json
    Invoking ninja...
 [ok] Build completed successfully.
+[info]
+[info] EmbeddedOS Build
+[info]   OK   toolchain            gcc
+[info]   OK   board configuration  host (no board recorded)
+[info]   OK   hello                executable
+[info]
+[info]   Flash:    15.0 KB
+[info]   RAM  :      644 B
+[info] Ready to flash.
 ```
 
 Run the built binary:
 
 ```bash
-./_build/hello
+./_build/hello          # Linux / macOS
+.\_build\hello.exe      # Windows
 ```
 
 ```
