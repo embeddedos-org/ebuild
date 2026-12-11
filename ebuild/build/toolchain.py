@@ -65,6 +65,12 @@ _COMPILER_DRIVERS = ("clang++", "clang", "g++", "gcc", "c++", "cc")
 #: The C++ driver that goes with each C driver.
 _CXX_DRIVER = {"gcc": "g++", "clang": "clang++", "cc": "c++"}
 
+#: The C driver that goes with each C++ driver. ``compiler:`` names one
+#: driver, but the ninja backend has a single ``cc`` rule that compiles every
+#: source, so a C++-only driver in ``cc`` would build ``.c`` files as C++.
+#: Map it back to its C counterpart for ``cc`` and keep it for ``cxx``.
+_C_DRIVER = {"g++": "gcc", "clang++": "clang", "c++": "cc"}
+
 
 def _split_driver(compiler: str) -> tuple:
     """Split a compiler name into (prefix, driver).
@@ -149,7 +155,7 @@ def resolve_toolchain(toolchain_config) -> ResolvedToolchain:
         if not prefix:
             prefix = derived_prefix
 
-    cc = f"{prefix}{driver}"
+    cc = f"{prefix}{_C_DRIVER.get(driver, driver)}"
     if target is not None and shutil.which(cc) is None:
         # The config names a cross toolchain that is not installed. Building
         # on would invoke a missing compiler; fail with the reason instead.

@@ -26,8 +26,13 @@
   Since `target:` was honoured (#171), a config that named a target ran `gcc`
   whatever `compiler:` said, so `{target: host, compiler: clang}` built with
   gcc, the #154 bug back for any config with a target. The target now supplies
-  the prefix and `compiler:` the driver (`clang`, `cc`, ...); a driver that is
-  not installed for the target fails with the existing "not found on PATH" error.
+  the prefix and a *recognised* `compiler:` the driver (`gcc`, `clang`, `cc`
+  and their `g++`/`clang++`/`c++` spellings, with or without a prefix); an
+  unrecognised value such as `clang-18` still falls back to `gcc`, as before.
+  A C++ driver selects the matching C driver for `cc` and is kept for `cxx`,
+  so `compiler: g++` does not compile the project's `.c` sources as C++. The
+  "not found on PATH" check applies to the resolved compiler, so a target
+  whose driver is not installed still fails with that existing error.
 - **`/etc/shadow` in a built image is no longer world-readable.** It was
   written with plain `open()`, so its mode was the build host's umask
   (normally 0644) and the image shipped root's password hash readable by
