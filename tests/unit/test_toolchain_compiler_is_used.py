@@ -86,5 +86,49 @@ class DocumentedSpellingsAreUnchanged(unittest.TestCase):
         self.assertEqual(t.cc, "riscv64-linux-gnu-gcc")
 
 
+class ACxxDriverNeverBecomesTheCCompiler(unittest.TestCase):
+    """A C++ driver in ``compiler:`` must not end up in ``cc``.
+
+    ninja_backend emits a single ``rule cc`` whose command is ``$cc`` and
+    builds *every* source with it; there is no ``cxx`` rule. So a ``cc`` of
+    ``g++`` compiles the project's ``.c`` files as C++, which changes their
+    semantics (implicit void* conversions, ``bool``/``class`` as keywords)
+    or fails outright. ``cxx`` must still be the C++ driver that was asked
+    for, so the pair has to split rather than be rejected.
+    """
+
+    def test_cxx_drivers_map_to_their_c_counterpart_for_cc(self):
+        for compiler, want in (("g++", ("gcc", "g++")),
+                               ("clang++", ("clang", "clang++")),
+                               ("c++", ("cc", "c++"))):
+            with self.subTest(compiler=compiler):
+                t = resolve_toolchain(ToolchainConfig(compiler=compiler))
+                self.assertEqual((t.cc, t.cxx), want)
+
+    def test_the_same_holds_when_a_target_supplies_the_prefix(self):
+        # This is the combination this PR newly makes reachable: before it,
+        # `target:` discarded `compiler:` entirely and cc was always gcc.
+        for compiler, want in (("g++", ("gcc", "g++")),
+                               ("clang++", ("clang", "clang++")),
+                               ("c++", ("cc", "c++"))):
+            with self.subTest(compiler=compiler):
+                t = resolve_toolchain(
+                    ToolchainConfig(target="host", compiler=compiler)
+                )
+                self.assertEqual((t.cc, t.cxx), want)
+
+    def test_a_prefixed_cxx_driver_keeps_its_prefix(self):
+        t = resolve_toolchain(ToolchainConfig(compiler="arm-none-eabi-g++"))
+        self.assertEqual((t.cc, t.cxx), ("arm-none-eabi-gcc", "arm-none-eabi-g++"))
+
+    def test_c_drivers_are_untouched(self):
+        for compiler, want in (("gcc", ("gcc", "g++")),
+                               ("clang", ("clang", "clang++")),
+                               ("cc", ("cc", "c++"))):
+            with self.subTest(compiler=compiler):
+                t = resolve_toolchain(ToolchainConfig(compiler=compiler))
+                self.assertEqual((t.cc, t.cxx), want)
+
+
 if __name__ == "__main__":
     unittest.main()
