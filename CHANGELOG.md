@@ -63,12 +63,17 @@
   exception kept as its `__cause__`. If any failure is some other exception
   (a missing tool's `FileNotFoundError`, an unexpected error), that exception
   is raised unchanged, as before, so its own handler or a traceback reports
-  it; it is therefore still printed twice. A Ctrl-C or `SystemExit` in any
-  package always ends the run as itself. In a parallel run the outcome no
-  longer depends on which package failed first.
-- **Ctrl-C no longer prints misleading package lines.** Interrupting a build
-  printed an empty `<pkg> — failed:` line and reported dependents as
-  `skipped (a dependency failed)`; it now prints neither.
+  it; it is therefore still printed twice, and it keeps its own exception
+  chain. A `KeyboardInterrupt` or `SystemExit` raised by any package task
+  ends the run as itself. In a parallel run the outcome no longer depends on
+  which package failed first. If a failure's line could not be printed at
+  all, the summary is not used (it would point at nothing) and the original
+  exception is re-raised unchanged.
+- **Ctrl-C no longer prints misleading package lines.** Interrupting a
+  sequential build printed an empty `<pkg> — failed:` line and reported the
+  remaining packages as `skipped (a dependency failed)`; it now prints
+  neither. Packages skipped because a dependency really failed are still
+  reported.
 - **`/etc/shadow` in a built image is no longer world-readable.** It was
   written with plain `open()`, so its mode was the build host's umask
   (normally 0644) and the image shipped root's password hash readable by

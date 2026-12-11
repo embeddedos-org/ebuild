@@ -18,7 +18,7 @@ import subprocess
 import threading
 import sys
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple, TYPE_CHECKING
+from typing import Any, Callable, Dict, List, Optional, Set, Tuple, TYPE_CHECKING
 
 if TYPE_CHECKING:
     from ebuild.eos_ai.eos_hw_analyzer import HardwareProfile
@@ -266,8 +266,13 @@ def _install_packages(
         return install_dir
 
     def note_skipped(name: str, cause: BaseException) -> None:
-        if not isinstance(cause, Exception):
-            return  # interrupted (Ctrl-C, SystemExit): no dependency failed
+        # run_graph reports every failure (on_failure) before any skip, and
+        # passes the first failure as each skip's cause, whatever this
+        # node's own dependency hit. So decide from all failures: stay
+        # quiet only if the run was merely interrupted (Ctrl-C, SystemExit),
+        # in which case no dependency failed.
+        if not any(isinstance(e, Exception) for _, e in failed):
+            return
         with log_lock:
             log.warning(f"  {name} — skipped (a dependency failed)")
 
@@ -275,18 +280,24 @@ def _install_packages(
     # order, after all running tasks have finished, so it does not depend
     # on timing (only the exception run_graph re-raises does).
     failed: List[Tuple[str, BaseException]] = []
+    unprinted: Set[str] = set()
 
     def note_failed(name: str, exc: BaseException) -> None:
         # Only one exception can be re-raised, so without this the second and
         # later failures of a parallel build are reported nowhere.
         failed.append((name, exc))
         if isinstance(exc, Exception):
-            with log_lock:
-                _log_error_safely(log, f"  {name} — failed: {exc}")
+            try:
+                with log_lock:
+                    _log_error_safely(log, f"  {name} — failed: {exc}")
+            except BaseException:
+                unprinted.add(name)
+                raise  # run_graph notes it on the exception it re-raises
 
     if jobs > 1:
         log.debug(f"Building packages with up to {jobs} concurrent jobs")
 
+    raise_instead: Optional[BaseException] = None
     try:
         run_graph(graph, build_one, jobs=jobs, on_skip=note_skipped, on_failure=note_failed)
     except BaseException as exc:
@@ -300,18 +311,32 @@ def _install_packages(
         #   2. any other non-package error (a bug's KeyError, a missing
         #      tool's FileNotFoundError) is raised as itself, for its own
         #      handler or a traceback to report;
-        #   3. otherwise every failure was a printed fetch/build error, and
-        #      callers get a one-line summary naming them all.
+        #   3. otherwise, if every failure's line was printed, callers get a
+        #      one-line summary naming them all. If one was not, there is
+        #      nothing "above" to point at: run_graph's exception, with its
+        #      note about the reporting failure, is re-raised unchanged.
         errors = [e for _, e in failed]
-        chosen = next((e for e in errors if not isinstance(e, Exception)), None) or next(
-            (e for e in errors if not isinstance(e, (FetchError, BuildError))), None
-        )
-        if chosen is exc:
+        chosen = next((e for e in errors if not isinstance(e, Exception)), None)
+        if chosen is None:
+            chosen = next(
+                (e for e in errors if not isinstance(e, (FetchError, BuildError))), None
+            )
+        if chosen is exc or (chosen is None and unprinted):
             raise
-        if chosen is not None:
-            # from None: *chosen* was not raised while handling *exc*.
-            raise chosen from None
-        raise PackagesFailedError([n for n, _ in failed]) from exc
+        notes = getattr(exc, "__notes__", [])
+        if chosen is None:
+            summary = PackagesFailedError([n for n, _ in failed])
+            for note in notes:
+                summary.add_note(note)  # __notes__ exists only on 3.11+
+            raise summary from exc
+        for note in notes:
+            chosen.add_note(note)  # run_graph noted only exc, never chosen
+        # Raised below, outside this handler: inside it, Python would replace
+        # chosen's own __context__ with exc (and "from None" would also clear
+        # its __cause__), losing the task's real exception chain.
+        raise_instead = chosen
+    if raise_instead is not None:
+        raise raise_instead
 
     # Update lockfile
     lockfile.lock(resolved)

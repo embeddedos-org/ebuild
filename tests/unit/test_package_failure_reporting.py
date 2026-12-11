@@ -183,7 +183,7 @@ class _UnprintableFor(Logger):
 
     def error(self, msg):
         if f"{self.name} — failed" in msg:
-            raise UnicodeEncodeError("cp1252", msg, 0, 1, "cannot encode")
+            raise UnicodeEncodeError("ascii", msg, 0, 1, "ordinal not in range(128)")
         super().error(msg)
 
 
@@ -308,20 +308,33 @@ def test_mixed_failures_always_surface_the_unexpected_error(tmp_path, monkeypatc
     assert (captured.out + captured.err).count("B-DETAIL") == 1
 
 
-def test_first_unexpected_error_in_report_order_wins_without_a_false_context(
-    tmp_path, monkeypatch
+@pytest.mark.parametrize("reraised", ["alpha", "beta"])
+def test_first_unexpected_error_in_report_order_wins_with_its_own_chain(
+    tmp_path, monkeypatch, reraised
 ):
-    """Review finding: raising one failure while handling another chained
-    them, so the traceback claimed the second happened during the first."""
-    first, second = KeyError("alpha-bug"), RuntimeError("beta-bug")
+    """Review findings: raising one failure while handling another chained
+    them falsely ("During handling of ..."); the fix for that, `from None`,
+    then erased the task's own cause, but only when the other task won the
+    race. Either way round, the error must keep exactly its own chain."""
+    root = OSError("ROOT")
+    try:
+        try:
+            raise root
+        except OSError as e:
+            raise KeyError("alpha-bug") from e
+    except KeyError as e:
+        first = e
+    second = RuntimeError("beta-bug")
     failures = [("alpha", first), ("beta", second)]
-    monkeypatch.setattr(commands, "run_graph", _scheduler_reraising(failures, "beta"))
+    monkeypatch.setattr(commands, "run_graph", _scheduler_reraising(failures, reraised))
 
     with pytest.raises(KeyError) as excinfo:
         commands._install_packages(_cfg_two(tmp_path), tmp_path / "build", Logger())
 
     assert excinfo.value is first
-    assert excinfo.value.__suppress_context__ is True
+    assert excinfo.value.__cause__ is root
+    assert excinfo.value.__context__ is root
+    assert excinfo.value.__context__ is not second
 
 
 @pytest.mark.parametrize("reraised", ["alpha", "beta"])
@@ -358,9 +371,13 @@ def test_unencodable_line_in_a_parallel_run_is_never_lost(tmp_path, monkeypatch,
 
 
 @pytest.mark.parametrize("reraised", ["alpha", "beta"])
-def test_interrupt_in_a_parallel_run_always_propagates(tmp_path, monkeypatch, capsys, reraised):
+def test_task_interrupt_in_a_parallel_run_always_propagates(tmp_path, monkeypatch, capsys, reraised):
     """Review finding: a task's SystemExit was dropped when another task's
-    BuildError was the one re-raised; the run then ended in a summary."""
+    BuildError was the one re-raised; the run then ended in a summary.
+
+    This is a task raising SystemExit/KeyboardInterrupt itself. A real
+    Ctrl-C in a parallel run reaches only the main thread, which leaves
+    run_graph without reporting anything and passes through unchanged."""
     stop = SystemExit(3)
     failures = [("alpha", stop), ("beta", BuildError("BETA-DETAIL"))]
     monkeypatch.setattr(commands, "run_graph", _scheduler_reraising(failures, reraised))
@@ -376,9 +393,10 @@ def test_interrupt_in_a_parallel_run_always_propagates(tmp_path, monkeypatch, ca
 
 
 @pytest.mark.parametrize("reraised", ["alpha", "beta"])
-def test_interrupt_wins_over_an_earlier_unexpected_error(tmp_path, monkeypatch, reraised):
-    """Ctrl-C must stop the run as Ctrl-C, even when a package earlier in
-    graph order failed with some other error."""
+def test_task_interrupt_wins_over_an_earlier_unexpected_error(tmp_path, monkeypatch, reraised):
+    """A task's KeyboardInterrupt (e.g. Ctrl-C in a sequential run, where
+    tasks run on the main thread) must stop the run as itself, even when a
+    package earlier in graph order failed with some other error."""
     stop = KeyboardInterrupt()
     failures = [("alpha", KeyError("alpha-bug")), ("beta", stop)]
     monkeypatch.setattr(commands, "run_graph", _scheduler_reraising(failures, reraised))
@@ -387,6 +405,101 @@ def test_interrupt_wins_over_an_earlier_unexpected_error(tmp_path, monkeypatch, 
         commands._install_packages(_cfg_two(tmp_path), tmp_path / "build", Logger())
 
     assert excinfo.value is stop
+
+
+def _scheduler_with_skips(failures, reraise, skipped, problems=()):
+    """Like _scheduler_reraising, then reports *skipped* nodes through
+    on_skip with the re-raised failure as cause (scheduler.py does both),
+    and attaches *problems* as a note the way _attach_problems does."""
+
+    def fake_run_graph(graph, task, jobs=1, on_skip=None, on_failure=None):
+        winner = dict(failures)[reraise]
+        for name, exc in failures:
+            try:
+                on_failure(name, exc)
+            except Exception:
+                pass
+        for name in skipped:
+            on_skip(name, winner)
+        for note in problems:
+            winner.add_note(note)
+        raise winner
+
+    return fake_run_graph
+
+
+def _cfg_three(tmp_path):
+    src = _project(tmp_path / "proj", "alpha", "beta", "gamma", depends={"gamma": ["beta"]})
+    return SimpleNamespace(
+        packages=[SimpleNamespace(name=n, version="1.0") for n in ("alpha", "gamma")],
+        source_dir=src,
+    )
+
+
+@pytest.mark.parametrize("reraised", ["alpha", "beta"])
+def test_skips_are_reported_whichever_failure_won_the_race(tmp_path, monkeypatch, capsys, reraised):
+    """Review finding: run_graph passes the *first* failure as every skip's
+    cause, so a worker's SystemExit winning the race hid gamma's skip, even
+    though gamma's own dependency (beta) hit a BuildError."""
+    failures = [("alpha", SystemExit(3)), ("beta", BuildError("BETA-DETAIL"))]
+    monkeypatch.setattr(
+        commands, "run_graph", _scheduler_with_skips(failures, reraised, ["gamma"])
+    )
+
+    with pytest.raises(SystemExit):
+        commands._install_packages(_cfg_three(tmp_path), tmp_path / "build", Logger())
+
+    captured = capsys.readouterr()
+    assert "gamma — skipped (a dependency failed)" in captured.out + captured.err
+
+
+def test_summary_names_failures_in_graph_order(tmp_path, monkeypatch):
+    """Review finding: sorting the names survived, as every fixture's graph
+    order was alphabetical. Here run_graph reports beta first."""
+    failures = [("beta", BuildError("B")), ("alpha", BuildError("A"))]
+    monkeypatch.setattr(commands, "run_graph", _scheduler_reraising(failures, "alpha"))
+
+    with pytest.raises(PackagesFailedError) as excinfo:
+        commands._install_packages(_cfg_two(tmp_path), tmp_path / "build", Logger())
+
+    assert excinfo.value.names == ["beta", "alpha"]
+
+
+class _BrokenStream(Logger):
+    """A logger whose error stream is unusable (not an encoding problem)."""
+
+    def error(self, msg):
+        raise OSError(22, "Invalid argument")
+
+
+def test_no_summary_points_at_a_line_that_was_never_printed(tmp_path, monkeypatch):
+    """Review finding: if the failure line could not be printed at all, the
+    summary still said "see the error above". The original is re-raised."""
+    exc = BuildError("DETAIL-XYZ")
+    cfg = _cfg_failing_fetch(tmp_path, monkeypatch, exc)
+
+    with pytest.raises(BuildError) as excinfo:
+        commands._install_packages(cfg, tmp_path / "build", _BrokenStream())
+
+    assert excinfo.value is exc
+    assert not isinstance(excinfo.value, PackagesFailedError)
+
+
+@pytest.mark.skipif(not hasattr(BaseException, "add_note"), reason="exception notes are 3.11+")
+@pytest.mark.parametrize("reraised", ["alpha", "beta"])
+def test_scheduler_notes_survive_whichever_exception_is_raised(tmp_path, monkeypatch, reraised):
+    """Review finding: notes run_graph attaches to the exception it re-raises
+    were dropped when a different failure was raised to the caller."""
+    failures = [("alpha", KeyError("alpha-bug")), ("beta", BuildError("B"))]
+    note = "scheduler reporting callback failed for x: OSError: boom"
+    monkeypatch.setattr(
+        commands, "run_graph", _scheduler_with_skips(failures, reraised, [], [note])
+    )
+
+    with pytest.raises(KeyError) as excinfo:
+        commands._install_packages(_cfg_two(tmp_path), tmp_path / "build", Logger())
+
+    assert excinfo.value.__notes__.count(note) == 1
 
 
 def test_summary_is_a_build_error_so_existing_handlers_still_catch_it():
