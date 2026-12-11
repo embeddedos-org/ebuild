@@ -99,9 +99,13 @@ def test_repeated_browse_offers_all_files_once(econverter):
 
 
 def test_browse_leaves_class_filters_unchanged(econverter):
-    for src_type in ("docx", "image", "txt", "json", "b64"):
+    src_types = ("docx", "image", "txt", "json", "b64")
+    for src_type in src_types:
         econverter.make(_label(econverter.cls, src_type))._browse()
         econverter.make(_label(econverter.cls, src_type))._browse()
+    # Without this the assertion below holds vacuously: a _browse() that opens
+    # no dialog at all cannot change FILE_FILTERS either.
+    assert len(econverter.calls) == 2 * len(src_types)
     assert econverter.cls.FILE_FILTERS == econverter.original
 
 
@@ -112,7 +116,10 @@ def test_conversions_sharing_a_source_type_do_not_add_up(econverter):
     for label in labels:
         econverter.make(label)._browse()
     expected = [("Text files", "*.txt"), ALL_FILES]
-    assert all(call == expected for call in econverter.calls)
+    # Compare the whole list rather than all(...) over it: an empty
+    # econverter.calls would satisfy all(...) vacuously, so a _browse() that
+    # opened no dialog would pass this test.
+    assert econverter.calls == [expected] * len(labels)
 
 
 def test_every_source_type_gets_its_filter_then_all_files(econverter):
