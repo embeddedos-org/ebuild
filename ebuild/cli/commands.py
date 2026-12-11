@@ -130,38 +130,34 @@ def _resolve_runner_args(
 
 
 class PackagesFailedError(BuildError):
-    """One or more packages failed to fetch or build.
+    """One or more packages failed to fetch or build; each was printed above."""
 
-    ``names`` lists every failed package. A failure whose own
-    ``<pkg> — failed: ...`` line could not be printed is passed in
-    ``unprinted`` and its detail is carried in this message instead, so
-    the summary never points at a line that is not there.
-    """
-
-    def __init__(
-        self, names: List[str], unprinted: Optional[Dict[str, BaseException]] = None
-    ) -> None:
+    def __init__(self, names: List[str]) -> None:
         self.names = names
-        unprinted = unprinted or {}
         if len(names) == 1:
-            name = names[0]
-            message = (
-                f"{name} failed: {unprinted[name]}"
-                if name in unprinted
-                else f"{name} failed (see the error above)."
-            )
-        elif not unprinted:
+            message = f"{names[0]} failed (see the error above)."
+        else:
             message = (
                 f"{len(names)} packages failed: {', '.join(names)} "
                 f"(see the errors above)."
             )
-        else:
-            message = f"{len(names)} packages failed: {', '.join(names)}" + "".join(
-                f"\n  {n}: {unprinted[n]}" for n in names if n in unprinted
-            )
-            if len(unprinted) < len(names):
-                message += "\n  (the others are shown above)"
         super().__init__(message)
+
+
+def _log_error_safely(log: Logger, message: str) -> None:
+    """log.error, retried as ASCII if the stream cannot encode *message*.
+
+    Python's own stderr escapes unencodable characters, so this only matters
+    when sys.stderr has been replaced by a strict stream (an embedding host,
+    a wrapper). There, a failure line would otherwise vanish: run_graph
+    swallows errors raised by its reporting callbacks. Any other error means
+    the stream itself is unusable and nothing could reach the user, so it is
+    left to propagate to run_graph.
+    """
+    try:
+        log.error(message)
+    except UnicodeError:
+        log.error(message.encode("ascii", "backslashreplace").decode("ascii"))
 
 
 def _install_packages(
@@ -269,55 +265,53 @@ def _install_packages(
             log.success(f"  {recipe.name} v{recipe.version} — built ✓")
         return install_dir
 
-    def note_skipped(name: str, _cause: BaseException) -> None:
+    def note_skipped(name: str, cause: BaseException) -> None:
+        if not isinstance(cause, Exception):
+            return  # interrupted (Ctrl-C, SystemExit): no dependency failed
         with log_lock:
             log.warning(f"  {name} — skipped (a dependency failed)")
 
-    # (package, exception, whether its "failed" line was printed)
-    failed: List[Tuple[str, BaseException, bool]] = []
+    # Every task that raised, in the order run_graph reports them: graph
+    # order, after all running tasks have finished, so it does not depend
+    # on timing (only the exception run_graph re-raises does).
+    failed: List[Tuple[str, BaseException]] = []
 
     def note_failed(name: str, exc: BaseException) -> None:
         # Only one exception can be re-raised, so without this the second and
         # later failures of a parallel build are reported nowhere.
-        if not isinstance(exc, Exception):
-            return  # KeyboardInterrupt / SystemExit: not a package failure
-        printed = False
-        try:
+        failed.append((name, exc))
+        if isinstance(exc, Exception):
             with log_lock:
-                log.error(f"  {name} — failed: {exc}")
-            printed = True
-        finally:
-            # Recorded even if log.error raised (run_graph swallows callback
-            # errors), so the summary can carry the detail that never printed.
-            failed.append((name, exc, printed))
+                _log_error_safely(log, f"  {name} — failed: {exc}")
 
     if jobs > 1:
         log.debug(f"Building packages with up to {jobs} concurrent jobs")
 
     try:
         run_graph(graph, build_one, jobs=jobs, on_skip=note_skipped, on_failure=note_failed)
-    except Exception as exc:
-        # note_failed printed each failure as it happened; re-raising one of
-        # them unchanged made the caller print it a second time. Decide from
-        # every recorded failure, not from whichever one run_graph re-raised:
-        # in a parallel run that is just whichever failed first.
-        if not any(exc is e for _, e, _ in failed):
+    except BaseException as exc:
+        if not any(exc is e for _, e in failed):
             raise  # raised before any package ran, e.g. CycleError
-        position = {r.name: i for i, r in enumerate(resolved)}
-        failures = sorted(failed, key=lambda f: position.get(f[0], len(position)))
-        unexpected = [e for _, e, _ in failures if not isinstance(e, (FetchError, BuildError))]
-        if unexpected:
-            # Not a package error (a bug's KeyError, a missing tool's
-            # FileNotFoundError): surface it as itself so its own handler,
-            # or a traceback, reports it. The first in package order, so the
-            # outcome does not depend on timing.
-            if unexpected[0] is exc:
-                raise
-            raise unexpected[0]
-        raise PackagesFailedError(
-            [n for n, _, _ in failures],
-            {n: e for n, e, printed in failures if not printed},
-        ) from exc
+        # Re-raising run_graph's exception unchanged made every caller print
+        # a package error a second time. Choose from all failures instead,
+        # in report order, so the outcome does not depend on which finished
+        # first:
+        #   1. an interrupt (KeyboardInterrupt / SystemExit) propagates;
+        #   2. any other non-package error (a bug's KeyError, a missing
+        #      tool's FileNotFoundError) is raised as itself, for its own
+        #      handler or a traceback to report;
+        #   3. otherwise every failure was a printed fetch/build error, and
+        #      callers get a one-line summary naming them all.
+        errors = [e for _, e in failed]
+        chosen = next((e for e in errors if not isinstance(e, Exception)), None) or next(
+            (e for e in errors if not isinstance(e, (FetchError, BuildError))), None
+        )
+        if chosen is exc:
+            raise
+        if chosen is not None:
+            # from None: *chosen* was not raised while handling *exc*.
+            raise chosen from None
+        raise PackagesFailedError([n for n, _ in failed]) from exc
 
     # Update lockfile
     lockfile.lock(resolved)

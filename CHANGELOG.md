@@ -60,14 +60,15 @@
   When every failure is a fetch or build error, the final line is now a
   summary naming all failed packages, e.g.
   `Package error: demo failed (see the error above).`, with the re-raised
-  exception kept as its `__cause__`. If a package's own line could not be
-  printed, its detail is included in the summary instead. If any failure is
-  some other exception (a missing tool's `FileNotFoundError`, an unexpected
-  error), that exception is raised unchanged, as before, so its own handler
-  or a traceback reports it; it is therefore still printed twice. In a
-  parallel run this no longer depends on which package failed first.
-  Interrupting a build with Ctrl-C no longer prints an empty
-  `<pkg> — failed:` line.
+  exception kept as its `__cause__`. If any failure is some other exception
+  (a missing tool's `FileNotFoundError`, an unexpected error), that exception
+  is raised unchanged, as before, so its own handler or a traceback reports
+  it; it is therefore still printed twice. A Ctrl-C or `SystemExit` in any
+  package always ends the run as itself. In a parallel run the outcome no
+  longer depends on which package failed first.
+- **Ctrl-C no longer prints misleading package lines.** Interrupting a build
+  printed an empty `<pkg> — failed:` line and reported dependents as
+  `skipped (a dependency failed)`; it now prints neither.
 - **`/etc/shadow` in a built image is no longer world-readable.** It was
   written with plain `open()`, so its mode was the build host's umask
   (normally 0644) and the image shipped root's password hash readable by
