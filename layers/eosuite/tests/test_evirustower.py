@@ -290,6 +290,18 @@ class TestRemoteScanCommandInjection:
         tokens = shlex.split(cmd[-1])
         assert malicious_fpath in tokens
 
+    # POSIX only, and not an incidental dependency: the demonstration *is*
+    # `$(touch ...)` fired by a POSIX shell during word expansion. With
+    # shell=True on Windows the shell is cmd.exe, which has neither command
+    # substitution in this form nor `touch`, so the marker is never written
+    # and the assertion fails -- reporting "not exploitable" where the right
+    # answer is "this formula does not describe Windows". The tests that
+    # assert the *fixed* behaviour below carry the regression protection and
+    # run everywhere.
+    @pytest.mark.skipif(
+        os.name == "nt",
+        reason="demonstrates POSIX shell command substitution; cmd.exe has no $(...) or touch",
+    )
     def test_old_shell_true_pattern_was_actually_exploitable_via_rpath(self, tmp_path):
         """Proves the bug this PR closes was real, not theoretical.
 
