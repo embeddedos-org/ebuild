@@ -115,6 +115,7 @@ class EBuffer(ttk.Frame):
         super().__init__(parent)
         self.app = app
         self._slots = []
+        self._poll_id = None
         self._build()
         self._poll_clipboard()
 
@@ -180,7 +181,7 @@ class EBuffer(ttk.Frame):
 
     def _poll_clipboard(self):
         self._capture()
-        self.after(2000, self._poll_clipboard)
+        self._poll_id = self.after(2000, self._poll_clipboard)
 
     def _refresh_slots(self):
         for w in self.inner_frame.winfo_children():
@@ -237,3 +238,10 @@ class EBuffer(ttk.Frame):
         if messagebox.askyesno("Clear All", "Clear all clipboard slots?"):
             self._slots.clear()
             self._refresh_slots()
+
+    def on_close(self):
+        # Closing the tab only removes it from the notebook; stop polling so a
+        # closed eBuffer does not keep reading the clipboard in the background.
+        if self._poll_id is not None:
+            self.after_cancel(self._poll_id)
+            self._poll_id = None
