@@ -58,7 +58,7 @@ the code does. A true blink template is follow-on work (see below).
 cd examples/hello_world && ebuild build
 ```
 
-`demo.md` walks a tiny thermostat-style C program end to end via
+`demo.md` walks the tiny `examples/hello_world` C program end to end via
 `ebuild build`; `examples/hello_world` builds a host binary
 (`./_build/hello`). This leg proves the build backend works. It is
 a host binary, not firmware, and not a blink.

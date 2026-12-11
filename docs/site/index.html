@@ -151,11 +151,11 @@ git clone https://github.com/embeddedos-org/ebuild.git
 cd ebuild
 pip install -e .
 
-<span style="color: var(--text-muted);"># Build for Raspberry Pi 4 with AI and networking</span>
-ebuild build --target raspi4 --with eai,eni
+<span style="color: var(--text-muted);"># Build the project described by build.yaml</span>
+ebuild build
 
-<span style="color: var(--text-muted);"># Generate deployable image</span>
-ebuild image --format sdcard</code></pre>
+<span style="color: var(--text-muted);"># Build a Linux system image (rootfs + kernel + image)</span>
+ebuild system --format ext4</code></pre>
     </section>
   </div>
 

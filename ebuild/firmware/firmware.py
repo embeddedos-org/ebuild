@@ -39,7 +39,21 @@ class FirmwareBuilder:
         toolchain: str = "arm-none-eabi-",
         extra_args: Optional[Dict[str, str]] = None,
     ) -> Path:
-        """Build firmware for the specified RTOS and board."""
+        """Build firmware for the specified RTOS and board.
+
+        Returns:
+            For ``zephyr`` and ``nuttx``, the path of the firmware binary
+            (``zephyr.bin`` / ``nuttx.bin``). For ``freertos`` and
+            ``generic``, the CMake build directory, because the image name
+            depends on the project's own CMakeLists.txt. The path is
+            computed, not checked: it is not confirmed to exist.
+
+        Raises:
+            FirmwareError: If ``rtos`` is unsupported or any build step
+                exits non-zero (the message includes the tool's stderr).
+            OSError: If the build tool itself (``west``, ``cmake`` or
+                ``make``) cannot be started, e.g. it is not installed.
+        """
         if rtos not in self.SUPPORTED_RTOS:
             raise FirmwareError(
                 f"Unsupported RTOS '{rtos}'. "

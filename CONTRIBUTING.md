@@ -16,7 +16,9 @@
 3. (Optional) Configure the commit template: `git config commit.template .gitmessage`
 4. Write code with SPDX headers on all new files
 5. Add tests for new functionality
-6. Run what CI runs: `ruff check .` and `python -m pytest tests/`; for the C/CMake side, `cmake -B build -DEOS_BUILD_TESTS=ON && cmake --build build && cd build && ctest`
+6. Run what CI runs: `ruff check .`, `yamllint .`, the `mypy` command in
+   `.github/workflows/ci.yml`, and `python -m pytest tests/` (set up with
+   `pip install -e ".[dev]" ruff yamllint mypy`); for the C/CMake side, `cmake -B build -DEOS_BUILD_TESTS=ON && cmake --build build && cd build && ctest`
 7. Commit with DCO sign-off: `git commit -s`
 8. Push and create Pull Request
 
@@ -39,7 +41,11 @@ yamllint will still see CRLF locally.
 - All functions return error codes (0 = success)
 
 ### Python (PEP 8)
-- black formatter, flake8 linter
+- `ruff check .` must pass: CI runs it on pushes and pull requests to `master`
+  (rules in `[tool.ruff]` of `pyproject.toml`). Install it with
+  `pip install ruff`; it is not part of the `dev` extra.
+- The weekly workflow also runs `flake8 ebuild/ --max-line-length 120`.
+- No auto-formatter is enforced; follow the style already in the file.
 - Type hints on public functions
 - SPDX-License-Identifier on every file
 

@@ -20,7 +20,15 @@ class KernelError(Exception):
 
 
 class KernelBuilder:
-    """Orchestrates Linux kernel builds."""
+    """Orchestrates Linux kernel builds.
+
+    Every step runs ``make`` in the calling process's environment with
+    ``ARCH`` set, and ``CROSS_COMPILE`` set when ``cross_compile`` is
+    non-empty. An empty ``cross_compile`` does not clear a
+    ``CROSS_COMPILE`` already in the environment, which is then used.
+    Output goes to ``<build_dir>/kernel`` (an ``O=`` out-of-tree build).
+    Each step raises ``KernelError`` with make's stderr on failure.
+    """
 
     def __init__(self, build_dir: Path) -> None:
         self.build_dir = build_dir

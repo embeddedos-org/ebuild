@@ -16,10 +16,10 @@ is the EoS build tool and is unrelated to Gentoo's ebuild format.)
 ## ⚡ Quick Demo
 
 New here? See **[demo.md](demo.md)** — a 5-minute, self-contained walkthrough
-that lists the prerequisites (Python, `gcc`, and the `ninja` **pip** package),
-then builds and runs a tiny "thermostat" C program end-to-end via `ebuild
-build`. A troubleshooting appendix covers no-root / PEP 668 environments and
-building without a system compiler.
+that lists the prerequisites (Python, a C compiler, and `ninja`), then builds
+and runs the `examples/hello_world` C program end-to-end via `ebuild build`. A
+troubleshooting appendix covers no-root / PEP 668 environments and building
+without a system compiler.
 
 ## Features
 
@@ -87,22 +87,30 @@ through this API and covered by a denial-before-mutation test.
 
 ## Install
 
-Requires Python 3.8+.
+The package metadata declares Python 3.8+; CI tests Python 3.11, 3.12 and 3.13
+on Linux, macOS and Windows, so those are the versions known to work.
 
-Building a `static_library` target also invokes that Python interpreter at
-build time: the generated Ninja `ar_rule` runs a small helper to recreate the
-archive so removed object members cannot linger.
 ```bash
-pip install -e .        # from the repo root
-# or:
-./install.sh            # puts the 'ebuild' command on your PATH
-./install.sh --check    # verify the installation
+pip install -e .        # from the repo root, ideally inside a virtualenv
+# or, to also put the 'ebuild' command on your PATH:
+./install.sh            # Linux / macOS
+install.bat             # Windows
 ```
 
-Runtime dependencies (`click`, `pyyaml`, `ninja`) are installed automatically.
-ebuild prefers a `ninja` binary on PATH and falls back to `python -m ninja`
-if none is present, so a system ninja install is enough. The pip `ninja`
-package is the fallback when no binary is on PATH.
+`./install.sh --check` prints whether `ebuild` is on your PATH and its version.
+It exits `0` either way, so read its output rather than relying on the exit
+status. On Windows, `install.bat --check` is currently unreliable: it can print
+`[OK] ebuild found` when `ebuild` is not on PATH. On every platform,
+`ebuild --version` is the dependable check.
+
+Runtime dependencies (`click`, `pyyaml`, `ninja`, `jsonschema`) are installed
+automatically. ebuild prefers a `ninja` binary on PATH and falls back to
+`python -m ninja` (the pip `ninja` package) if none is present, so either is
+enough.
+
+Building a `static_library` target also invokes the Python interpreter that
+runs ebuild at build time: the generated Ninja `ar_rule` runs a small helper to
+recreate the archive so removed object members cannot linger.
 
 ## Usage
 
@@ -123,12 +131,24 @@ that each package's own build may already run parallel compile jobs, so a large
 `-j` can oversubscribe the machine. See
 [docs/dependency-management.md](docs/dependency-management.md#parallel-package-builds).
 
-Additional commands: `configure`, `install`, `add`, `list-packages`,
-`search`, `update-index`, `pipeline`, `system`, `firmware`, `flash`, `new`,
-`generate-project`, `generate-board`, `generate-boot`, `analyze`, `setup`,
-and the `repos` group (`status`, `update`, `set-url`, `set-branch`, `link`,
-`unlink`). Run `ebuild --help` for the full list.
+### All commands
 
+Every top-level command, grouped by task. `ebuild <command> --help` shows each
+one's options.
+
+| Task | Commands |
+|------|----------|
+| Build | `build`, `configure`, `clean`, `test`, `info`, `doctor` |
+| Packages | `add`, `install`, `list-packages`, `search`, `update-index` |
+| New projects | `new`, `init`, `generate-project`, `generate-board`, `generate-boot`, `analyze` |
+| Firmware & devices | `firmware`, `flash`, `monitor`, `package` (`.efw` image), `package-deliverable` (ZIP) |
+| Linux systems & SDKs | `system`, `sdk`, `pipeline` |
+| Simulation | `sim`, `qemu`, `platforms list` |
+| EoS repositories | `setup`, `integration`, `repos` (`status`, `update`, `set-url`, `set-branch`, `link`, `unlink`) |
+| AI models | `models`, `model` (`list`, `pin`, `register`, `show`, `verify`), `quantize` |
+| Hardware validation | `receipts validate` |
+
+### How `ebuild test` reports results
 
 `ebuild test` reports the counts the underlying runner printed, and reports none
 when it printed nothing recognisable — a number inferred from a zero exit status
@@ -145,12 +165,23 @@ directly (no ctest/cargo/meson). On Windows those binaries are named
 `<target>.exe`, matching the Ninja edge; `ebuild test` now asks ninja for that
 path rather than the unsuffixed name.
 
+If no runner is found at all, `ebuild test` prints what it looks for (pytest,
+ctest, `make test`, `cargo test`, `meson test`) and exits non-zero.
+
 ## Test
 
 ```bash
-pip install -e ".[dev]"
-pytest                  # configuration in pytest.ini
+pip install -e ".[dev]"   # pytest, pytest-cov, flake8
+pip install ruff          # the linter CI runs; not part of the dev extra
+ruff check .
+python -m pytest tests/   # configuration in pytest.ini
 ```
+
+These are CI's main lint and test steps. CI also runs `yamllint .` and a `mypy`
+type check; see `.github/workflows/ci.yml` for the exact commands. Some tests skip when a
+host tool they need (a C compiler, `ar`, QEMU, ...) is missing; pytest reports
+them as skipped, not passed. See [CONTRIBUTING.md](CONTRIBUTING.md) for the
+full pre-PR checklist, including the C/CMake tests.
 
 ## Documentation
 
