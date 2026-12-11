@@ -18,6 +18,9 @@ class EPlay(ttk.Frame):
         super().__init__(parent)
         self.app = app
         self._filepath = None
+        # Full path of each playlist entry, in list order; the list shows
+        # only the file names.
+        self._paths = []
         self._process = None
         self._playing = False
         self._build()
@@ -100,6 +103,7 @@ class EPlay(ttk.Frame):
         if paths:
             for p in paths:
                 self.playlist.insert(tk.END, os.path.basename(p))
+                self._paths.append(p)
             self._filepath = paths[0]
             self.title_label.config(text=os.path.basename(paths[0]))
             self.file_label.config(text=paths[0])
@@ -156,5 +160,14 @@ class EPlay(ttk.Frame):
         idx = self.playlist.curselection()
         if idx:
             name = self.playlist.get(idx[0])
+            # Make the selected entry the file that Play opens. If another
+            # file was playing, the next Play starts this one instead of
+            # pausing that one.
+            path = self._paths[idx[0]]
+            if path != self._filepath:
+                self._playing = False
+                self.progress.stop()
+            self._filepath = path
             self.title_label.config(text=name)
+            self.file_label.config(text=self._filepath)
             self.app.set_status(f"ePlay: Selected {name}")
