@@ -288,15 +288,53 @@ def test_resolve_profile_with_missing_parent_raises(tmp_path):
         resolve_profile("orphan", [tmp_path])
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=RecursionError,
-    reason="Known defect: resolve_profile() has no cycle detection, so a "
-    "profile chain that extends itself recurses until RecursionError.",
-)
 def test_resolve_profile_rejects_extends_cycle(tmp_path):
+    # Was xfail(strict, raises=RecursionError) when this test was written;
+    # resolve_profile() now tracks the chain, so the cycle is a ProfileError.
     _write(tmp_path / "a.yaml", "profile: a\nextends: b\n")
     _write(tmp_path / "b.yaml", "profile: b\nextends: a\n")
 
-    with pytest.raises(ProfileError):
+    with pytest.raises(ProfileError, match="cycle"):
         resolve_profile("a", [tmp_path])
+
+
+def test_resolve_profile_rejects_a_profile_that_extends_itself(tmp_path):
+    _write(tmp_path / "solo.yaml", "profile: solo\nextends: solo\n")
+
+    with pytest.raises(ProfileError, match="cycle"):
+        resolve_profile("solo", [tmp_path])
+
+
+def test_the_cycle_error_names_the_loop(tmp_path):
+    # The message has to show which 'extends' entries form the loop, or the
+    # user has to bisect the chain by hand.
+    _write(tmp_path / "a.yaml", "profile: a\nextends: b\n")
+    _write(tmp_path / "b.yaml", "profile: b\nextends: c\n")
+    _write(tmp_path / "c.yaml", "profile: c\nextends: a\n")
+
+    with pytest.raises(ProfileError) as excinfo:
+        resolve_profile("a", [tmp_path])
+    assert "a -> b -> c -> a" in str(excinfo.value)
+
+
+def test_a_long_acyclic_extends_chain_still_resolves(tmp_path):
+    # The cycle guard must not mistake depth for a loop.
+    _write(tmp_path / "base.yaml", "profile: base\npackages: [p0]\n")
+    for i in range(1, 12):
+        parent = "base" if i == 1 else f"lvl{i - 1}"
+        _write(tmp_path / f"lvl{i}.yaml",
+               f"profile: lvl{i}\nextends: {parent}\npackages: [p{i}]\n")
+
+    resolved = resolve_profile("lvl11", [tmp_path])
+    assert resolved.packages == sorted(f"p{i}" for i in range(0, 12))
+
+
+def test_the_same_parent_twice_in_one_run_is_not_a_cycle(tmp_path):
+    # _seen is per-chain, not global: resolving two siblings that share a
+    # parent must not report the second as a loop.
+    _write(tmp_path / "shared.yaml", "profile: shared\npackages: [s]\n")
+    _write(tmp_path / "one.yaml", "profile: one\nextends: shared\npackages: [a]\n")
+    _write(tmp_path / "two.yaml", "profile: two\nextends: shared\npackages: [b]\n")
+
+    assert resolve_profile("one", [tmp_path]).packages == ["a", "s"]
+    assert resolve_profile("two", [tmp_path]).packages == ["b", "s"]

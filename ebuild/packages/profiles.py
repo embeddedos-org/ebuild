@@ -187,7 +187,9 @@ def get_profile(name: str, custom_dirs: Optional[List[Path]] = None) -> BuildPro
 
 
 def resolve_profile(
-    name: str, custom_dirs: Optional[List[Path]] = None
+    name: str,
+    custom_dirs: Optional[List[Path]] = None,
+    _seen: Optional[List[str]] = None,
 ) -> BuildProfile:
     """Resolve a profile and its inheritance chain.
 
@@ -197,14 +199,28 @@ def resolve_profile(
     Args:
         name: Profile name.
         custom_dirs: Optional directories for custom profiles.
+        _seen: Internal. Profile names already on the current ``extends``
+            chain, used to reject cycles.
 
     Returns:
         Fully resolved BuildProfile with merged packages.
+
+    Raises:
+        ProfileError: If the ``extends`` chain contains a cycle.
     """
+    chain = list(_seen or [])
+    if name in chain:
+        cycle = " -> ".join(chain[chain.index(name):] + [name])
+        raise ProfileError(
+            f"profile {name!r} extends itself through a cycle: {cycle}. "
+            f"Break the loop by removing one of the 'extends' entries."
+        )
+    chain.append(name)
+
     profile = get_profile(name, custom_dirs)
 
     if profile.extends:
-        parent = resolve_profile(profile.extends, custom_dirs)
+        parent = resolve_profile(profile.extends, custom_dirs, chain)
         effective = profile.effective_packages(parent)
         merged_vars = {**parent.variables, **profile.variables}
         return BuildProfile(
