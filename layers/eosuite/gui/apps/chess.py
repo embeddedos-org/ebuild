@@ -39,6 +39,7 @@ class Chess(ttk.Frame):
         self._move_history = []
         self._captured_white = []
         self._captured_black = []
+        self._game_over = False
         self._build()
         self._new_game()
 
@@ -95,6 +96,7 @@ class Chess(ttk.Frame):
         self._move_history = []
         self._captured_white = []
         self._captured_black = []
+        self._game_over = False
         self.turn_label.config(text="Turn: White")
         self.status_label.config(text="")
         self.captured_label.config(text="")
@@ -198,6 +200,8 @@ class Chess(ttk.Frame):
         row = event.y // CELL_SIZE
         if col < 0 or col >= 8 or row < 0 or row >= 8:
             return
+        if self._game_over:
+            return
 
         if self._selected:
             sr, sc = self._selected
@@ -257,6 +261,8 @@ class Chess(ttk.Frame):
         if captured and captured.upper() == "K":
             winner = "Black" if self._is_white(captured) else "White"
             self.status_label.config(text=f"Checkmate! {winner} wins!")
+            self.turn_label.config(text="Game over")
+            self._game_over = True
 
     def _draw(self):
         self.canvas.delete("all")
