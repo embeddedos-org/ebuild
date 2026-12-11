@@ -259,19 +259,24 @@ def _install_packages(
         # Only one exception can be re-raised, so without this the second and
         # later failures of a parallel build are reported nowhere.
         with log_lock:
-            failed.append((name, exc))
             log.error(f"  {name} — failed: {exc}")
+            # Recorded only once printed: if log.error raised, the scheduler
+            # swallows that, and the error must then reach the caller intact
+            # rather than as a summary pointing at a line that never appeared.
+            failed.append((name, exc))
 
     if jobs > 1:
         log.debug(f"Building packages with up to {jobs} concurrent jobs")
 
     try:
         run_graph(graph, build_one, jobs=jobs, on_skip=note_skipped, on_failure=note_failed)
-    except Exception as exc:
+    except (FetchError, BuildError) as exc:
         # note_failed has already printed this exception in full. Re-raising
         # it unchanged made every caller print the same text a second time,
-        # so hand callers a one-line summary instead. Anything raised before
-        # a package ran (e.g. CycleError) was not printed and passes through.
+        # so hand callers a one-line summary instead. Only package errors are
+        # summarised: anything else (a bug's KeyError, a missing tool's
+        # FileNotFoundError, CycleError raised before a package ran) keeps
+        # reaching the handler written for it, as before.
         if not any(exc is e for _, e in failed):
             raise
         raise PackagesFailedError([n for n, _ in failed]) from exc

@@ -54,11 +54,15 @@
   it is installed and on PATH, and pointing at the package's build log.
 - **A failed package's error is printed once.** `ebuild install`, `build`
   and `configure` printed the first failed package's full error twice: once
-  as `<pkg> — failed: ...` and again as `Package error: ...`. The per-package
-  line stays (it is how every failure of a parallel build gets reported);
-  the final line is now a summary naming the failed packages, e.g.
-  `Package error: demo failed (see the error above).` The original exception
-  is kept as the summary's `__cause__`.
+  as `<pkg> — failed: ...` and again as the command's final error line
+  (`Package error: ...`; `Error: ...` for `configure`). The per-package line
+  stays (it is how every failure of a parallel build gets reported); for a
+  fetch or build failure the final line is now a summary naming the failed
+  packages, e.g. `Package error: demo failed (see the error above).`, with
+  the original exception kept as its `__cause__`. Any other exception from a
+  package (a missing tool's `FileNotFoundError`, an unexpected error) still
+  reaches its own handler unchanged, as does an error whose per-package line
+  could not be printed.
 - **`/etc/shadow` in a built image is no longer world-readable.** It was
   written with plain `open()`, so its mode was the build host's umask
   (normally 0644) and the image shipped root's password hash readable by

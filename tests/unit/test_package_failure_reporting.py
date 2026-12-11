@@ -29,19 +29,22 @@ from ebuild.cli.commands import PackagesFailedError, cli
 from ebuild.cli.logger import Logger
 from ebuild.core.graph import CycleError
 from ebuild.packages.builder import BuildError
+from ebuild.packages.fetcher import FetchError
 
 STEP_DETAIL = "Package build failed at step 'cmake configure'"
 
 
-def _project(root: Path, *names: str) -> Path:
+def _project(root: Path, *names: str, depends: dict | None = None) -> Path:
     (root / "recipes").mkdir(parents=True)
     for name in names:
+        deps = (depends or {}).get(name, [])
         (root / "recipes" / f"{name}.yaml").write_text(
             f"package: {name}\n"
             f"version: '1.0'\n"
             f"url: https://example.invalid/{name}-1.0.tar.gz\n"
             f"checksum: sha256:{'a' * 64}\n"
-            f"build: cmake\n",
+            f"build: cmake\n"
+            f"dependencies: {deps!r}\n",
             encoding="utf-8",
         )
     packages = "".join(f"  - name: {n}\n    version: '1.0'\n" for n in names)
@@ -81,17 +84,24 @@ def _output(result) -> str:
         return result.output or ""
 
 
-def test_install_prints_the_failure_once_then_a_summary(tmp_path, failing_builds, monkeypatch):
+@pytest.mark.parametrize(
+    "command, prefix",
+    [("install", "Package error: "), ("build", "Package error: "), ("configure", "Error: ")],
+)
+def test_command_prints_the_failure_once_then_a_summary(
+    tmp_path, failing_builds, monkeypatch, command, prefix
+):
     project = _project(tmp_path / "proj", "demo")
+    (project / "main.c").write_text("int main(void) { return 0; }\n", encoding="utf-8")
     monkeypatch.chdir(project)
 
-    result = CliRunner().invoke(cli, ["install"])
+    result = CliRunner().invoke(cli, [command])
 
     out = _output(result)
     assert result.exit_code == 1, out
     assert out.count(STEP_DETAIL) == 1, out
     assert "demo — failed: " + STEP_DETAIL in out
-    assert "Package error: demo failed (see the error above)." in out
+    assert prefix + "demo failed (see the error above)." in out
 
 
 def test_parallel_failures_are_each_printed_once_and_all_named(tmp_path, failing_builds, capsys):
@@ -115,6 +125,67 @@ def test_parallel_failures_are_each_printed_once_and_all_named(tmp_path, failing
     text = captured.out + captured.err
     assert text.count(STEP_DETAIL) == 2, text
     assert "alpha — failed: " in text and "beta — failed: " in text
+
+
+def test_skipped_dependent_is_not_named_as_failed(tmp_path, failing_builds, capsys):
+    src = _project(tmp_path / "proj", "app", "base", depends={"app": ["base"]})
+    cfg = SimpleNamespace(
+        packages=[SimpleNamespace(name="app", version="1.0")], source_dir=src
+    )
+
+    with pytest.raises(PackagesFailedError) as excinfo:
+        commands._install_packages(cfg, tmp_path / "build", Logger())
+
+    assert excinfo.value.names == ["base"]
+    captured = capsys.readouterr()
+    text = captured.out + captured.err
+    assert "app — skipped (a dependency failed)" in text
+    assert text.count(STEP_DETAIL) == 1, text
+
+
+def _cfg_failing_fetch(tmp_path, monkeypatch, exc):
+    src = _project(tmp_path / "proj", "demo")
+
+    def fetch(self, recipe, extract_to):
+        raise exc
+
+    monkeypatch.setattr(commands.PackageFetcher, "fetch", fetch)
+    return SimpleNamespace(packages=[SimpleNamespace(name="demo", version="1.0")], source_dir=src)
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [KeyError("demo"), FileNotFoundError(2, "No such file or directory", "git"), RuntimeError("x")],
+    ids=["KeyError", "FileNotFoundError", "RuntimeError"],
+)
+def test_non_package_errors_pass_through_unchanged(tmp_path, monkeypatch, exc):
+    """Review finding: wrapping every exception hid a bug's KeyError behind
+    "package failed" and bypassed the FileNotFoundError and RuntimeError
+    handlers that name a missing tool or print the message."""
+    cfg = _cfg_failing_fetch(tmp_path, monkeypatch, exc)
+
+    with pytest.raises(type(exc)) as excinfo:
+        commands._install_packages(cfg, tmp_path / "build", Logger())
+
+    assert excinfo.value is exc
+
+
+def test_error_reaches_caller_intact_when_its_line_could_not_be_printed(tmp_path, monkeypatch):
+    """Review finding: if printing the per-package line fails, the summary
+    "see the error above" would point at nothing and the detail was lost."""
+    exc = FetchError("DETAIL-XYZ")
+    cfg = _cfg_failing_fetch(tmp_path, monkeypatch, exc)
+
+    class UnprintableErrors(Logger):
+        def error(self, msg):
+            if "— failed" in msg:
+                raise UnicodeEncodeError("cp1252", msg, 0, 1, "cannot encode")
+            super().error(msg)
+
+    with pytest.raises(FetchError) as excinfo:
+        commands._install_packages(cfg, tmp_path / "build", UnprintableErrors())
+
+    assert excinfo.value is exc
 
 
 def test_summary_is_a_build_error_so_existing_handlers_still_catch_it():
