@@ -89,6 +89,25 @@ jobs:
             --cov=ebuild --cov-report=xml --cov-report=term-missing \
             --cov-fail-under=0
 
+      # layers/eosuite/ ships 34 test modules collecting 464 tests that no job
+      # has ever run: pytest.ini sets `testpaths = tests`, and every workflow
+      # names that path explicitly, so nothing reaches layers/.
+      #
+      # It is a separate invocation on purpose, not another path on the step
+      # above. layers/eosuite/ has its own tests package and its own
+      # pytest.ini, which defines the `gui` marker; folding it into the root
+      # invocation uses the root config instead, and --strict-markers then
+      # rejects every gui-marked test -- 104 collection errors.
+      #
+      # -m "not gui": the gui marker means "needs a real display". Those tests
+      # build a tk.Tk() through the tk_root fixture, which raises TclError on a
+      # headless runner -- 239 errors if they are selected here. The 157 that
+      # remain stub tkinter and need no display. Running the gui half would
+      # mean xvfb and is a separate decision; see the PR for what it would
+      # surface.
+      - name: Run eOSuite layer tests
+        run: python -m pytest layers/eosuite/tests/ -v --tb=short -m "not gui"
+
       - name: Run performance benchmarks
         run: python -m pytest tests/performance/ -v --tb=short --benchmark-json=benchmark.json
         continue-on-error: true
