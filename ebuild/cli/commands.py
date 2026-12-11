@@ -129,6 +129,21 @@ def _resolve_runner_args(
     return []
 
 
+class PackagesFailedError(BuildError):
+    """One or more packages failed; each was already reported by name."""
+
+    def __init__(self, names: List[str]) -> None:
+        self.names = names
+        if len(names) == 1:
+            message = f"{names[0]} failed (see the error above)."
+        else:
+            message = (
+                f"{len(names)} packages failed: {', '.join(names)} "
+                f"(see the errors above)."
+            )
+        super().__init__(message)
+
+
 def _install_packages(
     cfg: ProjectConfig,
     build_dir: Path,
@@ -238,16 +253,28 @@ def _install_packages(
         with log_lock:
             log.warning(f"  {name} — skipped (a dependency failed)")
 
+    failed: List[Tuple[str, BaseException]] = []
+
     def note_failed(name: str, exc: BaseException) -> None:
         # Only one exception can be re-raised, so without this the second and
         # later failures of a parallel build are reported nowhere.
         with log_lock:
+            failed.append((name, exc))
             log.error(f"  {name} — failed: {exc}")
 
     if jobs > 1:
         log.debug(f"Building packages with up to {jobs} concurrent jobs")
 
-    run_graph(graph, build_one, jobs=jobs, on_skip=note_skipped, on_failure=note_failed)
+    try:
+        run_graph(graph, build_one, jobs=jobs, on_skip=note_skipped, on_failure=note_failed)
+    except Exception as exc:
+        # note_failed has already printed this exception in full. Re-raising
+        # it unchanged made every caller print the same text a second time,
+        # so hand callers a one-line summary instead. Anything raised before
+        # a package ran (e.g. CycleError) was not printed and passes through.
+        if not any(exc is e for _, e in failed):
+            raise
+        raise PackagesFailedError([n for n, _ in failed]) from exc
 
     # Update lockfile
     lockfile.lock(resolved)

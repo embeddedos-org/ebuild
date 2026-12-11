@@ -52,6 +52,13 @@
   on Windows the same `[WinError 2]` message, naming no tool. It is now a
   `BuildError` naming the build step and the tool, suggesting a check that
   it is installed and on PATH, and pointing at the package's build log.
+- **A failed package's error is printed once.** `ebuild install`, `build`
+  and `configure` printed the first failed package's full error twice: once
+  as `<pkg> — failed: ...` and again as `Package error: ...`. The per-package
+  line stays (it is how every failure of a parallel build gets reported);
+  the final line is now a summary naming the failed packages, e.g.
+  `Package error: demo failed (see the error above).` The original exception
+  is kept as the summary's `__cause__`.
 - **`/etc/shadow` in a built image is no longer world-readable.** It was
   written with plain `open()`, so its mode was the build host's umask
   (normally 0644) and the image shipped root's password hash readable by
