@@ -189,9 +189,11 @@ class ENote(ttk.Frame):
             self.file_label.config(text=f"  {os.path.basename(path)}")
 
     def _save(self):
+        # "end-1c": a Tk text widget always ends with a newline of its own,
+        # which get("1.0", END) includes; it is not part of the document.
         if self._filepath:
             with open(self._filepath, "w", encoding="utf-8") as f:
-                f.write(self.text.get("1.0", tk.END))
+                f.write(self.text.get("1.0", "end-1c"))
         else:
             self._save_as()
 
@@ -200,7 +202,7 @@ class ENote(ttk.Frame):
                                             filetypes=[("Text files", "*.txt"), ("All files", "*.*")])
         if path:
             with open(path, "w", encoding="utf-8") as f:
-                f.write(self.text.get("1.0", tk.END))
+                f.write(self.text.get("1.0", "end-1c"))
             self._filepath = path
             self.file_label.config(text=f"  {os.path.basename(path)}")
 
@@ -247,7 +249,7 @@ class ENote(ttk.Frame):
         dialog.grid_columnconfigure(1, weight=1)
 
         def do_replace():
-            content = self.text.get("1.0", tk.END)
+            content = self.text.get("1.0", "end-1c")
             self.text.delete("1.0", tk.END)
             self.text.insert("1.0", content.replace(find_var.get(), repl_var.get()))
 
