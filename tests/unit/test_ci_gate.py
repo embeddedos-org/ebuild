@@ -324,9 +324,20 @@ def test_every_gate_fails_on_any_non_success_result():
     """
     for filename, display in REQUIRED_CHECKS.items():
         doc = _load(WORKFLOWS_DIR / filename)
-        gates = [j for j in doc["jobs"].values() if j.get("name") == display]
+        jobs = doc["jobs"]
+        gates = {i: j for i, j in jobs.items() if j.get("name") == display}
         assert gates, f"{filename}: no job displays as {display!r}"
-        for gate in gates:
+        for gate_id, gate in gates.items():
+            covered = set(gate.get("needs") or [])
+            expected = {
+                i for i in jobs
+                if i != gate_id and not _only_runs_on_tags(jobs[i])
+            }
+            assert expected <= covered, (
+                f"{filename}: {sorted(expected - covered)} run on pull "
+                f"requests but {display!r} does not wait for them, so the "
+                f"required check reports green without them"
+            )
             script = "\n".join(str(s.get("run", "")) for s in gate["steps"])
             assert '!= "success"' in script, (
                 f"{filename}: the gate {display!r} must require success "
