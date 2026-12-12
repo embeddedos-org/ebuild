@@ -348,10 +348,20 @@ def test_every_gate_fails_on_any_non_success_result():
             assert "exit 1" in script, (
                 f"{filename}: the gate {display!r} must actually fail the job"
             )
-            assert str(gate.get("if", "")).strip() == "always()", (
-                f"{filename}: the gate {display!r} needs `if: always()`, or it "
-                f"is skipped when the job it summarises fails and the required "
-                f"check never reports at all"
+            # `always()` or a `!cancelled()` condition. Both survive an
+            # upstream failure, which is what a gate is for. `always()`
+            # alone is not required and is actively wrong where a
+            # concurrency group exists: it runs the gate on a cancelled
+            # run too, and a cancelled dependency fails the gate, so a
+            # superseded run publishes a red check that can land after its
+            # replacement's green one.
+            condition = str(gate.get("if", "")).strip()
+            assert condition == "always()" or "!cancelled()" in condition, (
+                f"{filename}: the gate {display!r} has `if: {condition}`, "
+                f"which does not survive an upstream failure. Use "
+                f"`always()` or a condition built on `!cancelled()`, or the "
+                f"gate is skipped when the job it summarises fails and the "
+                f"required check never reports at all"
             )
 
 
