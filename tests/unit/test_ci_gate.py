@@ -37,6 +37,13 @@ GATE_NAME = "CI Gate"
 #: visible.
 REQUIRED_CHECKS = {
     "ci.yml": GATE_NAME,
+    # Entered when linked-issue.yml moved from `pull_request_target`
+    # (which GitHub blocks by default in public repositories since
+    # 2026-12-02, so every run ended in startup_failure) to
+    # `pull_request`, the first trigger this scan can see. The policy
+    # decides whether a pull request names the issue it closes, which
+    # is a merge precondition, so it is gated rather than excused.
+    "linked-issue.yml": "Linked Issue Gate",
 }
 
 NO_GATE = {
