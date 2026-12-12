@@ -37,6 +37,17 @@ GATE_NAME = "CI Gate"
 #: visible.
 REQUIRED_CHECKS = {
     "ci.yml": GATE_NAME,
+    # Entered when linked-issue.yml moved from `pull_request_target`
+    # (which GitHub blocks by default in public repositories since
+    # 2026-12-02, so every run ended in startup_failure) to
+    # `pull_request`, the first trigger this scan can see. The policy
+    # decides whether a pull request names the issue it closes, which is
+    # the kind of answer a merge should depend on -- so it is gated
+    # rather than excused. Being in this table does not make it enforced:
+    # this table is the list a maintainer types into branch protection,
+    # and `master` has no required status checks today, so the policy is
+    # advisory until that is set (embeddedos-org/eos#448).
+    "linked-issue.yml": "Linked Issue Gate",
 }
 
 NO_GATE = {
@@ -299,6 +310,59 @@ def _all_check_names(jobs):
         names.extend(_expanded_names(job_name, matrix or {},
                                      has_explicit_name="name" in job))
     return names
+
+
+def test_every_gate_fails_on_any_non_success_result():
+    """The rule above, applied to every gate -- not just ci.yml's.
+
+    `test_gate_fails_on_any_non_success_result` reads the `jobs` fixture,
+    which is ci.yml alone. So when `linked-issue.yml` got a gate of its own,
+    its body was covered by nothing: it could have been written to pass on a
+    skipped or cancelled `policy` result and `test_gated_workflows_really_
+    have_their_gate` would still be green, because that test only checks the
+    displayed job name. Raised in review on the pull request that added it.
+    """
+    for filename, display in REQUIRED_CHECKS.items():
+        doc = _load(WORKFLOWS_DIR / filename)
+        jobs = doc["jobs"]
+        gates = {i: j for i, j in jobs.items() if j.get("name") == display}
+        assert gates, f"{filename}: no job displays as {display!r}"
+        for gate_id, gate in gates.items():
+            covered = set(gate.get("needs") or [])
+            expected = {
+                i for i in jobs
+                if i != gate_id and not _only_runs_on_tags(jobs[i])
+            }
+            assert expected <= covered, (
+                f"{filename}: {sorted(expected - covered)} run on pull "
+                f"requests but {display!r} does not wait for them, so the "
+                f"required check reports green without them"
+            )
+            script = "\n".join(str(s.get("run", "")) for s in gate["steps"])
+            assert '!= "success"' in script, (
+                f"{filename}: the gate {display!r} must require success "
+                f"specifically. Checking only for 'failure' lets a skipped or "
+                f"cancelled job through, which is the fail-open shape this "
+                f"repository has been removing elsewhere"
+            )
+            assert "exit 1" in script, (
+                f"{filename}: the gate {display!r} must actually fail the job"
+            )
+            # `always()` or a `!cancelled()` condition. Both survive an
+            # upstream failure, which is what a gate is for. `always()`
+            # alone is not required and is actively wrong where a
+            # concurrency group exists: it runs the gate on a cancelled
+            # run too, and a cancelled dependency fails the gate, so a
+            # superseded run publishes a red check that can land after its
+            # replacement's green one.
+            condition = str(gate.get("if", "")).strip()
+            assert condition == "always()" or "!cancelled()" in condition, (
+                f"{filename}: the gate {display!r} has `if: {condition}`, "
+                f"which does not survive an upstream failure. Use "
+                f"`always()` or a condition built on `!cancelled()`, or the "
+                f"gate is skipped when the job it summarises fails and the "
+                f"required check never reports at all"
+            )
 
 
 def test_every_check_name_is_unique(jobs):
