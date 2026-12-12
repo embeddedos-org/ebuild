@@ -1,0 +1,1 @@
+ebuild is MIT-licensed. This wiki describes `master` at [`e224ecf`](https://github.com/embeddedos-org/ebuild/commit/e224ecff056e165799e19930d57cb04237744ad6); the [source tree](https://github.com/embeddedos-org/ebuild) is authoritative. · [Home](Home) · [Feature Status](Feature-Status) · [Report an issue](https://github.com/embeddedos-org/ebuild/issues)
