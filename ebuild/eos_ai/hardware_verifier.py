@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 EoS Project
 
-"""Fail-closed verification for pinned eCAD validation receipts."""
+"""Fail-closed verification for pinned ePhysicalAI-PCB-Hardware-Designs validation receipts."""
 
 from __future__ import annotations
 
@@ -45,7 +45,7 @@ _DIGEST_RE = frozenset("0123456789abcdef")
 
 
 class HardwareReceiptVerifier:
-    """Verify a pinned eCAD bundle and recompute authorization from child checks."""
+    """Verify a pinned ePhysicalAI-PCB-Hardware-Designs bundle and recompute authorization from child checks."""
 
     def verify(self, request: VerificationRequest) -> VerificationResult:
         """Verify pinned artifacts and return structured allow-or-deny evidence.
@@ -644,7 +644,7 @@ class HardwareReceiptVerifier:
                 denials,
                 "SOURCE_REPOSITORY_MISMATCH",
                 "manifest.source.repository",
-                "manifest and receipt must identify the canonical eCAD repository",
+                "manifest and receipt must identify the canonical ePhysicalAI-PCB-Hardware-Designs repository",
             )
         if manifest_source.get("commit") != request.pin.commit:
             self._deny(
@@ -658,7 +658,7 @@ class HardwareReceiptVerifier:
                 denials,
                 "DIRTY_SOURCE",
                 "manifest.source.dirty",
-                "dirty eCAD manifests cannot authorize generation",
+                "dirty ePhysicalAI-PCB-Hardware-Designs manifests cannot authorize generation",
             )
         if manifest_source.get("input_sha256") != source.get("input_sha256"):
             self._deny(
@@ -1025,7 +1025,7 @@ class HardwareReceiptVerifier:
                     denials,
                     "SOURCE_REPOSITORY_MISMATCH",
                     "receipt.source.repository",
-                    "receipt was not produced from the canonical eCAD repository",
+                    "receipt was not produced from the canonical ePhysicalAI-PCB-Hardware-Designs repository",
                 )
             if source_commit != request.pin.commit:
                 self._deny(
@@ -1039,7 +1039,7 @@ class HardwareReceiptVerifier:
                     denials,
                     "DIRTY_SOURCE",
                     "receipt.source.dirty",
-                    "dirty eCAD sources cannot authorize generation",
+                    "dirty ePhysicalAI-PCB-Hardware-Designs sources cannot authorize generation",
                 )
             if not _is_sha256(source.get("input_sha256")):
                 self._deny(

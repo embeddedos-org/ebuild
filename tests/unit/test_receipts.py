@@ -3,7 +3,7 @@
 
 """Tests for `ebuild receipts validate` (issue #156, first slice).
 
-The fixture is a SYNTHETIC bundle: no eCAD product has a genuine
+The fixture is a SYNTHETIC bundle: no ePhysicalAI-PCB-Hardware-Designs product has a genuine
 all-PASS V0..V4 receipt yet (the migrated corpus is UNVERIFIED), so
 these tests build a self-consistent receipt + bundle, prove the
 verifier authorizes exactly that, and prove it denies tampering,

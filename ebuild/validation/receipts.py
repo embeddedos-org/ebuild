@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 EoS Project
 
-"""Pinned eCAD validation-receipt verification (issue #156, first slice).
+"""Pinned ePhysicalAI-PCB-Hardware-Designs validation-receipt verification (issue #156, first slice).
 
-The eCAD contract (eCAD-Hardware-Products `validation/contract.md`)
+The validation contract (ePhysicalAI-PCB-Hardware-Designs `validation/contract.md`)
 emits a receipt per product claiming gate results V0..V4. This module
 is the consumer-side verifier ebuild will gate generation on: given a
 receipt, the bundle directory it covers, and a pin, it decides —
@@ -11,12 +11,12 @@ fail-closed — whether the receipt authorizes anything at all.
 
 SCOPE (first slice): the verifier and its CLI exist and are tested,
 but generation does NOT call them yet. As of 2026-10-14 no product in
-eCAD has a genuine all-PASS V0..V4 receipt (the migrated corpus is
+ePhysicalAI-PCB-Hardware-Designs has a genuine all-PASS V0..V4 receipt (the migrated corpus is
 UNVERIFIED) and the contract is still DRAFT pre-1.0, so wiring this
 into `generate` today would deny every real product. Wiring lands
 when the first genuine receipt exists; see #156.
 
-Trust model: nothing in the receipt is believed. The pin (eCAD commit,
+Trust model: nothing in the receipt is believed. The pin (ePhysicalAI-PCB-Hardware-Designs commit,
 contract version, schema digest, bundle digest) comes from the
 consumer's own configuration, never from the receipt; bundle file
 digests are recomputed from disk; gate results are recomputed from
@@ -99,7 +99,7 @@ def validate_receipts(
     bundle_dir: Path,
     pin: ReceiptPin,
 ) -> ReceiptVerdict:
-    """Verify a pinned eCAD receipt against its bundle, fail-closed.
+    """Verify a pinned ePhysicalAI-PCB-Hardware-Designs receipt against its bundle, fail-closed.
 
     Returns a :class:`ReceiptVerdict`; validation failures are
     reported in ``reasons`` with ``authorized == False``, never raised.

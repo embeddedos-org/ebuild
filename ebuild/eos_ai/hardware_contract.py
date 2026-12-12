@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 EoS Project
 
-"""Models for pinned eCAD validation authorization."""
+"""Models for pinned ePhysicalAI-PCB-Hardware-Designs validation authorization."""
 
 from __future__ import annotations
 
@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any, Optional, Tuple
 
 CONTRACT_VERSION = "1.0.0"
-ECAD_REPOSITORY = "https://github.com/embeddedos-org/eCAD-Hardware-Products"
+ECAD_REPOSITORY = "https://github.com/embeddedos-org/ePhysicalAI-PCB-Hardware-Designs"
 RECEIPT_SCHEMA_URI = (
     "https://embeddedos.org/schemas/hardware-validation/v1/"
     "validation-receipt.schema.json"
@@ -62,7 +62,7 @@ def canonical_json_sha256(value: Any) -> str:
 
 
 def calculate_schema_set_sha256(directory: Path) -> str:
-    """Return the canonical digest used to pin the complete eCAD v1 schema set."""
+    """Return the canonical digest used to pin the complete ePhysicalAI-PCB-Hardware-Designs v1 schema set."""
     entries = []
     for name in SCHEMA_FILES:
         path = directory / name
@@ -97,7 +97,7 @@ class ExecutionStatus(str, Enum):
 
 @dataclass(frozen=True)
 class ContractPin:
-    """Immutable identity and digest pins for one trusted eCAD release."""
+    """Immutable identity and digest pins for one trusted ePhysicalAI-PCB-Hardware-Designs release."""
 
     repository: str
     commit: str
@@ -111,7 +111,7 @@ class ContractPin:
     def __post_init__(self) -> None:
         """Reject aliases and malformed pins before any artifact is trusted."""
         if self.repository != ECAD_REPOSITORY:
-            raise ValueError("repository must pin the canonical eCAD repository")
+            raise ValueError("repository must pin the canonical ePhysicalAI-PCB-Hardware-Designs repository")
         if not _COMMIT_RE.fullmatch(self.commit):
             raise ValueError("commit must be a full 40-character lowercase Git object ID")
         if self.contract_version != CONTRACT_VERSION:

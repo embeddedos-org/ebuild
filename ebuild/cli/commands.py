@@ -3574,17 +3574,17 @@ def show(log: Logger, name: str) -> None:
         log.info(f"  {key}: {entry.get(key)}")
 
 # ─────────────────────────────────────────────────────────────
-#  receipts — pinned eCAD validation-receipt verification (#156)
+#  receipts — pinned ePhysicalAI-PCB-Hardware-Designs validation-receipt verification (#156)
 # ─────────────────────────────────────────────────────────────
 # First slice: the verifier exists and is exercised, but generation
-# does NOT consult it yet — no eCAD product has a genuine all-PASS
+# does NOT consult it yet — no ePhysicalAI-PCB-Hardware-Designs product has a genuine all-PASS
 # V0..V4 receipt (the migrated corpus is UNVERIFIED) and the contract
 # is DRAFT pre-1.0, so wiring it in would deny every real product.
 
 
 @cli.group()
 def receipts() -> None:
-    """Verify pinned eCAD validation receipts (issue #156)."""
+    """Verify pinned ePhysicalAI-PCB-Hardware-Designs validation receipts (issue #156)."""
 
 
 @receipts.command("validate")
@@ -3593,7 +3593,7 @@ def receipts() -> None:
     "receipt_path",
     required=True,
     type=click.Path(exists=True, dir_okay=False),
-    help="Receipt JSON emitted by the eCAD validation contract.",
+    help="Receipt JSON emitted by the ePhysicalAI-PCB-Hardware-Designs validation contract.",
 )
 @click.option(
     "--bundle-dir",
@@ -3601,8 +3601,8 @@ def receipts() -> None:
     type=click.Path(exists=True, file_okay=False),
     help="Directory the receipt's bundle files are verified against.",
 )
-@click.option("--pin-commit", required=True, help="Pinned eCAD commit (full 40-hex SHA).")
-@click.option("--pin-contract-version", required=True, help="Pinned eCAD contract version.")
+@click.option("--pin-commit", required=True, help="Pinned ePhysicalAI-PCB-Hardware-Designs commit (full 40-hex SHA).")
+@click.option("--pin-contract-version", required=True, help="Pinned ePhysicalAI-PCB-Hardware-Designs contract version.")
 @click.option("--pin-schema-digest", required=True, help="Pinned contract schema SHA-256 (bare hex).")
 @click.option("--pin-bundle-digest", required=True, help="Pinned bundle SHA-256 (bare hex).")
 @pass_logger

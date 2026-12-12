@@ -73,11 +73,11 @@ Observed in the source tree:
 - **Layers & recipes** — EoS component trees under `layers/` (added to the
   top-level CMake build) and package recipes under `ebuild/recipes/`.
 
-## Pinned eCAD validation gate
+## Pinned ePhysicalAI-PCB-Hardware-Designs validation gate
 
 Hardware-derived generation can be wrapped by `HardwareGenerationGate` so no
-output callback runs until a product's immutable eCAD contract bundle has been
-verified. A request pins the canonical eCAD repository, full 40-character Git
+output callback runs until a product's immutable ePhysicalAI-PCB-Hardware-Designs contract bundle has been
+verified. A request pins the canonical ePhysicalAI-PCB-Hardware-Designs repository, full 40-character Git
 commit, contract version, complete schema-set digest, receipt-schema digest,
 product-bundle digest, receipt digest, and product ID.
 

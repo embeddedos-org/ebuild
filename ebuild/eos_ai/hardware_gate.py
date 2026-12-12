@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 EoS Project
 
-"""Generation entry gate backed by pinned eCAD validation evidence."""
+"""Generation entry gate backed by pinned ePhysicalAI-PCB-Hardware-Designs validation evidence."""
 
 from __future__ import annotations
 

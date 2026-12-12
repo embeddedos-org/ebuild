@@ -5,7 +5,7 @@
 
 ``sha256_file`` replaced three private copies (model registry, receipt
 verifier, package fetcher) and ``canonical_json_sha256`` replaced three
-inline canonical-JSON digests in the eCAD contract and verifier. Pinned
+inline canonical-JSON digests in the ePhysicalAI-PCB-Hardware-Designs contract and verifier. Pinned
 digests and receipts depend on these bytes staying exactly the same.
 """
 

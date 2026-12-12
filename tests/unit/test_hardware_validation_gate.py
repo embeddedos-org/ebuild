@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 EoS Project
 
-"""Synthetic contract tests for the eCAD-backed hardware generation gate."""
+"""Synthetic contract tests for the ePhysicalAI-PCB-Hardware-Designs-backed hardware generation gate."""
 
 from __future__ import annotations
 
