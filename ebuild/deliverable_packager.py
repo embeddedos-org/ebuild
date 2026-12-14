@@ -65,9 +65,10 @@ def _ignore_source(dirpath, names):
 
 
 def collect_source(workspace, out_src, target, info):
-    """Copy each SOURCE_REPOS checkout under *workspace* into *out_src*.
+    """Copy the ``files`` and ``dirs`` each SOURCE_REPOS entry lists.
 
-    Repositories missing from the workspace are skipped. Also writes
+    Paths are read from *workspace*/<repo> and written to *out_src*/<repo>;
+    repositories missing from the workspace are skipped. Also writes
     ``eos_product_config.h`` describing *target* from *info* (a
     ``TARGET_ARCH`` entry). Returns the number of files and directories
     copied, counting the generated header.

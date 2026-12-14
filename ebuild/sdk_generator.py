@@ -4,7 +4,7 @@
 """Target-specific EoS SDK generation (``ebuild sdk``).
 
 Writes an ``eos-sdk-<target>/`` directory containing a sysroot skeleton,
-``toolchain.cmake``, ``environment-setup`` (and ``environment-setup.bat``),
+``toolchain.cmake``, ``environment-setup``, ``environment-setup.bat``,
 ``sdk-info.txt`` and an ``eboot/`` directory. Targets are looked up in ``TARGET_ARCH``; MCU and core names are
 mapped to eBoot board directories by ``board_dir_for_mcu`` and
 ``board_dir_for_core``.
@@ -372,9 +372,9 @@ TARGET_ARCH = {
 def get_target_info(target):
     """Return the ``TARGET_ARCH`` entry for *target*.
 
-    An unknown target returns the ``x86_64`` entry rather than raising, so
-    callers that must reject unsupported targets need to check
-    ``target in TARGET_ARCH`` themselves (``generate_sdk`` does).
+    An unknown target returns the ``x86_64`` entry rather than raising;
+    callers check ``target in TARGET_ARCH`` to tell a real entry from the
+    fallback (``generate_sdk`` does, to mark the SDK as fail-closed).
     """
     return TARGET_ARCH.get(target, TARGET_ARCH["x86_64"])
 

@@ -82,8 +82,9 @@ Expected output (ebuild 3.0.1; sizes vary with compiler and platform):
 [info] Ready to flash.
 ```
 
-The closing summary is printed for every build, including host builds like
-this one. `ebuild info` shows what ebuild read from `build.yaml` without
+The closing summary is printed for every build that uses ebuild's own Ninja
+backend, including host builds like this one; builds dispatched to CMake,
+Make, Meson, Cargo or Kbuild do not print it. `ebuild info` shows what ebuild read from `build.yaml` without
 building; the file format is described in
 [docs/build-yaml.md](docs/build-yaml.md).
 

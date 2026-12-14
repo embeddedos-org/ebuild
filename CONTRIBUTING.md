@@ -17,7 +17,8 @@
 4. Write code with SPDX headers on all new files
 5. Add tests for new functionality
 6. Run what CI runs (`.github/workflows/ci.yml`). The `dev` extra installs
-   pytest but not the linters, so install those once:
+   pytest (and flake8, which CI does not use) but not the tools CI runs, so
+   install those once:
 
    ```bash
    pip install -e ".[dev]"

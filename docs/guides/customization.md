@@ -181,7 +181,8 @@ Recipe fields:
 The optional layers in this repository (`layers/eai`, `layers/eni`,
 `layers/eipc`, `layers/eosuite`) are built by the top-level `CMakeLists.txt`,
 not by an ebuild command-line flag. Each is switched on with a CMake option
-and added with `add_subdirectory()` only if its `CMakeLists.txt` exists:
+and added with `add_subdirectory()` only if its `CMakeLists.txt` exists
+(for eipc, `layers/eipc/sdk/c/CMakeLists.txt`):
 
 ```bash
 cmake -S . -B build -DEOS_WITH_EAI=ON     # or -DEOS_WITH_ALL=ON
@@ -195,9 +196,11 @@ following the existing four.
 
 ### Template Variables
 
-Project templates live in `ebuild/templates/<template>/` as `*.template`
-files (`build.yaml.template`, `main.c.template`, ...). `ebuild new` replaces
-these placeholders:
+Project templates live in `ebuild/templates/<template>/`. `ebuild new`
+renders exactly five files from each template: `main.c.template`,
+`build.yaml.template`, `eos.yaml.template`, `README.md.template` and
+`test_main.c.template`; any other file in the directory is ignored. It
+replaces these placeholders:
 
 | Variable | Description |
 |----------|-------------|

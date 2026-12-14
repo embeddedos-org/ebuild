@@ -5,7 +5,8 @@ and `test` read `./build.yaml` by default; pass `--config PATH` to use another
 file. The parser is `ebuild/core/config.py` (`load_config`).
 
 Every example on this page was run against ebuild 3.0.1. The error messages
-quoted below are the exact strings ebuild prints after `[error]`.
+quoted below are the exact strings ebuild prints after `[error]`; parse errors
+are prefixed with `Configuration error: ` (omitted in the tables for space).
 
 ## Minimal example
 
@@ -35,11 +36,11 @@ This is `examples/hello_world/build.yaml`. `ebuild build` writes
 | `project` | mapping | yes (or flat form) | `name` (required) and `version` (default `"0.0.0"`). |
 | `targets` | list | no | Things ebuild compiles itself with its Ninja backend. Omit it when an external build system (CMake, Make, ...) does the building. |
 | `toolchain` | mapping | no | Compiler and cross-compilation settings. Omitted means host `gcc`. |
-| `packages` | list | no | External packages, each `{name, version}`. Fetched and built by `ebuild install`. |
+| `packages` | list | no | External packages, each `{name, version}`. Fetched and built by `ebuild build` (before compiling) and by `ebuild install`. |
 | `backend` | string | no | `auto` (default), `ninja`, `cmake`, `make`, `meson`, `cargo` or `kbuild`. |
 | `backend_config` | mapping | no | Options passed to the external backend. |
 | `cmake` | mapping | no | Merged into `backend_config`; also selects `cmake` when `backend` is `auto`. |
-| `system` | mapping | no | Settings for `ebuild system` (see `examples/linux_image/build.yaml`). |
+| `system` | mapping | no | Parsed and validated as a mapping, but not read by any command in 3.0.1 (`ebuild system` takes its settings from command-line options). |
 | `flash` | mapping | no | Settings for `ebuild flash`. |
 
 ### Flat form
@@ -72,8 +73,8 @@ Each entry is a mapping:
 | `defines` | list of strings | no | Each becomes `-D<define>`. |
 | `cflags` | list of strings | no | Extra compiler flags for this target only. |
 | `ldflags` | list of strings | no | Extra linker flags for this target only. |
-| `depends` | list of strings | no | Names of other targets in this file that must be built first. A library listed here is linked into the target. |
-| `uses` | list of strings | no | Names of entries in `packages`; their include directories are added to this target's flags. |
+| `depends` | list of strings | no | Names of other targets in this file that must be built first. For `executable` and `test` targets, a `static_library` listed here is also linked in; a `shared_library` dependency is ordered but not linked. |
+| `uses` | list of strings | no | Names of entries in `packages`. Their include directories are added when compiling; for `executable` and `test` targets their library directories (`-L`) and libraries (`-l`) are added when linking. |
 
 Every list field must be a YAML list of strings. Anything else is rejected,
 for example `Target 'a' field 'sources' must be a list.`
@@ -137,7 +138,7 @@ targets:
 | `compiler` | `gcc` | Compiler driver (`gcc`, `clang`, `cc`, or a prefixed name such as `arm-none-eabi-gcc`), or a predefined toolchain name. |
 | `arch` | `x86_64` | Target architecture. |
 | `prefix` | none | Tool prefix, for example `arm-none-eabi-`. |
-| `target` | none | A predefined toolchain: `host`, `arm-none-eabi`, `aarch64-linux-gnu`, `riscv64-linux-gnu` or `xtensa-esp32-elf`. Sets `prefix` and `arch` unless you set them yourself. |
+| `target` | none | A predefined toolchain: `host`, `arm-none-eabi`, `aarch64-linux-gnu`, `riscv64-linux-gnu` or `xtensa-esp32-elf`. Always uses the `gcc` driver (a `compiler: clang` is ignored). Sets `prefix` unless you set one, and replaces `arch` whenever it is `x86_64`, including an explicit `arch: x86_64`. |
 | `sysroot` | none | Sysroot for cross-compilation. |
 | `extra_cflags` | `[]` | Flags added to every target's compile. |
 | `extra_ldflags` | `[]` | Flags added to every target's link. |
@@ -149,8 +150,8 @@ Configuration error: unknown 'toolchain' key(s): compilr; expected a subset of [
 ```
 
 `toolchain.target` is resolved when ebuild builds, not when it parses the
-file. `ebuild info` therefore accepts an unknown name, and `ebuild build`
-rejects it:
+file. `ebuild info` therefore accepts an unknown name, or a toolchain whose
+compiler is not installed, and `ebuild build` rejects both:
 
 ```
 Toolchain error: unknown toolchain target 'arm-none-eaby'; known targets: ['aarch64-linux-gnu', 'arm-none-eabi', 'host', 'riscv64-linux-gnu', 'xtensa-esp32-elf'].

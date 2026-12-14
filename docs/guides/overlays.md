@@ -3,7 +3,7 @@
 > **Status (ebuild 3.0.1): not implemented. This page is a design proposal.**
 > There is no `ebuild overlay` command, `ebuild build` has no `--target` or
 > `--overlay` option, `ebuild new` has no `--name` option, and no code under
-> `ebuild/` reads overlays. Every command on this page fails if you run it.
+> `ebuild/` reads overlays. Every `ebuild` command on this page fails if you run it.
 > For what works today, see [adding_a_board.md](adding_a_board.md) and
 > [customization.md](customization.md).
 
