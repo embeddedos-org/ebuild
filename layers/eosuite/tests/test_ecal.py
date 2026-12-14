@@ -2,8 +2,27 @@
 # Copyright (c) 2026 EoS Project
 
 """Unit tests for eCal - Basic, Scientific, and Tax Calculator."""
+import importlib.util
+import sys
+import types
+from pathlib import Path
+from unittest.mock import patch
+
 import pytest
 tk = pytest.importorskip("tkinter")
+
+
+def _load_ecal_without_tk():
+    tkinter = types.ModuleType("tkinter")
+    ttk = types.ModuleType("tkinter.ttk")
+    ttk.Frame = object
+    tkinter.ttk = ttk
+    path = Path(__file__).parents[1] / "gui" / "apps" / "ecal.py"
+    spec = importlib.util.spec_from_file_location("ecal_headless", path)
+    module = importlib.util.module_from_spec(spec)
+    with patch.dict(sys.modules, {"tkinter": tkinter, "tkinter.ttk": ttk}):
+        spec.loader.exec_module(module)
+    return module.ECal
 
 
 def _colors():
@@ -107,3 +126,19 @@ class TestECal:
         calc = self._make(tk_root)
         assert hasattr(calc, "tax_income_var")
         assert hasattr(calc, "_calculate_tax")
+
+
+@pytest.mark.parametrize(
+    ("expression", "expected"),
+    [("2e3", 2000), ("1.5e-2", 0.015), (".5E+2", 50)],
+)
+def test_safe_eval_accepts_scientific_notation(expression, expected):
+    ecal = _load_ecal_without_tk()
+    assert ecal._safe_eval(None, expression) == expected
+
+
+def test_safe_eval_rejects_uppercase_e_outside_exponent():
+    ecal = _load_ecal_without_tk()
+
+    with pytest.raises(ValueError, match="Invalid character: E"):
+        ecal._safe_eval(None, "E")

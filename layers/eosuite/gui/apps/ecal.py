@@ -1,9 +1,10 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 EoS Project
 
+import math
+import re
 import tkinter as tk
 from tkinter import ttk
-import math
 
 
 class ECal(ttk.Frame):
@@ -43,6 +44,8 @@ class ECal(ttk.Frame):
         }
         allowed_chars = set("0123456789+-*/.()% ")
         cleaned = expr
+        # Exempt valid uppercase exponent markers from the validation copy.
+        cleaned = re.sub(r"(?<=[0-9])E[+-]?[0-9]+", "", cleaned)
         for name in allowed_names:
             cleaned = cleaned.replace(name, "")
         for ch in cleaned:
