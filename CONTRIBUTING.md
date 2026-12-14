@@ -17,6 +17,9 @@
 4. Write code with SPDX headers on all new files
 5. Add tests for new functionality
 6. Run what CI runs: `ruff check .` and `python -m pytest tests/`; for the C/CMake side, `cmake -B build -DEOS_BUILD_TESTS=ON && cmake --build build && cd build && ctest`
+   For a change meant to make ebuild faster, measure it against `master` with
+   `python scripts/benchmark.py` (comparison steps are in the script's docstring)
+   and put the before/after table in the pull request.
 7. Commit with DCO sign-off: `git commit -s`
 8. Push and create Pull Request
 
