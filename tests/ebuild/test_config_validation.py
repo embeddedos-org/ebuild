@@ -192,3 +192,85 @@ def test_system_config_must_be_mapping(tmp_path):
 
     with pytest.raises(ConfigError, match="'system' must be a mapping"):
         load_config(path)
+
+
+def test_duplicate_target_names_are_all_reported(tmp_path):
+    target = {"type": "executable", "sources": ["main.c"]}
+    path = write_config(tmp_path, {
+        "project": {"name": "demo"},
+        "targets": [
+            dict(target, name="b"), dict(target, name="a"),
+            dict(target, name="b"), dict(target, name="a"),
+            dict(target, name="c"), dict(target, name="b"),
+        ],
+    })
+
+    with pytest.raises(ConfigError, match=r"duplicate target name\(s\): a, b$"):
+        load_config(path)
+
+
+# load_config parses with libyaml when PyYAML has it, and re-parses failures
+# with the pure-Python SafeLoader so users keep its error messages. libyaml
+# alone words these differently ("found undefined alias", without the name;
+# "did not find expected ',' or '}'").
+@pytest.mark.parametrize("text, message", [
+    (
+        "project:\n  name: demo\ntargets: *missing\n",
+        "(line 3, column 10): found undefined alias 'missing'",
+    ),
+    (
+        "project: {name: demo\n",
+        "(line 2, column 1): expected ',' or '}', but got '<stream end>'",
+    ),
+])
+def test_malformed_yaml_keeps_the_pure_python_error_message(tmp_path, text, message):
+    path = tmp_path / "build.yaml"
+    path.write_text(text, encoding="utf-8")
+
+    with pytest.raises(ConfigError) as excinfo:
+        load_config(path)
+    assert str(excinfo.value) == f"Invalid YAML in {path} {message}"
+
+
+@pytest.mark.skipif(not getattr(yaml, "__with_libyaml__", False),
+                    reason="PyYAML was built without libyaml")
+def test_libyaml_loader_is_used_when_available():
+    from ebuild.core import config
+
+    assert config._FAST_SAFE_LOADER is yaml.CSafeLoader
+
+
+_ANCHORS_AND_SCALARS = """\
+base: &base {type: executable, sources: [a.c, 'b.c', "c.c"]}
+project: {name: demo, version: 1.10}
+targets:
+  - <<: *base
+    name: x
+    defines: [X=yes, Y=0o17, 'Z=~']
+  - {<<: *base, name: y, depends: [x]}
+"""
+
+
+def test_config_is_identical_with_and_without_libyaml(tmp_path, monkeypatch):
+    from ebuild.core import config
+
+    path = tmp_path / "build.yaml"
+    path.write_text(_ANCHORS_AND_SCALARS, encoding="utf-8")
+    fast = load_config(path)
+
+    monkeypatch.setattr(config, "_FAST_SAFE_LOADER", yaml.SafeLoader)
+    assert load_config(path) == fast
+    assert fast.version == "1.1"
+    assert [t.name for t in fast.targets] == ["x", "y"]
+    assert fast.targets[1].sources == ["a.c", "b.c", "c.c"]
+
+
+def test_malformed_yaml_is_reported_without_libyaml(tmp_path, monkeypatch):
+    from ebuild.core import config
+
+    monkeypatch.setattr(config, "_FAST_SAFE_LOADER", yaml.SafeLoader)
+    path = tmp_path / "build.yaml"
+    path.write_text("project:\n  name: demo\ntargets: *missing\n", encoding="utf-8")
+
+    with pytest.raises(ConfigError, match="found undefined alias 'missing'"):
+        load_config(path)
