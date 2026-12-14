@@ -130,7 +130,14 @@ class TestECal:
 
 @pytest.mark.parametrize(
     ("expression", "expected"),
-    [("2e3", 2000), ("1.5e-2", 0.015), (".5E+2", 50)],
+    [
+        ("2e3", 2000),
+        ("1.5e-2", 0.015),
+        (".5E+2", 50),
+        ("1.E2", 100),
+        ("1.E+2", 100),
+        ("1.E-2", 0.01),
+    ],
 )
 def test_safe_eval_accepts_scientific_notation(expression, expected):
     ecal = _load_ecal_without_tk()

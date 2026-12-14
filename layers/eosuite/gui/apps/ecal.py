@@ -45,7 +45,11 @@ class ECal(ttk.Frame):
         allowed_chars = set("0123456789+-*/.()% ")
         cleaned = expr
         # Exempt valid uppercase exponent markers from the validation copy.
-        cleaned = re.sub(r"(?<=[0-9])E[+-]?[0-9]+", "", cleaned)
+        cleaned = re.sub(
+            r"(?<![A-Za-z0-9_.])(?:\d+(?:\.\d*)?|\.\d+)E[+-]?\d+(?![A-Za-z0-9_.])",
+            "",
+            cleaned,
+        )
         for name in allowed_names:
             cleaned = cleaned.replace(name, "")
         for ch in cleaned:
