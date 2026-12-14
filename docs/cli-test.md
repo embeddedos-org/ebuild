@@ -2,8 +2,8 @@
 
 Run the project's test suite as part of the ebuild golden path (step six;
 refs [#83](https://github.com/embeddedos-org/ebuild/issues/83)).
-`ebuild monitor` is still missing — this command is the first half of
-that issue.
+Issue #83 also covers `ebuild monitor` (step eight, attach a serial
+monitor), which now exists as its own command: `ebuild monitor --help`.
 
 ## What it does
 

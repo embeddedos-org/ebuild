@@ -16,7 +16,20 @@
 3. (Optional) Configure the commit template: `git config commit.template .gitmessage`
 4. Write code with SPDX headers on all new files
 5. Add tests for new functionality
-6. Run what CI runs: `ruff check .` and `python -m pytest tests/`; for the C/CMake side, `cmake -B build -DEOS_BUILD_TESTS=ON && cmake --build build && cd build && ctest`
+6. Run what CI runs (`.github/workflows/ci.yml`). The `dev` extra installs
+   pytest but not the linters, so install those once:
+
+   ```bash
+   pip install -e ".[dev]"
+   pip install ruff yamllint mypy
+   ruff check .
+   yamllint .
+   mypy . --ignore-missing-imports --no-strict-optional --exclude '^(layers|core|promo)/'
+   python -m pytest tests/
+   ```
+
+   For the C/CMake side:
+   `cmake -B build -DEOS_BUILD_TESTS=ON && cmake --build build && cd build && ctest`
 7. Commit with DCO sign-off: `git commit -s`
 8. Push and create Pull Request
 
@@ -39,7 +52,8 @@ yamllint will still see CRLF locally.
 - All functions return error codes (0 = success)
 
 ### Python (PEP 8)
-- black formatter, flake8 linter
+- `ruff check .` must pass (rules configured under `[tool.ruff]` in `pyproject.toml`)
+- `mypy` must pass with the flags CI uses (step 6 above)
 - Type hints on public functions
 - SPDX-License-Identifier on every file
 

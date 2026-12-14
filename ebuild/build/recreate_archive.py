@@ -41,6 +41,12 @@ def _resolve_archiver(archiver: str) -> str | None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Delete the archive, then run the archiver; return its exit status.
+
+    *argv* is ``[out, ar, ...ar-args]`` (``sys.argv[1:]`` when None). Returns
+    2 for too few arguments and 1, without touching the archive, when the
+    archiver cannot be found or run.
+    """
     args = list(sys.argv[1:] if argv is None else argv)
     if len(args) < 4:
         print(

@@ -118,6 +118,11 @@ def verify(efwtool: Path, image: Path) -> str:
 
 
 def inspect(efwtool: Path, image: Path) -> str:
+    """Run ``efwtool inspect`` on *image* and return its stripped stdout.
+
+    Raises FirmwareImageError if efwtool cannot start, times out (300 s) or
+    exits non-zero.
+    """
     return _run([str(efwtool), "inspect", str(image)],
                 f"inspecting {image.name}").stdout.strip()
 

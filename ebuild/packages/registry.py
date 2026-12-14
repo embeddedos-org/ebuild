@@ -196,10 +196,12 @@ class PackageRegistry:
 
     @property
     def package_count(self) -> int:
+        """Number of distinct package names loaded (not name/version pairs)."""
         return len(self._recipes)
 
     @property
     def search_paths(self) -> List[Path]:
+        """Return a copy of the recipe directories, in search order."""
         return list(self._search_paths)
 
 

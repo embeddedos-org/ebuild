@@ -83,26 +83,35 @@ through this API and covered by a denial-before-mutation test.
 | `hardware/` | Board/hardware definitions |
 | `sdk/` | SDK generation support |
 | `tools/` | Helper scripts |
-| `docs/` | Documentation (published with MkDocs) |
+| `docs/` | Documentation (see [Documentation](#documentation)) |
 
 ## Install
 
-Requires Python 3.8+.
+`pyproject.toml` declares Python 3.8+ (`requires-python = ">=3.8"`). CI runs
+the test suite on Python 3.11, 3.12 and 3.13 (Linux, macOS, Windows), so
+older interpreters are accepted by pip but not tested.
 
-Building a `static_library` target also invokes that Python interpreter at
-build time: the generated Ninja `ar_rule` runs a small helper to recreate the
-archive so removed object members cannot linger.
 ```bash
 pip install -e .        # from the repo root
 # or:
 ./install.sh            # puts the 'ebuild' command on your PATH
 ./install.sh --check    # verify the installation
+# Windows (cmd.exe):
+install.bat
+install.bat --check
 ```
 
-Runtime dependencies (`click`, `pyyaml`, `ninja`) are installed automatically.
-ebuild prefers a `ninja` binary on PATH and falls back to `python -m ninja`
-if none is present, so a system ninja install is enough. The pip `ninja`
-package is the fallback when no binary is on PATH.
+Runtime dependencies (`click`, `pyyaml`, `ninja`, `jsonschema`) are installed
+automatically. ebuild prefers a `ninja` binary on PATH and falls back to
+`python -m ninja` (the pip `ninja` package) only when none is present.
+
+To build C sources with the generated Ninja backend you also need a C
+compiler (`gcc` by default; see `toolchain:` in the
+[`build.yaml` reference](docs/build-yaml.md)).
+
+Building a `static_library` target also invokes the Python interpreter that
+runs ebuild at build time: the generated Ninja `ar_rule` runs a small helper
+to recreate the archive so removed object members cannot linger.
 
 ## Usage
 
@@ -123,12 +132,27 @@ that each package's own build may already run parallel compile jobs, so a large
 `-j` can oversubscribe the machine. See
 [docs/dependency-management.md](docs/dependency-management.md#parallel-package-builds).
 
-Additional commands: `configure`, `install`, `add`, `list-packages`,
-`search`, `update-index`, `pipeline`, `system`, `firmware`, `flash`, `new`,
-`generate-project`, `generate-board`, `generate-boot`, `analyze`, `setup`,
-and the `repos` group (`status`, `update`, `set-url`, `set-branch`, `link`,
-`unlink`). Run `ebuild --help` for the full list.
+The project file format (targets, toolchain, packages, error messages) is
+documented in the [`build.yaml` reference](docs/build-yaml.md).
 
+### All commands
+
+Every command accepts `--help`. Grouped by purpose (as of 3.0.1, from
+`ebuild --help`):
+
+| Purpose | Commands |
+|---------|----------|
+| Project setup | `new`, `init`, `doctor`, `setup` |
+| Build and test | `info`, `configure`, `build`, `test`, `clean`, `pipeline`, `integration` |
+| Packages | `add`, `install`, `list-packages`, `search`, `update-index` |
+| Firmware and devices | `firmware`, `flash`, `monitor`, `package`, `package-deliverable` |
+| Systems and SDKs | `system`, `sdk` |
+| Simulation | `sim`, `qemu`, `platforms` |
+| Hardware generation | `analyze`, `generate-board`, `generate-boot`, `generate-project`, `receipts validate` |
+| AI models | `models`, `quantize`, `model` (`list`, `pin`, `register`, `show`, `verify`) |
+| Repository cache | `repos` (`status`, `update`, `set-url`, `set-branch`, `link`, `unlink`) |
+
+### `ebuild test` results
 
 `ebuild test` reports the counts the underlying runner printed, and reports none
 when it printed nothing recognisable — a number inferred from a zero exit status
@@ -142,8 +166,8 @@ a green suite for a project with no tests at all.
 
 Projects that declare `type: test` targets in `build.yaml` are built and run
 directly (no ctest/cargo/meson). On Windows those binaries are named
-`<target>.exe`, matching the Ninja edge; `ebuild test` now asks ninja for that
-path rather than the unsuffixed name.
+`<target>.exe`, matching the Ninja edge, and `ebuild test` runs that path.
+See [docs/cli-test.md](docs/cli-test.md) for runner detection and exit codes.
 
 ## Test
 
@@ -152,9 +176,29 @@ pip install -e ".[dev]"
 pytest                  # configuration in pytest.ini
 ```
 
+CI (`.github/workflows/ci.yml`) also runs `ruff`, `yamllint` and `mypy`, which
+the `dev` extra does not install. See [CONTRIBUTING.md](CONTRIBUTING.md) for
+the exact commands.
+
 ## Documentation
 
-Docs live under `docs/` and are published with MkDocs (`mkdocs.yml`):
+Guides live under `docs/`:
+
+| Topic | Page |
+|-------|------|
+| First run, measured end to end | [docs/golden-path.md](docs/golden-path.md) |
+| `build.yaml` format | [docs/build-yaml.md](docs/build-yaml.md) |
+| Architecture | [docs/architecture.md](docs/architecture.md) |
+| Repos, packages, parallel builds | [docs/dependency-management.md](docs/dependency-management.md) |
+| `ebuild test` | [docs/cli-test.md](docs/cli-test.md) |
+| Hardware analysis and generation | [docs/eos_ai_guide.md](docs/eos_ai_guide.md), [docs/ai-input-formats.md](docs/ai-input-formats.md) |
+| Rust / Cargo projects | [docs/rust_cargo_guide.md](docs/rust_cargo_guide.md) |
+| Adding a board | [docs/guides/adding_a_board.md](docs/guides/adding_a_board.md) |
+| Plugins, profiles, recipes | [docs/guides/customization.md](docs/guides/customization.md) |
+
+`mkdocs.yml` configures a MkDocs site over `docs/`, but no workflow in
+`.github/workflows/` builds it. The Pages workflow (`deploy-pages.yml`)
+publishes the static product page in `docs/site/` to
 <https://embeddedos-org.github.io/ebuild/>.
 
 ## License

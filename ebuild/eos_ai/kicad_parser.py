@@ -49,6 +49,11 @@ class KiCadComponent:
 
     @property
     def is_mcu(self) -> bool:
+        """True if the component value contains a known MCU family name.
+
+        A case-insensitive substring match (``stm32``, ``nrf52``, ``esp32``,
+        ...), so it is a heuristic rather than a library lookup.
+        """
         val = self.value.lower()
         mcu_indicators = [
             "stm32", "nrf52", "esp32", "samd", "rp2040", "pic32",
@@ -83,18 +88,21 @@ class KiCadParseResult:
     errors: List[str] = field(default_factory=list)
 
     def find_component(self, reference: str) -> Optional[KiCadComponent]:
+        """Return the component with this reference designator (e.g. ``U1``), or None."""
         for c in self.components:
             if c.reference == reference:
                 return c
         return None
 
     def find_mcu(self) -> Optional[KiCadComponent]:
+        """Return the first component whose ``is_mcu`` is true, or None."""
         for c in self.components:
             if c.is_mcu:
                 return c
         return None
 
     def get_nets_for_component(self, reference: str) -> List[KiCadNet]:
+        """Return every net with at least one pin on component *reference*."""
         result = []
         for net in self.nets:
             for ref, _ in net.pins:
@@ -121,6 +129,7 @@ class SExprParser:
         self._len = len(text)
 
     def parse(self) -> Any:
+        """Parse the first S-expression in the text; None if the text is empty."""
         self._skip_whitespace()
         if self._pos >= self._len:
             return None

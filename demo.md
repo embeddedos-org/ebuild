@@ -5,7 +5,7 @@ C program end-to-end via `ebuild build`.
 
 ## Prerequisites
 
-- Python 3.8+
+- Python 3.8+ (CI tests 3.11–3.13)
 - A system C compiler (`gcc` or `clang`)
 - A `ninja` binary on PATH, or the `ninja` pip package as fallback —
   `ebuild` prefers the binary and uses `python -m ninja` only if none is present.
@@ -14,7 +14,7 @@ C program end-to-end via `ebuild build`.
 
 ```bash
 python3 -m venv .venv
-source .venv/bin/activate
+source .venv/bin/activate      # Windows: .venv\Scripts\activate
 ```
 
 ## 2. Install ebuild
@@ -46,7 +46,11 @@ pip install -e '.[dev]'
 pytest
 ```
 
-You should see all tests pass.
+Expect a summary line such as `1222 passed, 22 skipped`; counts change as
+tests are added. On Windows, tests that create symlinks need Developer Mode
+or an elevated shell, and
+`test_hardware_validation_gate.py::test_intermediate_evidence_directory_symlink_denies`
+is known to fail without that.
 
 ## 4. Build and run the example
 
@@ -56,7 +60,7 @@ cat build.yaml   # see how the project is described
 ebuild build
 ```
 
-Expected output ends with:
+Expected output (ebuild 3.0.1; sizes vary with compiler and platform):
 
 ```
 [info] Auto-detected backend: ninja
@@ -67,12 +71,26 @@ Expected output ends with:
 [ok] Generated _build/compile_commands.json
    Invoking ninja...
 [ok] Build completed successfully.
+[info]
+[info] EmbeddedOS Build
+[info]   OK   toolchain            gcc
+[info]   OK   board configuration  host (no board recorded)
+[info]   OK   hello                executable
+[info]
+[info]   Flash:    15.0 KB
+[info]   RAM  :      644 B
+[info] Ready to flash.
 ```
+
+The closing summary is printed for every build, including host builds like
+this one. `ebuild info` shows what ebuild read from `build.yaml` without
+building; the file format is described in
+[docs/build-yaml.md](docs/build-yaml.md).
 
 Run the built binary:
 
 ```bash
-./_build/hello
+./_build/hello          # Windows: _build\hello.exe
 ```
 
 ```

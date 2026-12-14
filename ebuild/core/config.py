@@ -65,6 +65,7 @@ class TargetConfig:
     EXECUTABLE_TYPES = ("executable", "test")
 
     def validate(self) -> None:
+        """Check name, type and sources; raise ConfigError on the first problem."""
         if not self.name:
             raise ConfigError("Target must have a 'name' field.")
         if self.target_type not in self.VALID_TYPES:
@@ -107,12 +108,14 @@ class ProjectConfig:
     flash_config: Dict[str, Any] = field(default_factory=dict)
 
     def get_target(self, name: str) -> Optional[TargetConfig]:
+        """Return the target called *name*, or None if there is none."""
         for t in self.targets:
             if t.name == name:
                 return t
         return None
 
     def target_names(self) -> List[str]:
+        """Return target names in the order they appear in build.yaml."""
         return [t.name for t in self.targets]
 
 

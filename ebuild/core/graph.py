@@ -45,6 +45,7 @@ class DependencyGraph:
 
     @property
     def nodes(self) -> Set[str]:
+        """Return a copy of every node added to the graph."""
         return set(self._nodes)
 
     def dependencies_of(self, node: str) -> Set[str]:

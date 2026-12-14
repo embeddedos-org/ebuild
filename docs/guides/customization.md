@@ -2,7 +2,13 @@
 
 ## Plugin System
 
-ebuild supports plugins that hook into the build lifecycle, extend CLI commands, and customize package resolution. Plugins are discovered via Python [entry points](https://packaging.python.org/en/latest/specifications/entry-points/).
+> **Status (ebuild 3.0.1): the plugin API exists but is not wired into the CLI.**
+> `ebuild/plugins/` defines `PluginBase`, `discover_plugins()` and the
+> `notify_*` / `register_plugin_commands()` helpers, but no ebuild command calls
+> them. An installed plugin is never loaded and its hooks never run. The rest of
+> this section describes the API as defined, so plugin authors can target it.
+
+The plugin API is designed to hook into the build lifecycle, extend CLI commands, and observe package resolution. Plugins are found via the `ebuild.plugins` Python [entry point](https://packaging.python.org/en/latest/specifications/entry-points/) group.
 
 ### Writing a Plugin
 
@@ -60,23 +66,33 @@ Then install your plugin package:
 pip install -e ./my-plugin
 ```
 
-ebuild discovers and loads all registered plugins at startup.
+`ebuild.plugins.discover_plugins()` would then find the class through that
+entry point; see the status note above for why the CLI does not do so yet.
 
 ### Plugin Hooks Reference
 
-| Hook | When Called | Parameters |
-|------|-----------|------------|
-| `on_pre_build` | Before build dispatch | `BuildContext` (target, config, build_dir) |
-| `on_post_build` | After build completes | `BuildContext`, `BuildResult` (success, duration, artifacts) |
+All hooks are no-ops by default; override only the ones you need. "Intended
+trigger" is the design intent, not current CLI behaviour.
+
+| Hook | Intended trigger | Parameters |
+|------|------------------|------------|
+| `on_pre_build` | Before build dispatch | `BuildContext` (target, config, build_dir, source_dir, toolchain, layers, profile, extra) |
+| `on_post_build` | After build completes | `BuildContext`, `BuildResult` (success, duration_s, artifacts, errors, warnings) |
 | `on_package_resolve` | When a dependency is resolved | package name, version string |
-| `on_hardware_analyze` | After hardware analysis | `HardwareProfile` |
+| `on_hardware_analyze` | After hardware analysis | hardware profile object |
 | `register_commands` | At CLI startup | Click `cli` group |
+
+An exception raised inside a hook is caught and logged as a warning by the
+`notify_*` helpers; it does not abort the caller.
 
 ## Customizing Builds
 
 ### Build Profiles
 
-ebuild supports composable build profiles that control which packages are included:
+`ebuild/packages/profiles.py` implements composable build profiles that select
+which packages are included. A profile file has `profile` (or `name`),
+`description`, `packages`, `exclude`, `extends` (a parent profile to inherit
+from) and `variables`:
 
 ```yaml
 # profiles/minimal.yaml
@@ -110,15 +126,23 @@ packages:
   - debug
 ```
 
-Use a profile in your build:
+There is no `--profile` option on `ebuild build` in 3.0.1. Profiles are loaded
+from Python (`load_profile(path)`, or `resolve_profile(name)` to follow
+`extends`):
 
-```bash
-ebuild build --target stm32h7 --profile minimal
+```python
+from ebuild.packages.profiles import load_profile
+
+profile = load_profile("profiles/minimal.yaml")
+print(sorted(profile.effective_packages()))   # ['core', 'drivers', 'hal']
 ```
 
 ### Writing Package Recipes
 
-Package recipes are YAML files that describe external dependencies. Place them in the `recipes/` directory:
+Package recipes are YAML files that describe external dependencies. Put
+project-specific recipes in the project's `recipes/` directory; they take
+precedence over the recipes shipped in `ebuild/recipes/` and over cached
+remote-index recipes (see [dependency-management.md](../dependency-management.md)):
 
 ```yaml
 # recipes/zlib.yaml
@@ -139,7 +163,7 @@ Recipe fields:
 
 | Field | Required | Description |
 |-------|----------|-------------|
-| `package` | Yes | Package name |
+| `package` | Yes | Package name (`name` is accepted as an alias) |
 | `version` | Yes | Version string |
 | `url` | Yes | Source archive URL |
 | `checksum` | No | `sha256:<hash>` for verification |
@@ -147,31 +171,33 @@ Recipe fields:
 | `dependencies` | No | List of package names this depends on |
 | `configure_args` | No | Extra args passed to configure/cmake |
 | `build_args` | No | Extra args passed to build command |
+| `install_args` | No | Extra args passed to the install step |
 | `patches` | No | List of patch file paths to apply |
 | `description` | No | Human-readable description |
 | `license` | No | SPDX license identifier |
 
 ### Layer Customization
 
-To add a custom layer, create a directory under `layers/` with:
-
-```
-layers/my_layer/
-├── CMakeLists.txt       # Build definition
-├── include/             # Public headers
-├── src/                 # Implementation
-└── layer.yaml           # Layer metadata
-```
-
-Then enable it with:
+The optional layers in this repository (`layers/eai`, `layers/eni`,
+`layers/eipc`, `layers/eosuite`) are built by the top-level `CMakeLists.txt`,
+not by an ebuild command-line flag. Each is switched on with a CMake option
+and added with `add_subdirectory()` only if its `CMakeLists.txt` exists:
 
 ```bash
-ebuild build --target raspi4 --with my_layer
+cmake -S . -B build -DEOS_WITH_EAI=ON     # or -DEOS_WITH_ALL=ON
+cmake --build build
 ```
+
+To add a custom layer, give it a `CMakeLists.txt` under `layers/my_layer/`,
+then add a matching `option(EOS_WITH_MY_LAYER ...)` and guarded
+`add_subdirectory(layers/my_layer)` to the top-level `CMakeLists.txt`,
+following the existing four.
 
 ### Template Variables
 
-When creating project templates in `templates/`, use `{{PLACEHOLDER}}` syntax:
+Project templates live in `ebuild/templates/<template>/` as `*.template`
+files (`build.yaml.template`, `main.c.template`, ...). `ebuild new` replaces
+these placeholders:
 
 | Variable | Description |
 |----------|-------------|
@@ -181,31 +207,7 @@ When creating project templates in `templates/`, use `{{PLACEHOLDER}}` syntax:
 | `{{CORE}}` | CPU core (e.g., `cortex-r5f`) |
 | `{{TOOLCHAIN}}` | Toolchain name (e.g., `arm-none-eabi`) |
 | `{{VENDOR}}` | Vendor name (e.g., `ti`) |
-| `{{DATE}}` | Current date (YYYY-MM-DD) |
-| `{{YEAR}}` | Current year |
-# Customization & Plugin Development Guide
+| `{{TEMPLATE}}` | Template name (e.g., `rtos-app`) |
 
-## Plugin System
-
-ebuild supports plugins that hook into the build lifecycle, extend CLI commands, and customize package resolution. Plugins are discovered via Python [entry points](https://packaging.python.org/en/latest/specifications/entry-points/).
-
-### Writing a Plugin
-
-Create a Python package with a class that extends `PluginBase`:
-
-```python
-from ebuild.plugins.base import PluginBase, BuildContext, BuildResult
-
-class MyPlugin(PluginBase):
-    """Custom build plugin example."""
-
-    name = "my-plugin"
-    version = "0.1.0"
-
-    def on_pre_build(self, context: BuildContext) -> None:
-        """Called before build dispatch."""
-        print(f"Building for target: {context.target}")
-
-    def on_post_build(self, context: BuildContext, result: BuildResult) -> None:
-        """Called after build completes."""
-        if
+No other placeholder is substituted; any other `{{...}}` text is copied into
+the project unchanged.

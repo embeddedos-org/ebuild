@@ -323,4 +323,5 @@ class ComponentDB:
 
     @property
     def total_components(self) -> int:
+        """Number of entries in the component database."""
         return len(self._db)

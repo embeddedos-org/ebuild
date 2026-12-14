@@ -42,6 +42,12 @@ _VERSION = re.compile(r"(\d+\.\d+(?:\.\d+)?)")
 
 @dataclass
 class Check:
+    """One line of the ``ebuild doctor`` report.
+
+    ``status`` is OK, MISSING (will stop a build) or WARN (advisory);
+    ``fix`` is the suggested remedy printed under the report.
+    """
+
     name: str
     status: str
     detail: str = ""
@@ -49,6 +55,7 @@ class Check:
 
     @property
     def ok(self) -> bool:
+        """True when the check passed (status is OK)."""
         return self.status == OK
 
 
@@ -144,6 +151,7 @@ def repo_checks() -> List[Check]:
 
 
 def run_all() -> List[Check]:
+    """Run host, toolchain and repository checks, in that order."""
     return host_checks() + toolchain_checks() + repo_checks()
 
 

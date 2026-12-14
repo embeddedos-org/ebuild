@@ -17,8 +17,8 @@ pip install -e .
 # 2. Clone eos + eboot to the shared cache
 ebuild setup
 
-# 3. Build as usual
-ebuild build --target raspi4
+# 3. Build as usual (add --board <name> for the analyze -> generate -> build pipeline)
+ebuild build
 ```
 
 That's it. The `ebuild setup` command replaces the need for embedded `core/` directories.
@@ -218,7 +218,7 @@ ebuild setup
 ebuild repos status
 
 # Confirm build works from cache
-ebuild build --target raspi4
+ebuild build
 
 # Safe to remove embedded copies
 rm -rf core/eos core/eboot

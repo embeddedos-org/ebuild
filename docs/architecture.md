@@ -115,15 +115,16 @@ graph TD
 
 ### CLI (`ebuild/cli/`)
 
-The entry point for all user interaction. 18 commands implemented in `commands.py` using [Click](https://click.palletsprojects.com/). Key commands:
+The entry point for all user interaction, built on [Click](https://click.palletsprojects.com/). As of 3.0.1 the `ebuild` group has 35 commands: 27 defined in `commands.py`, 5 in `integration.py` (`integration`, `models`, `package-deliverable`, `qemu`, `sdk`) and 3 in `golden_path.py` (`init`, `platforms`, `sim`). Key commands:
 
-- `ebuild build` — orchestrate a full build from `build.yaml`
+- `ebuild build` — orchestrate a full build from `build.yaml` ([reference](build-yaml.md))
 - `ebuild new` — scaffold a project from a template
 - `ebuild analyze` — run the hardware analyzer on schematics
 - `ebuild sdk` — generate a cross-compilation SDK
-- `ebuild package` — create a versioned deliverable ZIP
+- `ebuild package` — assemble the built artifact into an eFirmware `.efw` image
+- `ebuild package-deliverable` — create a deliverable ZIP for a hardware target
 
-At startup, the CLI loads any installed [plugins](guides/customization.md) via Python entry points (`ebuild.plugins`).
+`ebuild/plugins/` defines a plugin API ([guide](guides/customization.md)), but the CLI does not load plugins yet: nothing calls `discover_plugins()` or the `notify_*` hooks.
 
 ### Build Orchestrator (`ebuild/build/`)
 

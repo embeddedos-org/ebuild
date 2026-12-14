@@ -38,6 +38,11 @@ class EagleComponent:
 
     @property
     def is_mcu(self) -> bool:
+        """True if value, deviceset or device contains a known MCU family name.
+
+        A case-insensitive substring match, so it is a heuristic rather than a
+        library lookup.
+        """
         combined = f"{self.value} {self.deviceset} {self.device}".lower()
         mcu_indicators = [
             "stm32", "nrf52", "esp32", "samd", "rp2040", "pic32",
@@ -71,18 +76,21 @@ class EagleParseResult:
     errors: List[str] = field(default_factory=list)
 
     def find_component(self, name: str) -> Optional[EagleComponent]:
+        """Return the part with this name (e.g. ``U1``), or None."""
         for c in self.components:
             if c.name == name:
                 return c
         return None
 
     def find_mcu(self) -> Optional[EagleComponent]:
+        """Return the first part whose ``is_mcu`` is true, or None."""
         for c in self.components:
             if c.is_mcu:
                 return c
         return None
 
     def get_nets_for_part(self, part_name: str) -> List[EagleNet]:
+        """Return every net with at least one pin on part *part_name*."""
         result = []
         for net in self.nets:
             for pin in net.pins:

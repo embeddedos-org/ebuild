@@ -73,6 +73,7 @@ class HardwareProfile:
     confidence: float = 0.0
 
     def has_peripheral(self, name: str) -> bool:
+        """True if a detected peripheral has type *name* (case-insensitive)."""
         return any(p.peripheral_type.lower() == name.lower() for p in self.peripherals)
 
     def get_eos_enables(self) -> Dict[str, bool]:
@@ -99,6 +100,11 @@ class HardwareProfile:
         return enables
 
     def to_dict(self) -> Dict[str, Any]:
+        """Return the profile as plain data for YAML/JSON output.
+
+        Includes ``eos_enables`` from ``get_eos_enables()``; memory region
+        base addresses are hex strings.
+        """
         return {
             "mcu": self.mcu, "mcu_family": self.mcu_family,
             "arch": self.arch, "core": self.core,
@@ -368,6 +374,7 @@ class EosHardwareAnalyzer:
 
     @property
     def component_db(self):
+        """The ComponentDB, created on first use."""
         if self._component_db is None:
             from ebuild.eos_ai.component_db import ComponentDB
             self._component_db = ComponentDB()
@@ -375,6 +382,7 @@ class EosHardwareAnalyzer:
 
     @property
     def kicad_parser(self):
+        """The KiCadParser, created on first use."""
         if self._kicad_parser is None:
             from ebuild.eos_ai.kicad_parser import KiCadParser
             self._kicad_parser = KiCadParser()
@@ -382,6 +390,7 @@ class EosHardwareAnalyzer:
 
     @property
     def eagle_parser(self):
+        """The EagleParser, created on first use."""
         if self._eagle_parser is None:
             from ebuild.eos_ai.eagle_parser import EagleParser
             self._eagle_parser = EagleParser()
@@ -389,6 +398,7 @@ class EosHardwareAnalyzer:
 
     @property
     def llm_client(self):
+        """The LLM client from ``LLMClient.auto()``, created on first use."""
         if self._llm_client is None:
             from ebuild.eos_ai.llm_integration import LLMClient
             self._llm_client = LLMClient.auto()

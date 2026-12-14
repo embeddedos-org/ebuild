@@ -281,6 +281,27 @@
   developers to instantly customize underlying tools (like OpenOCD or ESPTool)
   without requiring new native `ebuild` flags (`ebuild/cli/commands.py`).
 
+### Documentation
+- **New `build.yaml` reference (`docs/build-yaml.md`).** Every key, target
+  type, toolchain field and backend-selection rule, with the exact error
+  message for each common mistake. Every example was run against 3.0.1.
+- **Guides no longer show commands that do not exist.** `overlays.md` is
+  marked as an unimplemented design (there is no `ebuild overlay`).
+  `customization.md` and `dependency-management.md` no longer use
+  `ebuild build --target/--profile/--with`, which were never options.
+  `customization.md` and `architecture.md` now say the plugin API is not
+  loaded by the CLI. A truncated duplicate copy of the plugin section at the
+  end of `customization.md` is removed.
+- **README:** the full command list (14 commands were missing), `jsonschema`
+  as a runtime dependency, the Python versions CI actually tests (3.11–3.13),
+  `install.bat`, and where the docs are and are not published.
+- **CONTRIBUTING:** the lint, type-check and YAML checks CI runs (`ruff`,
+  `mypy`, `yamllint`) replace the stale black/flake8 guidance.
+- **`demo.md`, `docs/cli-test.md`:** the expected build output now matches
+  what 3.0.1 prints; `ebuild monitor` is no longer described as missing.
+- Docstrings for 49 public functions and classes that had none, and a module
+  docstring for `ebuild/sdk_generator.py`.
+
 ## [3.0.1] - 2026-05-16
 
 ### Production Release — Unified EmbeddedOS-org v3.0.1

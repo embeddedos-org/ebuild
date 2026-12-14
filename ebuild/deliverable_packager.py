@@ -65,6 +65,13 @@ def _ignore_source(dirpath, names):
 
 
 def collect_source(workspace, out_src, target, info):
+    """Copy each SOURCE_REPOS checkout under *workspace* into *out_src*.
+
+    Repositories missing from the workspace are skipped. Also writes
+    ``eos_product_config.h`` describing *target* from *info* (a
+    ``TARGET_ARCH`` entry). Returns the number of files and directories
+    copied, counting the generated header.
+    """
     collected = 0
     for repo, spec in SOURCE_REPOS.items():
         repo_path = os.path.join(workspace, repo)
@@ -104,6 +111,16 @@ def collect_source(workspace, out_src, target, info):
 
 def package_deliverable(target, version="0.1.0", build_dir="build",
                         output_base="dist", workspace=None):
+    """Assemble ``<output_base>/eos-<target>-v<version>/`` and zip it.
+
+    Copies the SDK from ``<build_dir>/eos-sdk-<target>`` when present, the
+    sources found in *workspace* (default: the directory above this
+    package's checkout), libraries and docs, then writes
+    ``eos-<target>-v<version>-deliverable.zip`` next to the directory.
+
+    Returns:
+        The path of the ZIP file.
+    """
     info = get_target_info(target)
     if workspace is None:
         workspace = os.path.dirname(os.path.dirname(os.path.dirname(

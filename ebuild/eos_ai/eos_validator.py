@@ -18,6 +18,11 @@ import yaml
 
 @dataclass
 class ValidationError:
+    """One problem found in a generated config file.
+
+    ``severity`` is ``"error"`` or ``"warning"``.
+    """
+
     file: str
     field: str
     message: str
@@ -26,18 +31,26 @@ class ValidationError:
 
 @dataclass
 class ValidationResult:
+    """Errors and warnings from a validation run.
+
+    ``valid`` becomes False on the first error; warnings never change it.
+    """
+
     valid: bool = True
     errors: List[ValidationError] = field(default_factory=list)
     warnings: List[ValidationError] = field(default_factory=list)
 
     def add_error(self, file: str, fld: str, msg: str):
+        """Record an error and mark the result invalid."""
         self.errors.append(ValidationError(file, fld, msg, "error"))
         self.valid = False
 
     def add_warning(self, file: str, fld: str, msg: str):
+        """Record a warning; the result stays valid."""
         self.warnings.append(ValidationError(file, fld, msg, "warning"))
 
     def summary(self) -> str:
+        """Return a ``Validation: PASS|FAIL (...)`` line followed by one line per issue."""
         lines = []
         for e in self.errors:
             lines.append(f"  ERROR [{e.file}] {e.field}: {e.message}")
@@ -82,11 +95,13 @@ class EosConfigValidator:
         return result
 
     def validate_board(self, path: str) -> ValidationResult:
+        """Validate a single ``board.yaml`` file."""
         result = ValidationResult()
         self._validate_board(Path(path), result)
         return result
 
     def validate_boot(self, path: str) -> ValidationResult:
+        """Validate a single ``boot.yaml`` file."""
         result = ValidationResult()
         self._validate_boot(Path(path), result)
         return result

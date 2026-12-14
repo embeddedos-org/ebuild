@@ -1,6 +1,17 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 EoS Project
 
+"""Target-specific EoS SDK generation (``ebuild sdk``).
+
+Writes an ``eos-sdk-<target>/`` directory containing a sysroot skeleton,
+``toolchain.cmake``, ``environment-setup`` (and ``environment-setup.bat``),
+``sdk-info.txt`` and an ``eboot/`` directory. Targets are looked up in ``TARGET_ARCH``; MCU and core names are
+mapped to eBoot board directories by ``board_dir_for_mcu`` and
+``board_dir_for_core``.
+
+Also runnable directly: ``python -m ebuild.sdk_generator --list``.
+"""
+
 import argparse
 import json
 import os
@@ -359,6 +370,12 @@ TARGET_ARCH = {
 
 
 def get_target_info(target):
+    """Return the ``TARGET_ARCH`` entry for *target*.
+
+    An unknown target returns the ``x86_64`` entry rather than raising, so
+    callers that must reject unsupported targets need to check
+    ``target in TARGET_ARCH`` themselves (``generate_sdk`` does).
+    """
     return TARGET_ARCH.get(target, TARGET_ARCH["x86_64"])
 
 
@@ -470,6 +487,22 @@ def _info_from_profile(profile):
 
 
 def generate_sdk(target, output_dir, hardware_file=None):
+    """Generate an SDK for a named target and return its directory.
+
+    Args:
+        target: A ``TARGET_ARCH`` key such as ``stm32f4`` or ``raspi4``. An
+            unknown name falls back to the host x86_64 toolchain, gets no
+            eBoot board, and its ``eboot/eboot_board.cmake`` carries a
+            ``FATAL_ERROR`` so a CMake build that includes it stops.
+        output_dir: Parent directory; the SDK is written to
+            ``<output_dir>/eos-sdk-<target>``.
+        hardware_file: Accepted for command-line compatibility but not used.
+            Use ``generate_sdk_from_profile`` to generate from an analyzed
+            hardware design.
+
+    Returns:
+        The path of the generated SDK directory.
+    """
     info = get_target_info(target)
     sdk_dir, _, _ = _write_sdk_files(target, info, output_dir,
                                      toolchain_ok=target in TARGET_ARCH)
@@ -767,6 +800,7 @@ def generate_sdk_from_profile(profile, output_dir, target=None):
 
 
 def list_targets():
+    """Print a table of every ``TARGET_ARCH`` target to stdout."""
     print("Supported EoS SDK targets:\n")
     header = "  %-15s %-10s %-10s %-12s %-15s %s"
     print(header % ("Target", "Arch", "Vendor", "SoC", "CPU", "Class"))
