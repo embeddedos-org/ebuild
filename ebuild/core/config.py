@@ -16,30 +16,6 @@ from typing import Any, Dict, List, Optional
 
 import yaml
 
-# libyaml's parser, present when PyYAML was built with it, parsed build.yaml
-# several times faster than the pure-Python SafeLoader in measurement. Both
-# produce the same data for valid YAML; only error wording differs, which
-# _load_yaml handles.
-_FAST_SAFE_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
-
-
-def _load_yaml(text: str) -> Any:
-    """``yaml.safe_load`` *text*, using libyaml when it is available.
-
-    libyaml reports malformed input in different words, and sometimes at a
-    different column, than the pure-Python parser (for example it drops the
-    alias name from "found undefined alias 'x'"). Users and tests rely on
-    the established messages, so a failed fast parse is repeated with
-    SafeLoader and its result or error is what the caller sees. Only
-    invalid files pay for the second parse.
-    """
-    try:
-        return yaml.load(text, Loader=_FAST_SAFE_LOADER)
-    except yaml.YAMLError:
-        if _FAST_SAFE_LOADER is yaml.SafeLoader:
-            raise
-        return yaml.load(text, Loader=yaml.SafeLoader)
-
 
 class ConfigError(Exception):
     """Raised when a build configuration is invalid."""
@@ -263,8 +239,7 @@ def load_config(config_path: str | Path) -> ProjectConfig:
 
     try:
         with open(config_path, "r", encoding="utf-8") as f:
-            text = f.read()
-        raw = _load_yaml(text)
+            raw = yaml.safe_load(f)
     except yaml.YAMLError as exc:
         raise ConfigError(_format_yaml_error(config_path, exc)) from exc
 

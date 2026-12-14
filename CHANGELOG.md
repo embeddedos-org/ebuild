@@ -26,11 +26,11 @@
   (PEP 562) instead of on every `import ebuild`, so commands no longer pay for
   the package-metadata lookup unless they print the version. `ebuild --version`
   output is unchanged.
-- **Faster `build.yaml` loading.** `load_config` parses with libyaml
-  (`yaml.CSafeLoader`) when PyYAML provides it, falling back to `SafeLoader`
-  otherwise. Malformed files are re-parsed with `SafeLoader`, so YAML error
-  messages are unchanged. The duplicate-target check is now linear rather
-  than quadratic in the number of targets.
+- **Linear duplicate-target check.** `load_config` counted each target name
+  with `list.count()`, which is quadratic in the number of targets; it now
+  counts once. (Parsing stays on PyYAML's `SafeLoader`: libyaml's
+  `CSafeLoader` is faster but silently accepts or reads differently some
+  input that `SafeLoader` rejects, such as a tab after a key's colon.)
 - **Faster Ninja generation.** `NinjaBackend.generate()` resolves each target's
   flags and object paths once and shares them between `build.ninja` and
   `compile_commands.json`, instead of resolving them separately for each file.
