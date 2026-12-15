@@ -1,19 +1,45 @@
-name: Nightly
+name: Scheduled
 
+# Every job for ebuild whose only triggers are a schedule and manual runs:
+# the nightly suite (was nightly.yml) and the weekly superbuild (was
+# weekly.yml). Each job runs on its original cron; a manual run picks a group
+# with the `only` input.
+#
+# governance/workflows.json in embeddedos-org/.github limits this repository
+# to a fixed set of workflow files; add a job to an existing file instead of
+# adding a file.
 on:
   schedule:
+    # Was nightly.yml.
     - cron: "0 3 * * *"  # 3 AM UTC daily
+    # Was weekly.yml.
+    - cron: "0 6 * * 1"
   workflow_dispatch:
+    inputs:
+      only:
+        description: Jobs to run
+        type: choice
+        default: all
+        options:
+          - all
+          - nightly
+          - weekly
 
 permissions:
   contents: read
 
+# nightly.yml and weekly.yml each had `${{ github.workflow }}-${{ github.ref }}`
+# without cancel-in-progress. github.workflow is the same for both now, so the
+# group names the original workflow, keeping nightly and weekly runs out of
+# each other's way as before. A manual `all` run has a group of its own.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ (github.event.schedule == '0 6 * * 1' || inputs.only == 'weekly') && 'weekly' || ((github.event.schedule == '0 3 * * *' || inputs.only == 'nightly') && 'nightly' || 'all') }}
   cancel-in-progress: false
 
 jobs:
+  # Was nightly.yml.
   full-test-suite:
+    if: github.event.schedule == '0 3 * * *' || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","nightly"]'), inputs.only))
     # Both matrix legs belong in the name: with a static name the three
     # Python legs all reported as one check run called "Full Test Suite".
     # Last remaining instance of the defect ci.yml's rename fixed; renaming
@@ -37,7 +63,9 @@ jobs:
       - name: Run all tests with coverage
         run: pytest tests/ --cov=ebuild --cov-report=xml -v --tb=short -m "not qemu"
 
+  # Was nightly.yml.
   board-matrix:
+    if: github.event.schedule == '0 3 * * *' || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","nightly"]'), inputs.only))
     name: Board Target Validation (${{ matrix.board }})
     runs-on: ubuntu-latest
     strategy:
@@ -81,7 +109,9 @@ jobs:
           print('✅ Board target validated')
           "
 
+  # Was nightly.yml.
   qemu-smoke:
+    if: github.event.schedule == '0 3 * * *' || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","nightly"]'), inputs.only))
     name: QEMU Smoke Tests
     runs-on: ubuntu-latest
     steps:
@@ -104,7 +134,9 @@ jobs:
         run: pytest tests/ -v -m "qemu" --tb=short
         continue-on-error: true
 
+  # Was nightly.yml.
   sbom-validation:
+    if: github.event.schedule == '0 3 * * *' || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","nightly"]'), inputs.only))
     name: SBOM Validation
     runs-on: ubuntu-latest
     steps:
@@ -123,7 +155,9 @@ jobs:
           print('✅ SBOM validation passed')
           "
 
+  # Was nightly.yml.
   lockfile-check:
+    if: github.event.schedule == '0 3 * * *' || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","nightly"]'), inputs.only))
     name: Package Lockfile Consistency
     runs-on: ubuntu-latest
     steps:
@@ -150,3 +184,38 @@ jobs:
               print(f'  {pkg.name} {pkg.version} ({pkg.build_system})')
           print('✅ Package registry validation passed')
           "
+
+  # Was weekly.yml.
+  superbuild:
+    if: github.event.schedule == '0 6 * * 1' || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","weekly"]'), inputs.only))
+    name: Superbuild (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      - name: Install ebuild
+        run: pip install -e ".[dev]"
+      - name: Lint
+        run: flake8 ebuild/ --max-line-length 120
+      - name: Test
+        run: pytest tests/ -v
+
+  # Was weekly.yml.
+  report:
+    name: Weekly Report
+    runs-on: ubuntu-latest
+    needs: [superbuild]
+    if: always() && (github.event.schedule == '0 6 * * 1' || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","weekly"]'), inputs.only)))
+    steps:
+      - name: Summary
+        run: |
+          echo "## Weekly Report — eBuild"
+          echo "| Job | Status |"
+          echo "|---|---|"
+          echo "| Superbuild | ${{ needs.superbuild.result }} |"

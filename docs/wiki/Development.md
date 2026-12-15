@@ -119,15 +119,18 @@ A commit template is provided: `git config commit.template .gitmessage`.
 
 | Workflow | When | What |
 |---|---|---|
-| `ci.yml` | Push and pull request | Tests on Python 3.11, 3.12 and 3.13 across Linux, macOS and Windows; `ruff`, `yamllint`, `mypy`; package build; CI gate |
+| `ci.yml` | Push and pull request | Tests on Python 3.11, 3.12 and 3.13 across Linux, macOS and Windows; `ruff`, `yamllint`, `mypy`; package build; CI gate; workflow allowlist guard |
+| `ci.yml` | Push, weekly | Vendor drift: `core/` against its upstream pins |
+| `ci.yml` | Push, pull request, daily | EoSim sanity and simulation checks |
 | `codeql.yml` | Push, pull request, weekly | CodeQL |
-| `vendor-drift.yml` | Push, weekly | `core/` against its upstream pins |
-| `nightly.yml` | 03:00 UTC daily | Full test suite, board matrix, QEMU smoke, SBOM validation, lockfile check |
-| `weekly.yml` | Mondays 06:00 UTC | Superbuild |
-| `simulation-test.yml`, `eosim-sanity.yml` | Daily | Simulation checks |
+| `pr-policy.yml` | Pull request | Linked-issue policy and gate; assigns the pull request to its author |
+| `scheduled.yml` | 03:00 UTC daily | Nightly: full test suite, board matrix, QEMU smoke, SBOM validation, lockfile check |
+| `scheduled.yml` | Mondays 06:00 UTC | Weekly superbuild |
 | `scorecard.yml` | Mondays | OSSF Scorecard |
-| `release.yml`, `sync-release-branch.yml` | Tags | Release |
-| `deploy-pages.yml`, `book-build.yml`, `video-build.yml` | Docs and media changes | Publishing |
+| `release.yml` | Tags | Release, and moving the `release` branch to the tag |
+| `docs.yml` | Docs and media changes | Book PDF, promo video, GitHub Pages |
+
+On a pull request the CI/CD jobs (in `ci.yml`, `codeql.yml` and `docs.yml`) run only after an approving review; before that only the workflow guard and `pr-policy.yml` run. The repository may only have the workflow files listed in `governance/workflows.json` in `embeddedos-org/.github`; add a job to one of the files above rather than a new file.
 
 ## Writing documentation
 

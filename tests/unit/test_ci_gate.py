@@ -46,36 +46,75 @@ REQUIRED_CHECKS = {
     # rather than excused. Being in this table does not make it enforced:
     # this table is the list a maintainer types into branch protection,
     # and `master` has no required status checks today, so the policy is
-    # advisory until that is set (embeddedos-org/eos#448).
-    "linked-issue.yml": "Linked Issue Gate",
+    # advisory until that is set (embeddedos-org/eos#448). The job now
+    # lives in pr-policy.yml (governance/workflows.json in
+    # embeddedos-org/.github limits the repository's workflow files).
+    "pr-policy.yml": "Linked Issue Gate",
 }
 
 NO_GATE = {
-    "auto-assign.yml":
-        "assigns a reviewer; it verifies nothing, so requiring it would block "
-        "merges on a housekeeping step",
     "codeql.yml":
         "already reports a single stable name, `CodeQL`, which should be "
         "required directly rather than wrapped in a gate",
-    "book-build.yml":
+    # Was book-build.yml; the book jobs now live in docs.yml with the promo
+    # video and Pages deploy, none of which ran on pull requests.
+    "docs.yml":
         "builds documentation; a docs failure should not block a code merge, "
         "and this is a deliberate policy choice rather than an oversight",
-    "simulation-test.yml":
-        "has a gate job whose body still fails open on part of its `needs` -- "
-        "tracked separately; requiring it today would assert more than it "
-        "checks",
-    "vendor-drift.yml":
-        "reports third-party drift for triage and is expected to fail while a "
-        "vendored dependency is behind",
-    "eosim-sanity.yml":
-        "its pull_request trigger is filtered to paths: "
-        "['.github/workflows/eosim-sanity.yml'], so on a pull request that "
-        "touches nothing else it reports no status at all, and a required "
-        "check that never arrives hangs the merge instead of failing it. It "
-        "has a fail-closed gate (`EoSim Sanity Gate`, iterating "
-        "toJSON(needs)) for the runs it does make; the trigger exists so a "
-        "change to the workflow proves itself",
 }
+
+_EOSIM_SANITY = (
+    "was eosim-sanity.yml. Its pull-request runs are filtered by path (the "
+    "`changes` job's `eosim` output: ebuild/cli/golden_path.py, "
+    "ebuild/templates/** and the workflow file), so on a pull request that "
+    "touches nothing else its jobs are skipped, and a gate that treats "
+    "`skipped` as failure would fail every such pull request. It has a "
+    "fail-closed gate of its own (`EoSim Sanity Gate`, iterating "
+    "toJSON(needs)) for the runs it does make; the path filter exists so a "
+    "change to the workflow proves itself"
+)
+_SIMULATION_TEST = (
+    "was simulation-test.yml, which has a gate job whose body still fails "
+    "open on part of its `needs` -- tracked separately; requiring it today "
+    "would assert more than it checks"
+)
+
+#: Jobs in a gated workflow that its gate deliberately does not wait for.
+#: governance/workflows.json (embeddedos-org/.github) limits the repository to
+#: a fixed set of workflow files, so workflows that used to be excused above
+#: as whole files now sit inside ci.yml and pr-policy.yml. Each keeps the
+#: reason it was excused for, per job. As with NO_GATE, "it has no gate yet"
+#: is not a reason.
+OUTSIDE_THE_GATE = {
+    "ci.yml": {
+        "changes":
+            "computes per-job path filters for the jobs merged into ci.yml; "
+            "it verifies nothing",
+        "workflow-guard":
+            "the workflow allowlist check; it runs on every pull request, "
+            "approved or not, while `CI Gate` waits for an approving review, "
+            "so it reports as a check of its own",
+        "install-validate": _EOSIM_SANITY,
+        "golden-path": _EOSIM_SANITY,
+        "eosim-sanity-gate": _EOSIM_SANITY,
+        "simulate": _SIMULATION_TEST,
+        "cross-platform": _SIMULATION_TEST,
+        "sanity-gate": _SIMULATION_TEST,
+        "drift":
+            "was vendor-drift.yml; reports third-party drift for triage and is "
+            "expected to fail while a vendored dependency is behind",
+    },
+    "pr-policy.yml": {
+        "assign":
+            "was auto-assign.yml; assigns a reviewer; it verifies nothing, so "
+            "requiring it would block merges on a housekeeping step. It runs "
+            "on `opened` only, so on every other event it is skipped",
+    },
+}
+
+
+def _outside(filename):
+    return set(OUTSIDE_THE_GATE.get(filename, {}))
 
 
 def _load(path):
@@ -133,20 +172,28 @@ def test_gate_display_name_is_pinned(jobs):
 
 
 def test_gate_runs_even_when_an_earlier_job_fails(jobs):
-    condition = str(jobs[GATE_ID].get("if", "")).strip()
-    assert condition == "always()", (
-        "the gate needs `if: always()`. Without it the gate is skipped when an "
-        "earlier job fails, and a skipped required check never reports -- the "
-        "pull request waits for a status that never arrives instead of showing "
-        "a failure"
+    condition = " ".join(str(jobs[GATE_ID].get("if", "")).split())
+    assert "always()" in condition, (
+        "the gate needs `always()` in its `if:`. Without it the gate is skipped "
+        "when an earlier job fails, and a skipped required check never reports "
+        "-- the pull request waits for a status that never arrives instead of "
+        "showing a failure"
     )
+    # Pull requests get CI/CD only after an approving review. always() alone
+    # would run the gate on an unapproved pull request, where every job it
+    # waits for is skipped, and publish a red CI Gate before review.
+    assert condition.startswith("needs.approval.outputs.approved == 'true' &&"), (
+        "the gate must also wait for the approval gate: "
+        "`needs.approval.outputs.approved == 'true' && always() && ...`"
+    )
+    assert "approval" in jobs[GATE_ID].get("needs", [])
 
 
 def test_gate_covers_every_job_that_runs_on_a_pull_request(jobs):
     expected = {
         name for name, job in jobs.items()
         if name != GATE_ID and not _only_runs_on_tags(job)
-    }
+    } - _outside("ci.yml")
     declared = set(jobs[GATE_ID].get("needs", []))
 
     missing = expected - declared
@@ -164,13 +211,36 @@ def test_jobs_left_out_of_the_gate_are_genuinely_tag_only(jobs):
     """Excluding a job from the gate must be justified, not just convenient."""
     declared = set(jobs[GATE_ID].get("needs", []))
     for name, job in jobs.items():
-        if name == GATE_ID or name in declared:
+        if name == GATE_ID or name in declared or name in _outside("ci.yml"):
             continue
         assert _only_runs_on_tags(job), (
             f"job {name!r} is not in the gate and is not tag-only; either add "
             f"it to `needs` or give it an `if:` that explains why it cannot run "
             f"on a pull request"
         )
+
+
+def test_jobs_outside_a_gate_exist_and_really_are_outside_it():
+    """A stale OUTSIDE_THE_GATE entry would excuse a job that is not there."""
+    for filename, excused in OUTSIDE_THE_GATE.items():
+        assert filename in REQUIRED_CHECKS, (
+            f"{filename} has no gate, so excusing jobs from it means nothing; "
+            f"use NO_GATE"
+        )
+        jobs = _load(WORKFLOWS_DIR / filename)["jobs"]
+        gates = [j for j in jobs.values()
+                 if j.get("name") == REQUIRED_CHECKS[filename]]
+        covered = set().union(*(set(g.get("needs") or []) for g in gates))
+        for job_id, reason in excused.items():
+            assert job_id in jobs, (
+                f"{filename}: OUTSIDE_THE_GATE names {job_id!r}, which does "
+                f"not exist"
+            )
+            assert job_id not in covered, (
+                f"{filename}: {job_id!r} is excused from the gate but the gate "
+                f"waits for it"
+            )
+            assert reason.strip(), f"{filename}: {job_id!r} needs a reason"
 
 
 def test_every_pull_request_workflow_is_accounted_for():
@@ -332,7 +402,7 @@ def test_every_gate_fails_on_any_non_success_result():
             expected = {
                 i for i in jobs
                 if i != gate_id and not _only_runs_on_tags(jobs[i])
-            }
+            } - _outside(filename)
             assert expected <= covered, (
                 f"{filename}: {sorted(expected - covered)} run on pull "
                 f"requests but {display!r} does not wait for them, so the "
@@ -355,8 +425,8 @@ def test_every_gate_fails_on_any_non_success_result():
             # run too, and a cancelled dependency fails the gate, so a
             # superseded run publishes a red check that can land after its
             # replacement's green one.
-            condition = str(gate.get("if", "")).strip()
-            assert condition == "always()" or "!cancelled()" in condition, (
+            condition = " ".join(str(gate.get("if", "")).split())
+            assert "always()" in condition or "!cancelled()" in condition, (
                 f"{filename}: the gate {display!r} has `if: {condition}`, "
                 f"which does not survive an upstream failure. Use "
                 f"`always()` or a condition built on `!cancelled()`, or the "
@@ -387,8 +457,9 @@ def test_check_names_are_unique_across_every_workflow():
     names = []
     for doc in _pr_workflows().values():
         names.extend(_all_check_names(doc["jobs"]))
-    # nightly.yml is schedule-only, so _pr_workflows() misses it -- but its
-    # names still land in the same namespace branch protection matches on.
+    # scheduled.yml (once nightly.yml) is schedule-only, so _pr_workflows()
+    # misses it -- but its names still land in the same namespace branch
+    # protection matches on.
     for path in sorted(WORKFLOWS_DIR.glob("*.yml")):
         doc = _load(path)
         if isinstance(doc, dict) and not _runs_on_pull_request(doc):
