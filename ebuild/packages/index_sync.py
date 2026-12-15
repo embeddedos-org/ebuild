@@ -336,9 +336,12 @@ class IndexSyncManager:
             recipe_filename = f"{pkg_name}.yaml"
             recipe_path = self.recipes_dir / recipe_filename
 
+            # A JSON null version is present, so a .get() default would not
+            # apply and str(None) would register the package as "None".
+            raw_version = entry.get("version")
             recipe_dict = {
                 "package": pkg_name,
-                "version": str(entry.get("version", "1.0.0")),
+                "version": "1.0.0" if raw_version is None else str(raw_version),
                 "description": entry.get("description", ""),
                 "license": entry.get("license", ""),
                 "url": entry.get("url", ""),
