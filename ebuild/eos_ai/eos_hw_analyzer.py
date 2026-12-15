@@ -701,8 +701,9 @@ class EosHardwareAnalyzer:
             return self.interpret_kicad(filepath)
 
         if suffix in (".sch", ".eagle"):
-            # Detect if XML (Eagle) or S-expression (KiCad legacy)
-            content = path.read_text(encoding="utf-8", errors="replace")
+            # Detect if XML (Eagle) or S-expression (KiCad legacy).
+            # utf-8-sig drops a leading BOM, which strip() would keep.
+            content = path.read_text(encoding="utf-8-sig", errors="replace")
             if content.strip().startswith("<?xml") or content.strip().startswith("<eagle"):
                 return self.interpret_eagle(filepath)
             return self.interpret_kicad(filepath)
