@@ -361,10 +361,34 @@ def _boot_qemu(arch: str, kernel: Path, initramfs: Path,
             capture_output=True,
             timeout=timeout,
             text=True,
+            # What a guest prints to its serial console is the guest's, and
+            # has nothing to do with the build host's locale. Without an
+            # explicit encoding text=True decodes with the host's preferred
+            # one and with errors="strict", so a single byte the guest emits
+            # that the host cannot decode raises UnicodeDecodeError out of
+            # _boot_qemu -- neither except clause below catches it. Fixing
+            # both here also keeps this path and the timeout path below
+            # decoding identically, which they did not.
+            encoding="utf-8",
+            errors="replace",
         )
         lines = result.stdout.splitlines() + result.stderr.splitlines()
     except subprocess.TimeoutExpired as e:
-        lines = (e.stdout or "").splitlines() if isinstance(e.stdout, str) else []
+        # A guest that never powers off ends here, and what it printed is the
+        # only record of how far it got. On POSIX the partial output is bytes
+        # even with text=True; only the Windows path re-collects it as str.
+        lines = []
+        for captured in (e.stdout, e.stderr):
+            if captured is None:
+                continue
+            # A separate name, not a rebind: TimeoutExpired.stdout is typed
+            # bytes, so assigning the decoded str back to it is a type error.
+            text = (
+                captured.decode("utf-8", errors="replace")
+                if isinstance(captured, bytes)
+                else captured
+            )
+            lines += text.splitlines()
     except FileNotFoundError:
         log.error(f"  {cfg['bin']} not found. Install QEMU.")
         return []
