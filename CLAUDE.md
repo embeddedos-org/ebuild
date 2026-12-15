@@ -77,6 +77,7 @@ there is none:
 - Ignore a compiler error, failing test, security warning, accessibility
   failure, or performance regression, including pre-existing ones. Report what
   you found even when you leave it alone.
+- Do not add GitHub Actions workflow files. This repository may only have the workflow files listed in governance/workflows.json in embeddedos-org/.github (ci.yml, pr-policy.yml, codeql.yml, scorecard.yml, scheduled.yml, release.yml, docs.yml). Add a job to one of those files; CI's workflow-guard job fails on any other file.
 
 ## Scope
 

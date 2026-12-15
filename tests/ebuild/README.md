@@ -295,4 +295,4 @@ Cortex-R5 Integration Tests: 133/133 passed, 0 failed
 There is also a root-level `test_full_pipeline.py` that exercises the
 hardware-analysis→config-generation pipeline end-to-end without any imports
 from ebuild (it inlines the core classes). This is run by the `full-suite`
-CI job and the `nightly.yml` workflow.
+CI job and the nightly jobs in `scheduled.yml`.

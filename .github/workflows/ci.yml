@@ -1,5 +1,33 @@
 name: CI — ebuild
 
+# Every push and pull-request check for ebuild lives in this file: the Python
+# test matrix, package build, tag release and CI Gate (this file's original
+# jobs), the EoSim sanity checks, the simulation checks, the vendored-core
+# drift check, and the workflow guard.
+#
+# governance/workflows.json in embeddedos-org/.github limits this repository
+# to a fixed set of workflow files; add a job to an existing file instead of
+# adding a file.
+#
+# Pull requests get CI/CD only after review. On a pull request only the
+# workflow guard runs until the pull request has an approving review from a
+# maintainer or a trusted review bot (reusable-approval-gate.yml in
+# embeddedos-org/.github); the approval itself (pull_request_review) then
+# starts the CI/CD jobs, and later pushes to an approved pull request run them
+# again. Push, tag, schedule and workflow_dispatch runs are not gated.
+#
+# Pushes run only on long-lived branches and v* tags; a feature branch is
+# checked through its pull request.
+#
+# Every job keeps the events, branch filters and path filters of the workflow
+# it came from, through its `if:`. Path filters are computed by the `changes`
+# job, because a workflow has only one `paths:` list. Concurrency is set per
+# job: the merged workflows disagreed on cancel-in-progress (true for ci.yml
+# and vendor-drift.yml, false for eosim-sanity.yml and simulation-test.yml),
+# so each job keeps its original workflow's setting. The group names the job
+# and matrix leg, so jobs and legs of one run never cancel or queue behind
+# each other; a review that is not an approval gets a group of its own, so it
+# never cancels a CI run that is in progress.
 on:
   push:
     # master is this repository's default branch; main and develop do not
@@ -7,16 +35,91 @@ on:
     branches: [master, main, develop]
     tags: ["v*"]
   pull_request:
-    branches: [master, main]
-
-# Every other workflow in this repo declares a concurrency group; ci.yml,
-# the heaviest one, did not. Pushing twice to a PR left the earlier run
-# queued, and both competed for the same scarce windows/macos runners.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+    types: [opened, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted]
+  schedule:
+    # Was simulation-test.yml.
+    - cron: "0 3 * * *"
+    # Was eosim-sanity.yml.
+    - cron: '0 4 * * *'
+    # Was vendor-drift.yml. Weekly, so upstream moving on its own is noticed
+    # even when nothing here changes.
+    - cron: '0 5 * * 1'
+  workflow_dispatch:
+    inputs:
+      only:
+        description: >-
+          Jobs to run. eosim-sanity.yml, simulation-test.yml and
+          vendor-drift.yml could be run by hand; ci.yml's own jobs could not.
+        type: choice
+        default: all
+        options:
+          - all
+          - eosim-sanity
+          - simulation-test
+          - vendor-drift
 
 jobs:
+  # CI/CD gate: 'true' for every non-pull-request event, and for a pull
+  # request with an approving review.
+  approval:
+    name: Approval gate (CI)
+    if: github.event_name != 'pull_request_review' || github.event.review.state == 'approved'
+    # The gate reads the pull request's reviews; a called workflow cannot
+    # have more permissions than its caller grants.
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: embeddedos-org/.github/.github/workflows/reusable-approval-gate.yml@master
+
+  # Path filters for the jobs below. A workflow has one `paths:` list, so
+  # per-job filters are computed here from the commit range instead.
+  # Pushes with no usable `before` commit, and manual and scheduled runs,
+  # select every job. The workflow file's own path is ci.yml now, where it
+  # used to be the job's original workflow file.
+  changes:
+    name: Detect changed paths (CI)
+    needs: approval
+    if: needs.approval.outputs.approved == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      eosim: ${{ steps.diff.outputs.eosim }}
+      vendor: ${{ steps.diff.outputs.vendor }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          all=false
+          case "$EVENT" in
+            pull_request|pull_request_review) range="HEAD^1..HEAD" ;;
+            push)
+              if [[ "$BEFORE" =~ ^0+$ ]] || ! git cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+                all=true
+              else
+                range="$BEFORE..$GITHUB_SHA"
+              fi ;;
+            *) all=true ;;
+          esac
+          changed() {
+            if $all; then echo true; return; fi
+            if [ -n "$(git diff --name-only "$range" -- "$@")" ]; then echo true; else echo false; fi
+          }
+          {
+            echo "eosim=$(changed .github/workflows/ci.yml ebuild/cli/golden_path.py ':(glob)ebuild/templates/**')"
+            echo "vendor=$(changed ':(glob)core/**' scripts/check_vendor_drift.py .github/workflows/ci.yml)"
+          } | tee -a "$GITHUB_OUTPUT"
+
   # ── Test Matrix ───────────────────────────────────────────────────────────
   test:
     # Both matrix dimensions belong in the name. With only the Python
@@ -26,6 +129,21 @@ jobs:
     # until you opened it, and no branch protection rule could name one
     # leg without naming all three.
     name: Test (Python ${{ matrix.python-version }}, ${{ matrix.os }})
+    needs: approval
+    # This file's original triggers: every push it receives (master, main,
+    # develop, v* tags) and pull requests into master or main. Not schedule,
+    # not workflow_dispatch.
+    if: >-
+      needs.approval.outputs.approved == 'true'
+      && (github.event_name == 'push'
+      || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_review')
+      && contains(fromJSON('["master","main"]'), github.event.pull_request.base.ref)))
+    # Every other workflow in this repo declared a concurrency group; ci.yml,
+    # the heaviest one, did not. Pushing twice to a PR left the earlier run
+    # queued, and both competed for the same scarce windows/macos runners.
+    concurrency:
+      group: ci-${{ github.ref }}-test-${{ matrix.os }}-${{ matrix.python-version }}${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+      cancel-in-progress: true
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -106,7 +224,11 @@ jobs:
   build:
     name: Build Python Package
     runs-on: ubuntu-22.04
-    needs: test
+    needs: [approval, test]
+    if: needs.approval.outputs.approved == 'true'
+    concurrency:
+      group: ci-${{ github.ref }}-build${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -124,11 +246,16 @@ jobs:
           retention-days: 90
 
   # ── Release ───────────────────────────────────────────────────────────────
+  # Stays in this file, not release.yml: it needs `test` and `build`, and a
+  # job can only need jobs of its own workflow.
   release:
     name: Create GitHub Release
     runs-on: ubuntu-22.04
-    needs: [test, build]
-    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [approval, test, build]
+    if: needs.approval.outputs.approved == 'true' && (startsWith(github.ref, 'refs/tags/v'))
+    concurrency:
+      group: ci-${{ github.ref }}-release${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+      cancel-in-progress: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
@@ -145,9 +272,12 @@ jobs:
           generate_release_notes: true
 
   # ── Required check ────────────────────────────────────────────────────────
-  # One job that succeeds only if every other job in this workflow did, so
-  # branch protection has a single stable name to require. #87 asks for a
-  # required check on master; this is the name to point it at.
+  # One job that succeeds only if every job of this file's original set did
+  # (test, build, and the approval gate they wait for), so branch protection
+  # has a single stable name to require. #87 asks for a required check on
+  # master; this is the name to point it at. The jobs merged in from other
+  # workflows keep their own gates or none, as they did before; see
+  # tests/unit/test_ci_gate.py.
   #
   # Requiring the jobs themselves does not work here. `test` is a 3x3 matrix,
   # so its checks arrive as nine generated names that change whenever the
@@ -155,9 +285,11 @@ jobs:
   # until someone edits the branch protection. `release` is skipped on every
   # pull request, and a required check that is skipped never reports.
   #
-  # `if: always()` matters: without it the gate is skipped whenever an earlier
+  # `always()` matters: without it the gate is skipped whenever an earlier
   # job fails, and a skipped required check leaves the PR waiting for a status
   # that will never arrive -- the failure would present as a hang, not a red X.
+  # The rest of the condition limits it to this file's original triggers and,
+  # on pull requests, to approved ones.
   #
   # A non-success result of any kind fails the gate, `skipped` included. A job
   # that did not run did not verify anything, so treating it as a pass is the
@@ -165,8 +297,15 @@ jobs:
   ci-gate:
     name: CI Gate
     runs-on: ubuntu-22.04
-    needs: [test, build]
-    if: always()
+    needs: [approval, test, build]
+    if: >-
+      needs.approval.outputs.approved == 'true' && always()
+      && (github.event_name == 'push'
+      || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_review')
+      && contains(fromJSON('["master","main"]'), github.event.pull_request.base.ref)))
+    concurrency:
+      group: ci-${{ github.ref }}-ci-gate${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+      cancel-in-progress: true
     steps:
       - name: Every job in this workflow must have succeeded
         env:
@@ -183,3 +322,329 @@ jobs:
             exit 1
           fi
           echo "All jobs succeeded."
+
+  # Fails when .github/workflows/ holds a file that governance/workflows.json
+  # in embeddedos-org/.github does not allow. Runs on every pull request,
+  # approved or not, and on every push; not again for a review.
+  workflow-guard:
+    uses: embeddedos-org/.github/.github/workflows/reusable-workflow-guard.yml@master
+
+  # Was eosim-sanity.yml. Ran on pull requests touching that workflow file,
+  # ebuild/cli/golden_path.py or ebuild/templates/** ("a change to this file,
+  # or to the commands it exercises, tests itself"), daily at 04:00 UTC, and
+  # by hand. Its workflow-level env, permissions and concurrency are on each
+  # of its jobs.
+  install-validate:
+    name: Install & Validate (${{ matrix.os }}, Python ${{ matrix.python-version }})
+    needs: [approval, changes]
+    if: >-
+      needs.approval.outputs.approved == 'true'
+      && (((github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && needs.changes.outputs.eosim == 'true')
+      || github.event.schedule == '0 4 * * *'
+      || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","eosim-sanity"]'), inputs.only)))
+    permissions:
+      contents: read
+    env:
+      # A pinned EoSim release tag. This was a pinned commit through
+      # 2026-10-14: every tag through v3.0.1 had the filter bug in which
+      # "eosim list" printed "Available platforms (0)" and still exited 0
+      # (EoSim#34), and c5e2770 (the merge of EoSim#35, which fixes that)
+      # was the pin. v3.0.2 is the first tag containing the fix —
+      # verified 2026-10-15 via the compare API: tag 21a39ca is 3 commits
+      # ahead of c5e2770 — so the pin moves to the tag, per #128 and the
+      # org install-eosim action's default.
+      EOSIM_REF: "v3.0.2"
+    concurrency:
+      group: eosim-sanity-${{ github.ref }}-install-validate-${{ matrix.os }}-${{ matrix.python-version }}${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+      cancel-in-progress: false
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+        python-version: ["3.11", "3.12", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install EoSim and this ebuild
+        run: |
+          python -m pip install "embeddedos-eosim @ git+https://github.com/embeddedos-org/EoSim@${{ env.EOSIM_REF }}" .
+      - name: The registry is not empty
+        # Exit status alone proved nothing here: "eosim list" exited 0 while
+        # listing zero platforms. Count what it returns.
+        shell: python
+        run: |
+          import json, subprocess
+          rows = json.loads(subprocess.check_output(["eosim", "list", "--format", "json"], text=True))
+          names = subprocess.check_output(["ebuild", "platforms", "list", "--format", "names"], text=True).split()
+          print(f"eosim list: {len(rows)} platforms; ebuild platforms list: {len(names)}")
+          assert len(rows) >= 100, f"eosim list returned only {len(rows)} platforms"
+          assert sorted(names) == sorted(r["name"] for r in rows), "ebuild and eosim disagree"
+      - name: eosim doctor
+        run: eosim doctor
+
+  # Was eosim-sanity.yml.
+  # The getting-started guide's simulator path, run as written: setup, init,
+  # then sim. ebuild sim builds the rtos template with the EoS kernel for
+  # QEMU's Cortex-M3 machine and passes only if the expected output shows up.
+  golden-path:
+    name: Getting-started path (ebuild init + ebuild sim on QEMU)
+    needs: [approval, changes]
+    if: >-
+      needs.approval.outputs.approved == 'true'
+      && (((github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && needs.changes.outputs.eosim == 'true')
+      || github.event.schedule == '0 4 * * *'
+      || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","eosim-sanity"]'), inputs.only)))
+    permissions:
+      contents: read
+    env:
+      EOSIM_REF: "v3.0.2"
+    concurrency:
+      group: eosim-sanity-${{ github.ref }}-golden-path${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install toolchain and QEMU
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y gcc-arm-none-eabi libnewlib-arm-none-eabi qemu-system-arm
+      - name: Install ebuild and EoSim
+        run: python -m pip install "embeddedos-eosim @ git+https://github.com/embeddedos-org/EoSim@${{ env.EOSIM_REF }}" .
+      - name: ebuild setup
+        run: ebuild setup
+      - name: ebuild init
+        working-directory: ${{ runner.temp }}
+        run: ebuild init my-blink --template rtos --target stm32f4
+      - name: ebuild sim boots the EoS kernel and the app runs
+        working-directory: ${{ runner.temp }}/my-blink
+        run: ebuild sim --expect 'id=3 value=40' --timeout 60
+      - name: Unsupported boards are refused, not faked
+        working-directory: ${{ runner.temp }}/my-blink
+        run: |
+          if ebuild sim --platform esp32; then
+            echo "::error::ebuild sim --platform esp32 reported success; there is no ESP32 sim target"
+            exit 1
+          fi
+
+  # Was eosim-sanity.yml (job id sanity-gate, renamed because
+  # simulation-test.yml had a job with the same id).
+  eosim-sanity-gate:
+    name: EoSim Sanity Gate
+    needs: [approval, changes, install-validate, golden-path]
+    if: >-
+      needs.approval.outputs.approved == 'true' && always()
+      && (((github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && needs.changes.outputs.eosim == 'true')
+      || github.event.schedule == '0 4 * * *'
+      || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","eosim-sanity"]'), inputs.only)))
+    permissions:
+      contents: read
+    env:
+      EOSIM_REF: "v3.0.2"
+    concurrency:
+      group: eosim-sanity-${{ github.ref }}-sanity-gate${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      # Iterates toJSON(needs) so the gate cannot fall out of step with needs:.
+      - name: Every job in this workflow must have succeeded
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          if [ -z "${RESULTS:-}" ] || [ "$RESULTS" = "null" ]; then
+            echo "::error::gate received no results to check"
+            exit 1
+          fi
+          printf '%s\n' "$RESULTS"
+          bad=$(printf '%s' "$RESULTS" | jq -r '
+            to_entries[]
+            | select(.value.result != "success")
+            | "  \(.key): \(.value.result)"')
+          if [ -n "$bad" ]; then
+            echo "::error::EoSim Sanity Gate failed. These jobs did not succeed:"
+            printf '%s\n' "$bad"
+            exit 1
+          fi
+          echo "All EoSim sanity jobs succeeded."
+
+  # Was simulation-test.yml. Ran on pushes to master, pull requests into
+  # master, daily at 03:00 UTC, and by hand. Its workflow-level env,
+  # permissions and concurrency are on each of its jobs.
+  simulate:
+    name: EoSim ${{ matrix.platform }}
+    needs: approval
+    if: >-
+      needs.approval.outputs.approved == 'true'
+      && ((github.event_name == 'push' && github.ref == 'refs/heads/master')
+      || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && github.event.pull_request.base.ref == 'master')
+      || github.event.schedule == '0 3 * * *'
+      || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","simulation-test"]'), inputs.only)))
+    permissions:
+      contents: read
+    env:
+      EOSIM_VERSION: "0.1.0"
+    concurrency:
+      group: simulation-test-${{ github.ref }}-simulate-${{ matrix.platform }}${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform:
+          - x86_64
+          - arm64
+          - riscv64
+          - stm32f4
+          - raspi4
+          - vexpress-a9
+          - sifive_u
+          - esp32
+          - nrf52
+          - imx8m
+          - jetson-nano
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      # - name: Install EoSim from source
+      #   run: |
+      #     git clone --depth 1 --branch v${{ env.EOSIM_VERSION }} https://github.com/embeddedos-org/EoSim.git /tmp/EoSim
+      #     pip install -e /tmp/EoSim
+      # - name: Validate EoSim installation
+      #   run: eosim --version && eosim list
+      # - name: Simulate ${{ matrix.platform }}
+      #   run: |
+      #     echo "=== EoSim: ${{ matrix.platform }} ==="
+      #     eosim run ${{ matrix.platform }} --headless --timeout 15
+      #   continue-on-error: true
+      - name: Skip Simulation (Temporary)
+        run: echo "EoSim repository not found. Skipping simulation tests."
+
+  # Was simulation-test.yml.
+  cross-platform:
+    name: Cross-Platform (${{ matrix.os }})
+    needs: approval
+    if: >-
+      needs.approval.outputs.approved == 'true'
+      && ((github.event_name == 'push' && github.ref == 'refs/heads/master')
+      || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && github.event.pull_request.base.ref == 'master')
+      || github.event.schedule == '0 3 * * *'
+      || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","simulation-test"]'), inputs.only)))
+    permissions:
+      contents: read
+    env:
+      EOSIM_VERSION: "0.1.0"
+    concurrency:
+      group: simulation-test-${{ github.ref }}-cross-platform-${{ matrix.os }}${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+      cancel-in-progress: false
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: "3.12"
+      # - name: Install EoSim from source
+      #   run: |
+      #     git clone --depth 1 --branch v${{ env.EOSIM_VERSION }} https://github.com/embeddedos-org/EoSim.git /tmp/EoSim
+      #     pip install -e /tmp/EoSim
+      # - name: Validate all platforms
+      #   run: eosim list && eosim doctor
+      # - name: List platforms
+      #   run: eosim list
+      - name: Skip Cross-Platform (Temporary)
+        run: echo "EoSim repository not found. Skipping cross-platform tests."
+
+  # Was simulation-test.yml.
+  sanity-gate:
+    name: Simulation Sanity Gate
+    needs: [approval, simulate, cross-platform]
+    if: >-
+      needs.approval.outputs.approved == 'true' && always()
+      && ((github.event_name == 'push' && github.ref == 'refs/heads/master')
+      || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && github.event.pull_request.base.ref == 'master')
+      || github.event.schedule == '0 3 * * *'
+      || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","simulation-test"]'), inputs.only)))
+    permissions:
+      contents: read
+    env:
+      EOSIM_VERSION: "0.1.0"
+    concurrency:
+      group: simulation-test-${{ github.ref }}-sanity-gate${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Results
+        run: |
+          echo "════════════════════════════════════════════"
+          echo "  EoSim Simulation Sanity Results"
+          echo "════════════════════════════════════════════"
+          echo "Simulation (11 platforms):     ${{ needs.simulate.result }}"
+          echo "Cross-Platform (Win/Lin/Mac):  ${{ needs.cross-platform.result }}"
+          echo "════════════════════════════════════════════"
+          # if [ "${{ needs.simulate.result }}" != "success" ]; then
+          #   echo "❌ Simulation failed"; exit 1
+          # fi
+          echo "✅ All simulation checks passed (skipped due to missing repo)"
+
+  # Was vendor-drift.yml.
+  # core/eos/ and core/eboot/ are snapshots of other repositories in this
+  # organisation. Fixes merged upstream never reach them, so they drift silently.
+  # This job makes that drift visible and fails when it grows.
+  #
+  # See core/UPSTREAM.yaml for the pins, and ADR-019 in the eos repository for the
+  # decision to replace the snapshots with real dependencies.
+  #
+  # Ran on pushes to master or main, pull requests into master or main that
+  # touch core/**, scripts/check_vendor_drift.py or that workflow file,
+  # weekly on Mondays at 05:00 UTC, and by hand.
+  drift:
+    name: Compare core/ against pinned upstreams
+    needs: [approval, changes]
+    if: >-
+      needs.approval.outputs.approved == 'true'
+      && ((github.event_name == 'push' && contains(fromJSON('["refs/heads/master","refs/heads/main"]'), github.ref))
+      || ((github.event_name == 'pull_request' || github.event_name == 'pull_request_review')
+      && contains(fromJSON('["master","main"]'), github.event.pull_request.base.ref)
+      && needs.changes.outputs.vendor == 'true')
+      || github.event.schedule == '0 5 * * 1'
+      || (github.event_name == 'workflow_dispatch' && contains(fromJSON('["all","vendor-drift"]'), inputs.only)))
+    permissions:
+      contents: read
+    concurrency:
+      group: vendor-drift-${{ github.ref }}-drift${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+
+      - name: Check vendored snapshots
+        run: python3 scripts/check_vendor_drift.py --list
+
+      - name: Explain a failure
+        if: failure()
+        run: |
+          echo "::notice::A file under core/eos or core/eboot now differs from its"
+          echo "::notice::pinned upstream in a way it did not before."
+          echo "::notice::"
+          echo "::notice::Fix it in one of these two ways:"
+          echo "::notice::  1. The change belongs upstream — open a PR against"
+          echo "::notice::     embeddedos-org/eos or embeddedos-org/eBoot, merge it, then"
+          echo "::notice::     bump the revision in core/UPSTREAM.yaml."
+          echo "::notice::  2. The change was unintended — revert it here."
+          echo "::notice::"
+          echo "::notice::Raising baseline_drift is not one of the two ways."

@@ -46,6 +46,8 @@ thing the implementer already believes is correct.
    Pull requests must use a closing keyword such as `Fixes #123` for a real
    issue in this repository.
 
+- Do not add GitHub Actions workflow files. This repository may only have the workflow files listed in governance/workflows.json in embeddedos-org/.github (ci.yml, pr-policy.yml, codeql.yml, scorecard.yml, scheduled.yml, release.yml, docs.yml). Add a job to one of those files; CI's workflow-guard job fails on any other file.
+
 ## Planner — [.ai/planner.md](./.ai/planner.md)
 
 - Understand the request.
