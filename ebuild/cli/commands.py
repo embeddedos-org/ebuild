@@ -2489,13 +2489,21 @@ def repos_update(log: Logger, repo_name: Optional[str]) -> None:
     mgr = DepsManager()
     results = mgr.update(repo_name)
 
+    failed = False
     for name, result in results.items():
-        if "updated" in result:
-            log.success(f"  {name}: {result}")
-        elif "failed" in result:
+        # Failure is checked first and by prefix: the text after "failed: "
+        # is git's stderr, which may contain any word, "updated" included.
+        if result.startswith("failed"):
+            failed = True
             log.error(f"  {name}: {result}")
+        elif "updated" in result:
+            log.success(f"  {name}: {result}")
         else:
             log.info(f"  {name}: {result}")
+
+    # Every repo is reported first, so one failure does not hide the others.
+    if failed:
+        raise SystemExit(1)
 
 
 @repos.command("set-url")
