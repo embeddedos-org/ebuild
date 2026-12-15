@@ -379,9 +379,16 @@ def _boot_qemu(arch: str, kernel: Path, initramfs: Path,
         # even with text=True; only the Windows path re-collects it as str.
         lines = []
         for captured in (e.stdout, e.stderr):
-            if isinstance(captured, bytes):
-                captured = captured.decode("utf-8", errors="replace")
-            lines += (captured or "").splitlines()
+            if captured is None:
+                continue
+            # A separate name, not a rebind: TimeoutExpired.stdout is typed
+            # bytes, so assigning the decoded str back to it is a type error.
+            text = (
+                captured.decode("utf-8", errors="replace")
+                if isinstance(captured, bytes)
+                else captured
+            )
+            lines += text.splitlines()
     except FileNotFoundError:
         log.error(f"  {cfg['bin']} not found. Install QEMU.")
         return []
