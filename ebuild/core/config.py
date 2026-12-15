@@ -15,6 +15,8 @@ from typing import Any, Dict, List, Optional
 
 import yaml
 
+from ebuild.packages.recipe import _restore_numeric_version, _safe_load_with_node
+
 
 class ConfigError(Exception):
     """Raised when a build configuration is invalid."""
@@ -30,6 +32,36 @@ def _format_yaml_error(config_path: Path, exc: yaml.YAMLError) -> str:
             f"(line {mark.line + 1}, column {mark.column + 1}): {problem}"
         )
     return f"Invalid YAML in {config_path}: {problem}"
+
+
+def _safe_load_config(stream: Any) -> Any:
+    """``yaml.safe_load()``, keeping unquoted numeric versions as written.
+
+    ``version: 1.10`` would otherwise load as the float 1.1 and ``01`` as the
+    int 1. As for recipes, the source text is restored for the top-level
+    version, ``project.version`` and each ``packages`` entry's version; every
+    other value parses exactly as ``safe_load`` parses it.
+
+    Raises:
+        yaml.YAMLError: If the stream is not valid YAML.
+    """
+    raw, node = _safe_load_with_node(stream)
+    if isinstance(raw, dict) and isinstance(node, yaml.MappingNode):
+        _restore_numeric_version(raw, node)
+        # The last pair for a key is the one the dict holds.
+        children = {
+            key.value: value
+            for key, value in node.value
+            if isinstance(key, yaml.ScalarNode)
+        }
+        _restore_numeric_version(raw.get("project"), children.get("project"))
+        packages_node = children.get("packages")
+        if isinstance(raw.get("packages"), list) and isinstance(
+            packages_node, yaml.SequenceNode
+        ):
+            for pkg, pkg_node in zip(raw["packages"], packages_node.value):
+                _restore_numeric_version(pkg, pkg_node)
+    return raw
 
 
 @dataclass
@@ -238,7 +270,7 @@ def load_config(config_path: str | Path) -> ProjectConfig:
 
     try:
         with open(config_path, "r", encoding="utf-8") as f:
-            raw = yaml.safe_load(f)
+            raw = _safe_load_config(f)
     except yaml.YAMLError as exc:
         raise ConfigError(_format_yaml_error(config_path, exc)) from exc
 
