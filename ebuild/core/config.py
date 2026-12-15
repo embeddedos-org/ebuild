@@ -9,11 +9,14 @@ dependencies, compiler flags, and cross-compilation toolchains.
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 import yaml
+
+from ebuild import _yaml as fast_yaml
 
 
 class ConfigError(Exception):
@@ -238,7 +241,8 @@ def load_config(config_path: str | Path) -> ProjectConfig:
 
     try:
         with open(config_path, "r", encoding="utf-8") as f:
-            raw = yaml.safe_load(f)
+            # libyaml-backed when available; errors read as before.
+            raw = fast_yaml.safe_load(f)
     except yaml.YAMLError as exc:
         raise ConfigError(_format_yaml_error(config_path, exc)) from exc
 
@@ -305,10 +309,10 @@ def load_config(config_path: str | Path) -> ProjectConfig:
     targets = [_parse_target(t) for t in raw_targets]
 
     # Target names must be unique.
-    target_names = [target.name for target in targets]
+    # Counted once: list.count() per name made this quadratic in targets.
     duplicates = {
-        name for name in target_names
-        if target_names.count(name) > 1
+        name for name, count in Counter(t.name for t in targets).items()
+        if count > 1
     }
 
     if duplicates:

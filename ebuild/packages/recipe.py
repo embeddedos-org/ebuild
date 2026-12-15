@@ -17,6 +17,8 @@ import re
 
 import yaml
 
+from ebuild._yaml import safe_load_with_node
+
 
 class RecipeError(Exception):
     """Raised when a package recipe is invalid or cannot be loaded."""
@@ -262,12 +264,9 @@ def _safe_load_recipe(stream: Any) -> Any:
         yaml.YAMLError: If the stream is not valid YAML.
     """
     # The same steps safe_load() takes, keeping the node it constructs from.
-    loader = yaml.SafeLoader(stream)
-    try:
-        node = loader.get_single_node()
-        raw = None if node is None else loader.construct_document(node)
-    finally:
-        loader.dispose()
+    # libyaml-backed when available: recipe scans parse every file in every
+    # recipe directory, and the pure-Python parser dominated their cost.
+    node, raw = safe_load_with_node(stream)
 
     if isinstance(raw, dict) and isinstance(node, yaml.MappingNode):
         # The last "version" pair is the one the dict holds: a later
