@@ -2988,18 +2988,23 @@ _TEST_COUNT_PATTERNS = {
 }
 
 
+#: Runners that print one summary per test binary; their counts are summed.
+_MULTI_SUMMARY_RUNNERS = frozenset({"cargo test"})
+
+
 def _ran_no_tests(name: str, output: str) -> bool:
     """True when the runner finished having executed nothing.
 
-    Checked two ways because neither is reliable alone: the marker phrase
-    catches ctest, which prints no summary at all in this case, and the counts
-    catch a runner that prints a well-formed summary totalling zero.
+    Checked two ways because neither is reliable alone: the counts catch a
+    runner that prints a well-formed summary totalling zero, and the marker
+    phrase catches ctest, which prints no summary at all in this case. The
+    counts win when there are any: cargo prints "running 0 tests" for an
+    empty Doc-tests block even when its unit tests ran.
     """
-    for marker in _NO_TESTS_MARKERS.get(name, ()):
-        if marker in output:
-            return True
     counts = _parse_test_counts(name, output)
-    return counts is not None and counts[0] + counts[1] == 0
+    if counts is not None:
+        return counts[0] + counts[1] == 0
+    return any(marker in output for marker in _NO_TESTS_MARKERS.get(name, ()))
 
 
 def _parse_test_counts(name: str, output: str):
@@ -3007,19 +3012,34 @@ def _parse_test_counts(name: str, output: str):
 
     `make test` has no standard summary format. Rather than invent one, its
     counts stay unknown and the exit status carries the verdict.
+
+    cargo prints one summary per test binary (unit tests, each integration
+    test, Doc-tests), so its summaries are summed. ctest and meson print one
+    summary of their own, after any test output they echo; only that last
+    one is read, so a summary echoed by a test is not counted as well.
     """
     pattern = _TEST_COUNT_PATTERNS.get(name)
     if pattern is None:
         return None
-    match = pattern.search(output)
-    if not match:
+    if name in _MULTI_SUMMARY_RUNNERS:
+        matches = list(pattern.finditer(output))
+    else:
+        matches = list(pattern.finditer(output))[-1:]
+    passed = failed = 0
+    matched = False
+    for match in matches:
+        matched = True
+        groups = match.groupdict()
+        block_failed = int(groups["failed"])
+        failed += block_failed
+        if groups.get("passed") is not None:
+            passed += int(groups["passed"])
+        else:
+            # ctest reports failures out of a total; passed is the remainder.
+            passed += int(groups["total"]) - block_failed
+    if not matched:
         return None
-    groups = match.groupdict()
-    failed = int(groups["failed"])
-    if groups.get("passed") is not None:
-        return int(groups["passed"]), failed
-    # ctest reports failures out of a total; passed is the remainder.
-    return int(groups["total"]) - failed, failed
+    return passed, failed
 
 
 _PYTEST_MARKERS = ("pytest.ini", "pyproject.toml", "setup.cfg", "tox.ini")
