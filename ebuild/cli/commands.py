@@ -777,7 +777,12 @@ def _run_pipeline_steps(
     # Step 2: Generate configs (board.yaml, boot.yaml, build.yaml, eos_product_config.h)
     log.step("[2/6] Generating configs...")
     config_gen = EosConfigGenerator(str(configs_dir))
-    config_outputs = config_gen.generate_all(profile)
+    try:
+        config_outputs = config_gen.generate_all(profile)
+    except ValueError as e:
+        # A design the generator cannot lay out (e.g. flash too small for
+        # the boot slots) is a user error: report it, don't trace back.
+        raise RuntimeError("Config generation failed: " + str(e)) from e
     for name, path in config_outputs.items():
         log.success("  " + name + ": " + str(path))
 
