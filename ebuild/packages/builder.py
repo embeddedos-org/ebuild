@@ -82,11 +82,19 @@ class PackageBuilder:
     def _find_source_root(self, recipe: PackageRecipe) -> Path:
         """Find the actual source root inside the extracted archive.
 
-        Many tarballs extract into a subdirectory like `zlib-1.2.13/`.
+        Many tarballs extract into a subdirectory like `zlib-1.2.13/`. The
+        archive root is used instead when anything else sits beside that
+        directory, such as top-level sources next to an `include/`. macOS
+        packaging leftovers (`._*`, `.DS_Store`, `__MACOSX/`) do not count.
         """
         src_dir = self.cache.src_dir(recipe)
-        entries = [e for e in src_dir.iterdir() if e.is_dir()]
-        if len(entries) == 1:
+        # Count files too: top-level sources beside a single subdirectory
+        # (e.g. include/) mean the archive root is the source root.
+        entries = [
+            e for e in src_dir.iterdir()
+            if not e.name.startswith(".") and e.name != "__MACOSX"
+        ]
+        if len(entries) == 1 and entries[0].is_dir():
             return entries[0]
         return src_dir
 
