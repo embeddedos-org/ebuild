@@ -12,6 +12,8 @@ The synthesised-mode branch is selected by ``image.IS_WINDOWS``; patching it
 exercises that branch on every host, so the test is not Windows-only.
 """
 
+from __future__ import annotations
+
 import os
 import tarfile
 from pathlib import Path
@@ -80,3 +82,28 @@ def test_shadow_symlink_target_is_private_when_modes_are_synthesised(
     assert oct(modes["./var/shadow"]) == oct(0o600)
     # The public account files are still readable, and the link is untouched.
     assert oct(modes["./etc/passwd"]) == oct(0o644)
+
+
+@pytest.mark.skipif(
+    os.name == "nt", reason="creating a symlink on Windows needs a privilege"
+)
+def test_shadow_under_a_symlinked_parent_is_private(tmp_path: Path, monkeypatch) -> None:
+    """A symlinked *parent* moves the hashes too.
+
+    With ``etc -> config``, ``(rootfs / "etc/shadow").is_symlink()`` is false
+    -- only the parent is a link -- while the member carrying the hashes is
+    ``./config/shadow``. Resolving only paths that are themselves symlinks
+    left that member at the synthesised default of 0644.
+    """
+    monkeypatch.setattr(image, "IS_WINDOWS", True)
+    rootfs = _assemble(tmp_path)
+    etc = rootfs / "etc"
+    config = rootfs / "config"
+    etc.rename(config)
+    os.symlink("config", etc)
+
+    modes = _tar_modes(tmp_path, rootfs)
+
+    assert oct(modes["./config/shadow"]) == oct(0o600)
+    # Only the hash files move: the public account files stay readable.
+    assert oct(modes["./config/passwd"]) == oct(0o644)
