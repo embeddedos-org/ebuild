@@ -151,6 +151,15 @@ class EosConfigValidator:
             result.add_error("boot.yaml", "layout.slot_a", "Slot A definition required")
         if not layout.get("slot_b"):
             result.add_warning("boot.yaml", "layout.slot_b", "Slot B not defined — no A/B update support")
+        # A size is optional (bootctl defaults to 4096, slot_b may be absent),
+        # but one that is given must be a positive integer.
+        for name, region in layout.items():
+            if not isinstance(region, dict) or "size" not in region:
+                continue
+            size = region["size"]
+            if isinstance(size, bool) or not isinstance(size, int) or size <= 0:
+                result.add_error("boot.yaml", f"layout.{name}.size",
+                                 f"Region size must be a positive integer, got {size!r}")
 
         policy = boot.get("policy") or {}
         max_att = policy.get("max_boot_attempts") or 0
