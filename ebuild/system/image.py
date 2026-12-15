@@ -9,6 +9,7 @@ Cross-platform: uses Python stdlib where possible, shell tools as fallback.
 
 from __future__ import annotations
 
+import functools
 import subprocess
 import sys
 import posixpath
@@ -31,8 +32,46 @@ _TARGET_EXEC_DIRS = frozenset({
     "etc/init.d", "etc/rc.d", "etc/network/if-up.d", "etc/network/if-down.d",
 })
 
+#: Files in a Linux rootfs only root may read: they hold password hashes.
+#: Synthesising 0644 for them on Windows shipped /etc/shadow world-readable.
+_TARGET_PRIVATE_FILES = frozenset({"etc/shadow", "etc/gshadow"})
 
-def _target_member(member: tarfile.TarInfo) -> tarfile.TarInfo:
+
+def _private_archive_paths(rootfs_dir: Path) -> frozenset[str]:
+    """Archive-relative paths that must not be world-readable.
+
+    _TARGET_PRIVATE_FILES names the hash files by the path the target reads
+    them from. Any symlink on that path puts the bytes in a different member,
+    and that member is the one whose mode decides who can read them: tar does
+    not apply a symlink's own mode on extraction, so protecting the link
+    protects nothing. Resolving once per archive keeps _target_member a pure
+    function of one member.
+
+    Every private path is resolved, not only the ones that are themselves
+    symlinks: a symlinked *parent* moves the bytes just as surely as a
+    symlinked leaf. With ``etc -> config`` and a regular ``config/shadow``,
+    ``(root / "etc/shadow").is_symlink()`` is false and the hashes are in
+    ``./config/shadow``. Resolving a path that holds no symlink is harmless:
+    it yields that path, which is in the set already.
+
+    A path that dangles, loops, or leaves the rootfs adds nothing: no member
+    of this archive holds the hashes.
+    """
+    private = set(_TARGET_PRIVATE_FILES)
+    root = Path(rootfs_dir).resolve()
+    for relative in _TARGET_PRIVATE_FILES:
+        try:
+            target = (root / relative).resolve(strict=True).relative_to(root)
+        except (OSError, RuntimeError, ValueError):
+            continue
+        private.add(target.as_posix())
+    return frozenset(private)
+
+
+def _target_member(
+    member: tarfile.TarInfo,
+    private_files: frozenset[str] = _TARGET_PRIVATE_FILES,
+) -> tarfile.TarInfo:
     """Normalise one archive member for the Linux target.
 
     The build host's owner and group describe the host, not the target, so
@@ -62,9 +101,11 @@ def _target_member(member: tarfile.TarInfo) -> tarfile.TarInfo:
     # arcname is ".", so names arrive as "./etc/init.d/rcS". Strip exactly
     # that prefix: lstrip("./") strips *characters*, so "./.bin/data"
     # became "bin/data" and a hidden directory matched the exec list.
-    parent = posixpath.dirname(member.name)
-    if parent.startswith("./"):
-        parent = parent[2:]
+    name = member.name[2:] if member.name.startswith("./") else member.name
+    if name in private_files:
+        member.mode = 0o600
+        return member
+    parent = posixpath.dirname(name)
     member.mode = 0o755 if parent in _TARGET_EXEC_DIRS else 0o644
     return member
 
@@ -146,8 +187,11 @@ class ImageBuilder:
         if self.log:
             self.log.step(f"Creating tar image: {output}")
 
+        member_filter = functools.partial(
+            _target_member, private_files=_private_archive_paths(rootfs_dir)
+        )
         with tarfile.open(str(output), "w:gz") as tar:
-            tar.add(str(rootfs_dir), arcname=".", filter=_target_member)
+            tar.add(str(rootfs_dir), arcname=".", filter=member_filter)
 
         return output
 

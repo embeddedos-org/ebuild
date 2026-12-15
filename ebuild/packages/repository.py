@@ -119,9 +119,11 @@ class PackageRepository:
                 name = sanitize_package_name(str(entry["name"]))
             except ValueError:
                 continue
+            raw_version = entry.get("version")
             info = PackageInfo(
                 name=name,
-                version=str(entry.get("version", "0.0.0")),
+                # A JSON null is present too; str(None) would list "None".
+                version="0.0.0" if raw_version is None else str(raw_version),
                 # `or`, not a .get() default: a JSON null is present, so the
                 # default would not apply and search() calls .lower() on these.
                 description=entry.get("description") or "",
