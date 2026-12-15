@@ -2735,6 +2735,7 @@ def test(
 
     if cfg is not None:
         source_dir = cfg.source_dir
+        build_path = _resolve_build_dir(build_dir, cfg)
         native = [t for t in cfg.targets if t.target_type == "test"]
         if native:
             try:
@@ -2847,7 +2848,8 @@ def package(log: Logger, config_path: str, build_dir: str,
         log.error("No executable target in build.yaml — nothing to package.")
         raise SystemExit(1)
 
-    artifact = executable_output_path(Path(build_dir), binaries[0].name)
+    artifact = executable_output_path(_resolve_build_dir(build_dir, cfg),
+                                      binaries[0].name)
     if not artifact.is_file():
         log.error(f"No built artifact at {artifact}. Run 'ebuild build' first.")
         raise SystemExit(1)
@@ -2930,7 +2932,8 @@ def _run_native_tests(
     from ebuild.build.dispatch import ninja_command
 
     # Ninja addresses targets by their output path, and `ebuild build` drives
-    # it with -f from the project root, so the same form is used here. The
+    # it with -f from the project root, so the same form and cwd are used
+    # here: the source paths inside build.ninja are project-relative. The
     # path must include the platform suffix: on Windows the edge is
     # ``<name>.exe``, and asking ninja to build ``<name>`` is an unknown
     # target.
@@ -2939,7 +2942,7 @@ def _run_native_tests(
         + ["-f", str(build_path / "build.ninja")]
         + [str(executable_output_path(build_path, t.name)) for t in selected]
     )
-    result = subprocess.run(argv)
+    result = subprocess.run(argv, cwd=str(cfg.source_dir))
     if result.returncode != 0:
         log.error("Test targets failed to build.")
         raise SystemExit(result.returncode)
