@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 import click
 import yaml
 
-from ebuild import __version__
+import ebuild
 from ebuild.build.ninja_backend import (
     NinjaBackend,
     PackagePaths,
@@ -978,8 +978,22 @@ def _generate_image(board, build_dir, log):
     return image_path
 
 
+def _print_version(ctx: click.Context, param: click.Parameter, value: bool) -> None:
+    """click.version_option()'s callback, reading the version only when asked.
+
+    version_option() needs the version string when the decorator runs,
+    which made every command pay for importlib.metadata at start-up.
+    Output, help text and eager handling match version_option().
+    """
+    if not value or ctx.resilient_parsing:
+        return
+    click.echo(f"ebuild, version {ebuild.__version__}", color=ctx.color)
+    ctx.exit()
+
+
 @click.group()
-@click.version_option(version=__version__, prog_name="ebuild")
+@click.option("--version", is_flag=True, expose_value=False, is_eager=True,
+              callback=_print_version, help="Show the version and exit.")
 @click.option("-v", "--verbose", is_flag=True, help="Enable verbose output.")
 @click.pass_context
 def cli(ctx: click.Context, verbose: bool) -> None:

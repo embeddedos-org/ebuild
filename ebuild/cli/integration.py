@@ -24,7 +24,7 @@ import click
 
 from ebuild.cli.logger import Logger
 from ebuild.system.rootfs import RootfsBuilder, write_target_text
-from ebuild import __version__
+import ebuild
 
 
 # Default sibling repo names and their build configs
@@ -642,7 +642,8 @@ def register_commands(cli_group: click.Group) -> None:
     # "package" because it is the step in the device flow.
     @cli_group.command("package-deliverable")
     @click.option("--target", required=True, help="Target hardware (e.g., raspi4)")
-    @click.option("--version", default=__version__, help="Release version")
+    # A callable default is read when the command runs, not at import.
+    @click.option("--version", default=lambda: ebuild.__version__, help="Release version")
     @click.option("--build-dir", default="build", help="Build directory with compiled artifacts")
     @click.option("--output", default="dist", help="Output directory for deliverable")
     @click.option("--workspace", default=None, help="EoS workspace root (auto-detect)")

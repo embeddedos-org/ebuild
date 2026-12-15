@@ -2,12 +2,10 @@
 # Copyright (c) 2026 EoS Project
 
 """ebuild.cli — Command-line interface modules."""
-from importlib.metadata import version, PackageNotFoundError
+def __getattr__(name):
+    # Lazy, and read from the package so the metadata is looked up once.
+    if name == "__version__":
+        import ebuild
 
-try:
-    # Dynamically pull the version from pyproject.toml package metadata
-    # Distribution name, not import name: see [project].name in pyproject.toml.
-    __version__ = version("embeddedos-ebuild")
-except PackageNotFoundError:
-    # Fallback if the package is run directly without being installed
-    __version__ = "unknown"
+        return ebuild.__version__
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
