@@ -18,6 +18,7 @@ class ETimer(ttk.Frame):
         self._sw_elapsed = 0
         self._cd_running = False
         self._cd_remaining = 0
+        self._cd_job = None  # the scheduled _cd_tick, so Pause and Reset can cancel it
         self._build()
 
     def _build(self):
@@ -106,23 +107,31 @@ class ETimer(ttk.Frame):
             self._cd_running = True
             self._cd_tick()
 
+    def _cd_cancel_tick(self):
+        if self._cd_job is not None:
+            self.after_cancel(self._cd_job)
+            self._cd_job = None
+
     def _cd_pause(self):
         self._cd_running = False
+        self._cd_cancel_tick()
 
     def _cd_reset(self):
         self._cd_running = False
+        self._cd_cancel_tick()
         self._cd_remaining = 0
         self.cd_display.config(text="05:00")
         self.cd_progress["value"] = 0
 
     def _cd_tick(self):
+        self._cd_job = None
         if self._cd_running and self._cd_remaining > 0:
             self._cd_remaining -= 1
             m, s = divmod(self._cd_remaining, 60)
             self.cd_display.config(text=f"{m:02d}:{s:02d}")
             if hasattr(self, "_cd_total") and self._cd_total > 0:
                 self.cd_progress["value"] = (self._cd_total - self._cd_remaining) / self._cd_total * 100
-            self.after(1000, self._cd_tick)
+            self._cd_job = self.after(1000, self._cd_tick)
         elif self._cd_remaining <= 0:
             self._cd_running = False
             self.cd_display.config(text="00:00")
