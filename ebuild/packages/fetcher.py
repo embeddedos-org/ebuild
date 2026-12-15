@@ -254,7 +254,10 @@ class PackageFetcher:
             if not self._path_is_within(extract_root, dest):
                 raise FetchError(f"Tar path traversal detected: {member.name}")
             if member.issym() or member.islnk():
-                link_dest = dest.parent / member.linkname
+                # tarfile resolves a symlink's target from the member's own
+                # directory but a hard link's from the archive root.
+                link_base = extract_to if member.islnk() else dest.parent
+                link_dest = link_base / member.linkname
                 if Path(member.linkname).is_absolute():
                     link_dest = Path(member.linkname)
                 if not self._path_is_within(extract_root, link_dest):
