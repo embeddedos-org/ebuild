@@ -15,7 +15,7 @@ import io
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 
 @dataclass
@@ -117,6 +117,37 @@ class HardwareProfile:
             "eos_enables": self.get_eos_enables(),
             "confidence": self.confidence,
         }
+
+
+#: A hyphen inside a part name: "esp32-c3", "esp32-s3-wroom".
+_PART_HYPHEN = re.compile(r"(?<=[a-z0-9])-(?=[a-z0-9])")
+
+
+def _join_part_hyphens(text: str) -> Tuple[str, Set[int]]:
+    """Drop hyphens inside part names, and say where they were.
+
+    MCU keys are spelled without hyphens ("esp32c3") but part names are often
+    written with them ("ESP32-C3"). "_" is kept: some keys use it. Returns the
+    joined text and the indices in it at which a hyphen was removed.
+    """
+    cuts = {m.start() - i for i, m in enumerate(_PART_HYPHEN.finditer(text))}
+    return _PART_HYPHEN.sub("", text), cuts
+
+
+def _ends_at_part_boundary(key: str, joined: str, cuts: Set[int]) -> bool:
+    """True if ``key`` occurs in ``joined`` ending where a token ended.
+
+    "esp32-c3" joins to "esp32c3", ending where "c3" did. "v850-elf" joins to
+    "v850elf", which contains "v850e" but ends inside "elf", so it is not a
+    V850E -- it is the V850 toolchain name.
+    """
+    start = joined.find(key)
+    while start != -1:
+        end = start + len(key)
+        if end == len(joined) or not joined[end].isalnum() or end in cuts:
+            return True
+        start = joined.find(key, start + 1)
+    return False
 
 
 class EosHardwareAnalyzer:
@@ -399,11 +430,12 @@ class EosHardwareAnalyzer:
         profile = HardwareProfile()
         profile.confidence = 0.6
         text = description.lower()
+        joined, cuts = _join_part_hyphens(text)
 
         # Match the longest key first: some entries are prefixes of longer,
         # more specific ones ("nrf52" of "nrf52840", "sa110" of "sa1100").
         for mcu_key in sorted(self.MCU_DATABASE, key=len, reverse=True):
-            if mcu_key in text:
+            if mcu_key in text or _ends_at_part_boundary(mcu_key, joined, cuts):
                 props = self.MCU_DATABASE[mcu_key]
                 profile.mcu = mcu_key.upper()
                 profile.mcu_family = props["family"]
