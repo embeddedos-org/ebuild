@@ -28,6 +28,9 @@ TARGET_DIR_MODE = 0o755
 TARGET_PRIVATE_MODE = 0o600
 #: Mode for an executable (rcS, and anything under bin/ or sbin/).
 TARGET_EXEC_MODE = 0o755
+#: Mode for a shared scratch directory: every user may create files in it,
+#: and the sticky bit stops them removing each other's.
+TARGET_STICKY_DIR_MODE = 0o1777
 
 
 def set_target_mode(path: Path, mode: int) -> None:
@@ -70,6 +73,10 @@ FHS_DIRS = [
     "lib", "lib/modules", "lib/firmware",
     "boot",
 ]
+
+#: FHS directories every user must be able to create temporary files in.
+#: Left at 0755 the image's root-owned /tmp refused every non-root process.
+STICKY_DIRS = frozenset({"tmp", "var/tmp"})
 
 
 # Shadow password field for a locked account: no password can log in.
@@ -156,7 +163,8 @@ class RootfsBuilder:
         for d in FHS_DIRS:
             directory = self.rootfs_dir / d
             directory.mkdir(parents=True, exist_ok=True)
-            set_target_mode(directory, TARGET_DIR_MODE)
+            mode = TARGET_STICKY_DIR_MODE if d in STICKY_DIRS else TARGET_DIR_MODE
+            set_target_mode(directory, mode)
         set_target_mode(self.rootfs_dir, TARGET_DIR_MODE)
 
         # Create essential device nodes (as regular files for non-root)
