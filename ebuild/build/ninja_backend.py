@@ -217,6 +217,9 @@ class NinjaBackend:
         ]
 
         toolchain_ldflags = self._get_toolchain_ldflags()
+        static_libs = {
+            t.name for t in self.config.targets if t.target_type == "static_library"
+        }
 
         for target in self.config.targets:
             cflags = self._resolve_target_cflags(target)
@@ -246,11 +249,10 @@ class NinjaBackend:
 
                 # Add internal library dependencies (static_library targets)
                 for dep_name in target.depends:
-                    for dep_target in self.config.targets:
-                        if dep_target.name == dep_name and dep_target.target_type == "static_library":
-                            dep_archives.append(
-                                escape_ninja_path(self.build_dir / f"lib{dep_name}.a")
-                            )
+                    if dep_name in static_libs:
+                        dep_archives.append(
+                            escape_ninja_path(self.build_dir / f"lib{dep_name}.a")
+                        )
 
                 link_inputs = obj_files + dep_archives
                 out = escape_ninja_path(

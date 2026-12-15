@@ -10,6 +10,7 @@ init system configuration, and user setup.
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -115,13 +116,19 @@ class RootfsBuilder:
         for pkg_dir in package_dirs:
             if not pkg_dir.exists():
                 continue
-            # Copy package contents into rootfs
-            for item in pkg_dir.rglob("*"):
-                if item.is_file():
-                    rel = item.relative_to(pkg_dir)
-                    dest = self.rootfs_dir / rel
-                    dest.parent.mkdir(parents=True, exist_ok=True)
-                    dest.write_bytes(item.read_bytes())
+            pkg_root = str(pkg_dir)
+            for dirpath, _, filenames in os.walk(pkg_root):
+                if not filenames:
+                    continue
+                rel_dir = os.path.relpath(dirpath, pkg_root)
+                dest_dir = self.rootfs_dir if rel_dir == "." else self.rootfs_dir / rel_dir
+                dest_dir.mkdir(parents=True, exist_ok=True)
+                dest_dir_str = str(dest_dir)
+                for fname in filenames:
+                    shutil.copyfile(
+                        os.path.join(dirpath, fname),
+                        os.path.join(dest_dir_str, fname),
+                    )
 
     def assemble(
         self,

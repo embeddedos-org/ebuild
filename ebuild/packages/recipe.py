@@ -15,7 +15,7 @@ from typing import Any, Dict, List, Optional
 
 import re
 
-import yaml
+from ebuild.core.config import safe_load_yaml
 
 
 class RecipeError(Exception):
@@ -172,11 +172,11 @@ def load_recipe(recipe_path: str | Path) -> PackageRecipe:
     """
     recipe_path = Path(recipe_path)
 
-    if not recipe_path.exists():
+    try:
+        with open(recipe_path, "r", encoding="utf-8") as f:
+            raw = safe_load_yaml(f)
+    except FileNotFoundError:
         raise FileNotFoundError(f"Recipe file not found: {recipe_path}")
-
-    with open(recipe_path, "r", encoding="utf-8") as f:
-        raw = yaml.safe_load(f)
 
     if not isinstance(raw, dict):
         raise RecipeError(f"Invalid recipe format in {recipe_path}")
@@ -186,7 +186,7 @@ def load_recipe(recipe_path: str | Path) -> PackageRecipe:
 
 def load_recipe_from_string(content: str) -> PackageRecipe:
     """Load a package recipe from a YAML string."""
-    raw = yaml.safe_load(content)
+    raw = safe_load_yaml(content)
 
     if not isinstance(raw, dict):
         raise RecipeError("Invalid recipe format: expected a YAML mapping.")

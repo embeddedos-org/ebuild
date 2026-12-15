@@ -13,7 +13,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Set
 
-import yaml
+from ebuild.core.config import safe_load_yaml
 
 
 class ProfileError(Exception):
@@ -136,7 +136,7 @@ def load_profile(profile_path: str | Path) -> BuildProfile:
         raise FileNotFoundError(f"Profile file not found: {profile_path}")
 
     with open(profile_path, "r", encoding="utf-8") as f:
-        raw = yaml.safe_load(f)
+        raw = safe_load_yaml(f)
 
     if not isinstance(raw, dict):
         raise ProfileError(f"Invalid profile format in {profile_path}")

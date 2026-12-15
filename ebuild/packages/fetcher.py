@@ -107,12 +107,14 @@ class PackageFetcher:
         if expected.startswith("sha256:"):
             expected = expected[7:]
 
-        sha256 = hashlib.sha256()
         with open(archive_path, "rb") as f:
-            for chunk in iter(lambda: f.read(8192), b""):
-                sha256.update(chunk)
-
-        actual = sha256.hexdigest()
+            if hasattr(hashlib, "file_digest"):
+                actual = hashlib.file_digest(f, "sha256").hexdigest()
+            else:
+                sha256 = hashlib.sha256()
+                for chunk in iter(lambda: f.read(65536), b""):
+                    sha256.update(chunk)
+                actual = sha256.hexdigest()
         if actual != expected:
             raise FetchError(
                 f"Checksum mismatch for {archive_path.name}:\n"

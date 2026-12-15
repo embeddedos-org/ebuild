@@ -22,6 +22,9 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional
 
 
+_NON_ALNUM_RE = re.compile(r"[^a-z0-9]")
+
+
 @dataclass
 class ComponentInfo:
     """Information about a component from the database."""
@@ -59,17 +62,13 @@ class ComponentDB:
 
     def search(self, text: str) -> List[ComponentInfo]:
         """Search for components mentioned in a text string."""
-        found: List[ComponentInfo] = []
-        seen: set = set()
         text_lower = text.lower()
-        for key, info in self._db.items():
-            if key in text_lower and key not in seen:
-                found.append(info)
-                seen.add(key)
-        return found
+        return [
+            info for key, info in self._db.items() if key in text_lower
+        ]
 
     def _normalize(self, part: str) -> str:
-        return re.sub(r'[^a-z0-9]', '', part.lower())
+        return _NON_ALNUM_RE.sub("", part.lower())
 
     def _add(self, part: str, peripheral_type: str, category: str, **kwargs) -> None:
         key = self._normalize(part)

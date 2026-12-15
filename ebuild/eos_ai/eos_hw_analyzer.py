@@ -36,6 +36,11 @@ class MemoryRegion:
     permissions: str = "rx"
 
 
+_FLASH_RE = re.compile(r"(\d+)\s*[mk]b?\s*flash")
+_RAM_RE = re.compile(r"(\d+)\s*[mk]b?\s*(?:sr)?ram")
+_CLOCK_RE = re.compile(r"(\d+)\s*mhz")
+
+
 @dataclass
 class PeripheralInfo:
     """A peripheral identified from the hardware design."""
@@ -363,6 +368,9 @@ class EosHardwareAnalyzer:
         self._kicad_parser = None
         self._eagle_parser = None
         self._llm_client = None
+        self._mcu_keys_by_len = tuple(
+            sorted(self.MCU_DATABASE, key=len, reverse=True)
+        )
 
     @property
     def component_db(self):
@@ -400,7 +408,7 @@ class EosHardwareAnalyzer:
 
         # Match the longest key first: some entries are prefixes of longer,
         # more specific ones ("nrf52" of "nrf52840", "sa110" of "sa1100").
-        for mcu_key in sorted(self.MCU_DATABASE, key=len, reverse=True):
+        for mcu_key in self._mcu_keys_by_len:
             if mcu_key in text:
                 props = self.MCU_DATABASE[mcu_key]
                 profile.mcu = mcu_key.upper()
@@ -414,25 +422,25 @@ class EosHardwareAnalyzer:
         # Detect peripherals
         seen = set()
         for keyword, ptype in self.PERIPHERAL_KEYWORDS.items():
-            if keyword in text and ptype not in seen:
+            if ptype not in seen and keyword in text:
                 profile.peripherals.append(PeripheralInfo(
                     name=ptype.upper(), peripheral_type=ptype
                 ))
                 seen.add(ptype)
 
         # Detect memory sizes
-        flash_match = re.search(r'(\d+)\s*[mk]b?\s*flash', text)
+        flash_match = _FLASH_RE.search(text)
         if flash_match:
             val = int(flash_match.group(1))
             profile.flash_size = val * 1024 if 'k' in text[flash_match.start():flash_match.end()] else val * 1024 * 1024
 
-        ram_match = re.search(r'(\d+)\s*[mk]b?\s*(?:sr)?ram', text)
+        ram_match = _RAM_RE.search(text)
         if ram_match:
             val = int(ram_match.group(1))
             profile.ram_size = val * 1024 if 'k' in text[ram_match.start():ram_match.end()] else val * 1024 * 1024
 
         # Detect clock
-        clock_match = re.search(r'(\d+)\s*mhz', text)
+        clock_match = _CLOCK_RE.search(text)
         if clock_match:
             profile.clock_hz = int(clock_match.group(1)) * 1_000_000
 
@@ -442,6 +450,7 @@ class EosHardwareAnalyzer:
         """Interpret a Bill of Materials with component database lookup."""
         profile = self.interpret_text(bom_text)
         profile.source_files.append("bom")
+        seen_types = {p.peripheral_type for p in profile.peripherals}
 
         for line in bom_text.strip().split('\n'):
             parts = [p.strip() for p in line.split(',')]
@@ -457,7 +466,7 @@ class EosHardwareAnalyzer:
             db_results = self.component_db.search(combined)
             for comp_info in db_results:
                 ptype = comp_info.peripheral_type
-                if not any(p.peripheral_type == ptype for p in profile.peripherals):
+                if ptype not in seen_types:
                     config: Dict[str, Any] = {}
                     if comp_info.i2c_addr >= 0:
                         config["i2c_addr"] = hex(comp_info.i2c_addr)
@@ -469,16 +478,17 @@ class EosHardwareAnalyzer:
                         bus=comp_info.bus,
                         config=config,
                     ))
+                    seen_types.add(ptype)
 
             # Fallback to keyword matching for unrecognized parts
             if not db_results:
                 combined_lower = combined.lower()
                 for keyword, ptype in self.PERIPHERAL_KEYWORDS.items():
-                    if keyword in combined_lower:
-                        if not any(p.peripheral_type == ptype for p in profile.peripherals):
-                            profile.peripherals.append(PeripheralInfo(
-                                name=f"{ref}_{ptype}", peripheral_type=ptype
-                            ))
+                    if ptype not in seen_types and keyword in combined_lower:
+                        profile.peripherals.append(PeripheralInfo(
+                            name=f"{ref}_{ptype}", peripheral_type=ptype
+                        ))
+                        seen_types.add(ptype)
 
         profile.confidence = max(profile.confidence, 0.75)
         return profile
@@ -531,7 +541,7 @@ class EosHardwareAnalyzer:
             # Fallback: keyword match on component value/lib_id
             combined = f"{comp.value} {comp.lib_id} {comp.footprint}".lower()
             for keyword, ptype in self.PERIPHERAL_KEYWORDS.items():
-                if keyword in combined and ptype not in seen_types:
+                if ptype not in seen_types and keyword in combined:
                     profile.peripherals.append(PeripheralInfo(
                         name=f"{comp.reference}_{ptype}", peripheral_type=ptype
                     ))
@@ -610,7 +620,7 @@ class EosHardwareAnalyzer:
 
             combined = f"{comp.value} {comp.deviceset} {comp.library}".lower()
             for keyword, ptype in self.PERIPHERAL_KEYWORDS.items():
-                if keyword in combined and ptype not in seen_types:
+                if ptype not in seen_types and keyword in combined:
                     profile.peripherals.append(PeripheralInfo(
                         name=f"{comp.name}_{ptype}", peripheral_type=ptype
                     ))
@@ -620,7 +630,7 @@ class EosHardwareAnalyzer:
         for net in result.nets:
             net_lower = net.name.lower()
             for keyword, ptype in self.PERIPHERAL_KEYWORDS.items():
-                if keyword in net_lower and ptype not in seen_types:
+                if ptype not in seen_types and keyword in net_lower:
                     profile.peripherals.append(PeripheralInfo(
                         name=net.name, peripheral_type=ptype
                     ))

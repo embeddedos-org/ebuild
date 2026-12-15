@@ -9,7 +9,9 @@ package name and version.
 
 from __future__ import annotations
 
+from functools import lru_cache
 import logging
+import os
 import re
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -51,6 +53,7 @@ def _component_key(component: str) -> _ComponentKey:
     return (0, 0, component)
 
 
+@lru_cache(maxsize=4096)
 def version_sort_key(version: str) -> tuple:
     """Sort key for a package version string.
 
@@ -109,14 +112,22 @@ class PackageRegistry:
         """
         count = 0
         for rank, search_path in enumerate(self._search_paths):
-            for recipe_file in sorted(search_path.glob("*.yaml")):
-                try:
-                    recipe = load_recipe(recipe_file)
-                    self._register(recipe, rank=rank)
-                    count += 1
-                except (RecipeError, FileNotFoundError):
-                    continue
-            for recipe_file in sorted(search_path.glob("*.yml")):
+            yaml_files: List[Path] = []
+            yml_files: List[Path] = []
+            try:
+                with os.scandir(search_path) as it:
+                    for entry in it:
+                        name = entry.name
+                        if name.endswith(".yaml"):
+                            yaml_files.append(Path(entry.path))
+                        elif name.endswith(".yml"):
+                            yml_files.append(Path(entry.path))
+            except OSError:
+                continue
+
+            yaml_files.sort()
+            yml_files.sort()
+            for recipe_file in yaml_files + yml_files:
                 try:
                     recipe = load_recipe(recipe_file)
                     self._register(recipe, rank=rank)
@@ -151,11 +162,11 @@ class PackageRegistry:
             return entry[1] if entry else None
 
         min_rank = min(rank for rank, _ in versions.values())
-        source_versions = {
-            v: r for v, (rank, r) in versions.items() if rank == min_rank
-        }
-        latest_version = sorted(source_versions.keys(), key=version_sort_key)[-1]
-        return source_versions[latest_version]
+        _, latest_recipe = max(
+            ((v, r) for v, (rank, r) in versions.items() if rank == min_rank),
+            key=lambda item: version_sort_key(item[0]),
+        )
+        return latest_recipe
 
     def has(self, name: str, version: Optional[str] = None) -> bool:
         """Check if a recipe exists."""

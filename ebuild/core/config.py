@@ -15,6 +15,13 @@ from typing import Any, Dict, List, Optional
 
 import yaml
 
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+
+
+def safe_load_yaml(stream: Any) -> Any:
+    """Parse YAML safely using the C LibYAML loader when available."""
+    return yaml.load(stream, Loader=_YAML_LOADER)
+
 
 class ConfigError(Exception):
     """Raised when a build configuration is invalid."""
@@ -216,7 +223,7 @@ def load_config(config_path: str | Path) -> ProjectConfig:
 
     try:
         with open(config_path, "r", encoding="utf-8") as f:
-            raw = yaml.safe_load(f)
+            raw = safe_load_yaml(f)
     except yaml.YAMLError as exc:
         raise ConfigError(_format_yaml_error(config_path, exc)) from exc
 
@@ -275,25 +282,20 @@ def load_config(config_path: str | Path) -> ProjectConfig:
 
     targets = [_parse_target(t) for t in raw_targets]
 
-    # Target names must be unique.
-    target_names = [target.name for target in targets]
-    duplicates = {
-        name for name in target_names
-        if target_names.count(name) > 1
-    }
+    # Target names must be unique (single O(T) pass).
+    known_names = set()
+    duplicates = set()
+    for t in targets:
+        if t.name in known_names:
+            duplicates.add(t.name)
+        else:
+            known_names.add(t.name)
 
     if duplicates:
         duplicate_names = ", ".join(sorted(duplicates))
         raise ConfigError(
             f"Found duplicate target name(s): {duplicate_names}"
         )
-
-    # validate dependency references
-    known_names = set()
-    for t in targets:
-        if t.name in known_names:
-            raise ConfigError(f"Duplicate target name '{t.name}'.")
-        known_names.add(t.name)
 
     for t in targets:
         for dep in t.depends:

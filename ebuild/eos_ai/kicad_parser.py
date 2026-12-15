@@ -104,6 +104,21 @@ class KiCadParseResult:
         return result
 
 
+_WS_RE = re.compile(r"[ \t\n\r]+")
+_ATOM_END_RE = re.compile(r"[ \t\n\r()]")
+_PERIPHERAL_NET_PATTERNS = (
+    (re.compile(r"(?i)sda|i2c.*sda"), "I2C_SDA"),
+    (re.compile(r"(?i)scl|i2c.*scl"), "I2C_SCL"),
+    (re.compile(r"(?i)mosi|spi.*mosi"), "SPI_MOSI"),
+    (re.compile(r"(?i)miso|spi.*miso"), "SPI_MISO"),
+    (re.compile(r"(?i)sck|sclk|spi.*clk"), "SPI_SCK"),
+    (re.compile(r"(?i)(?:uart|usart).*tx"), "UART_TX"),
+    (re.compile(r"(?i)(?:uart|usart).*rx"), "UART_RX"),
+    (re.compile(r"(?i)can.*h"), "CAN_H"),
+    (re.compile(r"(?i)can.*l"), "CAN_L"),
+)
+
+
 class SExprParser:
     """Minimal S-expression parser for KiCad file format.
 
@@ -156,30 +171,37 @@ class SExprParser:
     def _parse_string(self) -> str:
         self._pos += 1  # skip opening '"'
         start = self._pos
+        text = self._text
         while self._pos < self._len:
-            ch = self._text[self._pos]
-            if ch == '\\' and self._pos + 1 < self._len:
-                self._pos += 2
-                continue
-            if ch == '"':
-                result = self._text[start:self._pos]
-                self._pos += 1
-                return result
-            self._pos += 1
-        return self._text[start:]
+            quote_idx = text.find('"', self._pos)
+            if quote_idx == -1:
+                self._pos = self._len
+                return text[start:]
+            # Count consecutive preceding backslashes to distinguish \" from \\"
+            bs_count = 0
+            idx = quote_idx - 1
+            while idx >= self._pos and text[idx] == '\\':
+                bs_count += 1
+                idx -= 1
+            if bs_count % 2 == 0:
+                self._pos = quote_idx + 1
+                return text[start:quote_idx]
+            self._pos = quote_idx + 1
+        return text[start:]
 
     def _parse_atom(self) -> str:
         start = self._pos
-        while self._pos < self._len:
-            ch = self._text[self._pos]
-            if ch in ' \t\n\r()':
-                break
-            self._pos += 1
+        m = _ATOM_END_RE.search(self._text, start)
+        if m is None:
+            self._pos = self._len
+            return self._text[start:]
+        self._pos = m.start()
         return self._text[start:self._pos]
 
     def _skip_whitespace(self) -> None:
-        while self._pos < self._len and self._text[self._pos] in ' \t\n\r':
-            self._pos += 1
+        m = _WS_RE.match(self._text, self._pos)
+        if m is not None:
+            self._pos = m.end()
 
 
 def _find_nodes(tree: List, tag: str) -> List[List]:
@@ -352,40 +374,37 @@ class KiCadParser:
     def _extract_nets(self, tree: List, result: KiCadParseResult) -> None:
         """Extract net labels and global labels to build connectivity."""
         net_map: Dict[str, KiCadNet] = {}
+        # Spatial grid (2.0-unit cells) reduces pin-to-label proximity lookup
+        # from O(pins * labels) to O(pins + labels).
+        label_grid: Dict[Tuple[int, int], List[Tuple[str, float, float]]] = {}
 
-        # Find net labels (local)
         for item in tree:
-            if not isinstance(item, list):
+            if not isinstance(item, list) or len(item) < 2:
                 continue
             if item[0] in ("label", "global_label", "hierarchical_label"):
-                if len(item) >= 2:
-                    net_name = str(item[1])
-                    if net_name not in net_map:
-                        net_map[net_name] = KiCadNet(name=net_name)
+                net_name = str(item[1])
+                if net_name not in net_map:
+                    net_map[net_name] = KiCadNet(name=net_name)
+                if net_name:
+                    lx, ly = _get_at(item)
+                    cell = (int(lx // 2.0), int(ly // 2.0))
+                    label_grid.setdefault(cell, []).append((net_name, lx, ly))
 
-        # Match labels to nearby component pins by position proximity
-        label_positions: List[Tuple[str, Tuple[float, float]]] = []
-        for item in tree:
-            if not isinstance(item, list):
-                continue
-            if item[0] in ("label", "global_label", "hierarchical_label"):
-                name = str(item[1]) if len(item) >= 2 else ""
-                pos = _get_at(item)
-                if name:
-                    label_positions.append((name, pos))
-
-        # For each component pin, check if any label is at the same position
+        # For each component pin, check labels in its 3x3 grid neighborhood
         for comp in result.components:
+            comp_ref = comp.reference
             for pin in comp.pins:
-                for label_name, label_pos in label_positions:
-                    dx = abs(pin.position[0] - label_pos[0])
-                    dy = abs(pin.position[1] - label_pos[1])
-                    if dx < 2.0 and dy < 2.0:
-                        pin.net = label_name
-                        if label_name in net_map:
-                            net_map[label_name].pins.append(
-                                (comp.reference, pin.number)
-                            )
+                px, py = pin.position
+                cx, cy = int(px // 2.0), int(py // 2.0)
+                for ox in (-1, 0, 1):
+                    for oy in (-1, 0, 1):
+                        bucket = label_grid.get((cx + ox, cy + oy))
+                        if not bucket:
+                            continue
+                        for label_name, lx, ly in bucket:
+                            if abs(px - lx) < 2.0 and abs(py - ly) < 2.0:
+                                pin.net = label_name
+                                net_map[label_name].pins.append((comp_ref, pin.number))
 
         result.nets = list(net_map.values())
 
@@ -399,21 +418,10 @@ class KiCadParser:
              "SPI_MOSI": ["U1.PA7", "U3.MOSI"]}
         """
         connections: Dict[str, List[str]] = {}
-        peripheral_net_patterns = [
-            (r"(?i)sda|i2c.*sda", "I2C_SDA"),
-            (r"(?i)scl|i2c.*scl", "I2C_SCL"),
-            (r"(?i)mosi|spi.*mosi", "SPI_MOSI"),
-            (r"(?i)miso|spi.*miso", "SPI_MISO"),
-            (r"(?i)sck|sclk|spi.*clk", "SPI_SCK"),
-            (r"(?i)(?:uart|usart).*tx", "UART_TX"),
-            (r"(?i)(?:uart|usart).*rx", "UART_RX"),
-            (r"(?i)can.*h", "CAN_H"),
-            (r"(?i)can.*l", "CAN_L"),
-        ]
 
         for net in result.nets:
-            for pattern, bus_name in peripheral_net_patterns:
-                if re.search(pattern, net.name):
+            for pattern, bus_name in _PERIPHERAL_NET_PATTERNS:
+                if pattern.search(net.name):
                     pin_strs = [f"{ref}.{pin}" for ref, pin in net.pins]
                     if pin_strs:
                         connections.setdefault(bus_name, []).extend(pin_strs)

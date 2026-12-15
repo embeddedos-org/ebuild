@@ -15,6 +15,7 @@ at the same depth.
 
 from __future__ import annotations
 
+import heapq
 import threading
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from typing import Callable, Dict, List, Set, TypeVar
@@ -77,8 +78,13 @@ def run_graph(
         for dep in pending[node]:
             dependents[dep].append(node)
 
-    # Seeding and refilling from `order` keeps dispatch deterministic.
-    ready: List[str] = [n for n in order if not pending[n]]
+    # Seeding and refilling from `order` via a min-heap keeps dispatch
+    # deterministic in O((V + E) log V) without repeated O(V) list scans/pops.
+    pos: Dict[str, int] = {node: idx for idx, node in enumerate(order)}
+    ready_heap: List[tuple[int, str]] = [
+        (pos[n], n) for n in order if not pending[n]
+    ]
+    heapq.heapify(ready_heap)
     results: Dict[str, T] = {}
     failure: BaseException | None = None
     failed_node: str | None = None
@@ -87,9 +93,9 @@ def run_graph(
     with ThreadPoolExecutor(max_workers=jobs) as pool:
         running: Dict[Future, str] = {}
 
-        while (ready or running) and failure is None:
-            while ready and len(running) < jobs:
-                node = ready.pop(0)
+        while (ready_heap or running) and failure is None:
+            while ready_heap and len(running) < jobs:
+                _, node = heapq.heappop(ready_heap)
                 running[pool.submit(task, node)] = node
 
             if not running:
@@ -109,12 +115,10 @@ def run_graph(
 
                 results[node] = value
 
-                freed = []
                 for dependent in dependents[node]:
                     pending[dependent].discard(node)
                     if not pending[dependent]:
-                        freed.append(dependent)
-                ready.extend(sorted(freed, key=order.index))
+                        heapq.heappush(ready_heap, (pos[dependent], dependent))
 
         # A failure stops new work; already-running nodes finish rather than
         # being abandoned mid-build.

@@ -17,6 +17,7 @@ architecture, and product profile to the required source files.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 import tempfile
@@ -841,26 +842,29 @@ class EosProjectGenerator:
         # Always keep root-level build files
         keep_files.update(["CMakeLists.txt", "README.md"])
 
-        # Walk repo and remove files not in the keep set
-        for item in sorted(repo.rglob("*")):
-            if item.name == ".git" or ".git" in item.parts:
-                continue
-
-            rel = item.relative_to(repo).as_posix()
-
-            if item.is_file():
+        # Walk repo pruning .git early so we never traverse git object packs
+        repo_str = str(repo)
+        visited_dirs: List[str] = []
+        for dirpath, dirnames, filenames in os.walk(repo_str, topdown=True):
+            dirnames[:] = [d for d in dirnames if d != ".git"]
+            rel_dir = os.path.relpath(dirpath, repo_str).replace(os.sep, "/")
+            if rel_dir != ".":
+                visited_dirs.append(dirpath)
+                if any(rel_dir == d or rel_dir.startswith(d + "/") for d in keep_dirs):
+                    continue
+            for fname in filenames:
+                rel = fname if rel_dir == "." else f"{rel_dir}/{fname}"
                 if rel in keep_files:
                     continue
-                if any(rel.startswith(d + "/") or rel == d for d in keep_dirs):
-                    continue
-                item.unlink()
+                os.unlink(os.path.join(dirpath, fname))
 
-        # Remove empty directories
-        for item in sorted(repo.rglob("*"), reverse=True):
-            if item.name == ".git" or ".git" in item.parts:
-                continue
-            if item.is_dir() and not any(item.iterdir()):
-                item.rmdir()
+        # Remove empty directories bottom-up without re-walking .git
+        for dpath in reversed(visited_dirs):
+            try:
+                if not any(os.scandir(dpath)):
+                    os.rmdir(dpath)
+            except OSError:
+                pass
 
         # Stage + commit
         subprocess.run(
