@@ -682,7 +682,9 @@ def _write_sdk_files(target, info, output_dir, profile=None, toolchain_ok=True):
         ld.append("  .rodata :     { *(.rodata*) } > FLASH")
         ld.append("  .data :       { *(.data*) } > SRAM AT> FLASH")
         ld.append("  .bss :        { *(.bss*) *(COMMON) } > SRAM")
-        ld.append("  ._stack :     { . = ALIGN(8); _estack = .; } > SRAM")
+        # Cortex-M stacks are full-descending from the initial SP, so it must
+        # be the top of SRAM, not the end of .bss (the stack grew into .bss).
+        ld.append("  _estack = ORIGIN(SRAM) + LENGTH(SRAM);")
         ld.append("}")
         with open(os.path.join(eboot_dir, "eboot_" + target + ".ld"), "w") as f:
             f.write("\n".join(ld) + "\n")
