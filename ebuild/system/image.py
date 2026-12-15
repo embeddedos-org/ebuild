@@ -31,6 +31,10 @@ _TARGET_EXEC_DIRS = frozenset({
     "etc/init.d", "etc/rc.d", "etc/network/if-up.d", "etc/network/if-down.d",
 })
 
+#: Files in a Linux rootfs only root may read: they hold password hashes.
+#: Synthesising 0644 for them on Windows shipped /etc/shadow world-readable.
+_TARGET_PRIVATE_FILES = frozenset({"etc/shadow", "etc/gshadow"})
+
 
 def _target_member(member: tarfile.TarInfo) -> tarfile.TarInfo:
     """Normalise one archive member for the Linux target.
@@ -62,9 +66,11 @@ def _target_member(member: tarfile.TarInfo) -> tarfile.TarInfo:
     # arcname is ".", so names arrive as "./etc/init.d/rcS". Strip exactly
     # that prefix: lstrip("./") strips *characters*, so "./.bin/data"
     # became "bin/data" and a hidden directory matched the exec list.
-    parent = posixpath.dirname(member.name)
-    if parent.startswith("./"):
-        parent = parent[2:]
+    name = member.name[2:] if member.name.startswith("./") else member.name
+    if name in _TARGET_PRIVATE_FILES:
+        member.mode = 0o600
+        return member
+    parent = posixpath.dirname(name)
     member.mode = 0o755 if parent in _TARGET_EXEC_DIRS else 0o644
     return member
 
