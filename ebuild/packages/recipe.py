@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import re
 
@@ -261,6 +261,17 @@ def _safe_load_recipe(stream: Any) -> Any:
     Raises:
         yaml.YAMLError: If the stream is not valid YAML.
     """
+    raw, node = _safe_load_with_node(stream)
+    _restore_numeric_version(raw, node)
+    return raw
+
+
+def _safe_load_with_node(stream: Any) -> Tuple[Any, Any]:
+    """``yaml.safe_load()``, also returning the node tree it constructed from.
+
+    Raises:
+        yaml.YAMLError: If the stream is not valid YAML.
+    """
     # The same steps safe_load() takes, keeping the node it constructs from.
     loader = yaml.SafeLoader(stream)
     try:
@@ -268,7 +279,15 @@ def _safe_load_recipe(stream: Any) -> Any:
         raw = None if node is None else loader.construct_document(node)
     finally:
         loader.dispose()
+    return raw, node
 
+
+def _restore_numeric_version(raw: Any, node: Any) -> None:
+    """Set ``raw["version"]`` to its source text if it was an unquoted number.
+
+    ``raw`` is a mapping constructed from ``node``; anything else is left
+    alone, as is a quoted, null or non-numeric version.
+    """
     if isinstance(raw, dict) and isinstance(node, yaml.MappingNode):
         # The last "version" pair is the one the dict holds: a later
         # duplicate key overrides an earlier one, and construction has
@@ -287,7 +306,6 @@ def _safe_load_recipe(stream: Any) -> Any:
             and version_nodes[-1].tag in _YAML_NUMBER_TAGS
         ):
             raw["version"] = version_nodes[-1].value
-    return raw
 
 
 def load_recipe(recipe_path: str | Path) -> PackageRecipe:
