@@ -364,7 +364,14 @@ def _boot_qemu(arch: str, kernel: Path, initramfs: Path,
         )
         lines = result.stdout.splitlines() + result.stderr.splitlines()
     except subprocess.TimeoutExpired as e:
-        lines = (e.stdout or "").splitlines() if isinstance(e.stdout, str) else []
+        # A guest that never powers off ends here, and what it printed is the
+        # only record of how far it got. On POSIX the partial output is bytes
+        # even with text=True; only the Windows path re-collects it as str.
+        lines = []
+        for captured in (e.stdout, e.stderr):
+            if isinstance(captured, bytes):
+                captured = captured.decode("utf-8", errors="replace")
+            lines += (captured or "").splitlines()
     except FileNotFoundError:
         log.error(f"  {cfg['bin']} not found. Install QEMU.")
         return []
