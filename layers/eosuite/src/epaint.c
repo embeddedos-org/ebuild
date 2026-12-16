@@ -5,6 +5,7 @@
 /* epaint.c - ePaint: Lightweight terminal ASCII art drawing tool */
 #include "eosuite.h"
 #include "platform.h"
+#include "trim_nl.h"
 
 #define CANVAS_W 60
 #define CANVAS_H 20
@@ -233,8 +234,7 @@ static void paint_save(void) {
     fflush(stdout);
 
     if (fgets(filename, sizeof(filename), stdin) == NULL) { term_hide_cursor(); return; }
-    size_t len = strlen(filename);
-    if (len > 0 && filename[len - 1] == '\n') filename[len - 1] = '\0';
+    trim_nl(filename);
     if (strlen(filename) == 0) { term_hide_cursor(); return; }
 
     FILE *f = fopen(filename, "w");
@@ -274,8 +274,7 @@ static void paint_load(void) {
     fflush(stdout);
 
     if (fgets(filename, sizeof(filename), stdin) == NULL) { term_hide_cursor(); return; }
-    size_t len = strlen(filename);
-    if (len > 0 && filename[len - 1] == '\n') filename[len - 1] = '\0';
+    trim_nl(filename);
     if (strlen(filename) == 0) { term_hide_cursor(); return; }
 
     FILE *f = fopen(filename, "r");

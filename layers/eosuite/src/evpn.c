@@ -5,11 +5,7 @@
 /* evpn.c - eVPN: Lightweight VPN connection manager */
 #include "eosuite.h"
 #include "platform.h"
-
-static void trim_nl(char *s) {
-    size_t len = strlen(s);
-    if (len > 0 && s[len - 1] == '\n') s[len - 1] = '\0';
-}
+#include "trim_nl.h"
 
 static void vpn_status(void) {
     char input[MAX_INPUT_LEN];

@@ -5,11 +5,7 @@
 /* econverter.c - eConverter: Lightweight file format converter */
 #include "eosuite.h"
 #include "platform.h"
-
-static void trim_nl(char *s) {
-    size_t len = strlen(s);
-    if (len > 0 && s[len - 1] == '\n') s[len - 1] = '\0';
-}
+#include "trim_nl.h"
 
 static void convert_image(void) {
     char input_file[MAX_PATH_LEN], output_file[MAX_PATH_LEN];

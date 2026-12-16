@@ -5,11 +5,7 @@
 /* eplay.c - ePlay: Lightweight media player (audio/video via system players) */
 #include "eosuite.h"
 #include "platform.h"
-
-static void trim_nl(char *s) {
-    size_t len = strlen(s);
-    if (len > 0 && s[len - 1] == '\n') s[len - 1] = '\0';
-}
+#include "trim_nl.h"
 
 static void play_file(const char *filepath) {
     char cmd[MAX_PATH_LEN * 2];

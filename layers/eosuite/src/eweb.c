@@ -5,6 +5,7 @@
 /* eweb.c - eWeb: Lightweight terminal web browser */
 #include "eosuite.h"
 #include "platform.h"
+#include "trim_nl.h"
 #include <ctype.h>
 
 #ifdef _WIN32
@@ -250,7 +251,7 @@ void run_eweb(void) {
                 printf("  URL: ");
                 fflush(stdout);
                 if (fgets(url, sizeof(url), stdin) == NULL) { url[0] = '\0'; continue; }
-                { size_t l = strlen(url); if (l > 0 && url[l-1] == '\n') url[l-1] = '\0'; }
+                trim_nl(url);
                 break;
             case 0:
                 free(raw_html); free(page_text);
@@ -296,7 +297,7 @@ void run_eweb(void) {
             fflush(stdout);
 
             if (fgets(input, sizeof(input), stdin) == NULL) { page_loaded = 0; break; }
-            { size_t l = strlen(input); if (l > 0 && input[l-1] == '\n') input[l-1] = '\0'; }
+            trim_nl(input);
 
             if (strcmp(input, "q") == 0) {
                 free(raw_html); free(page_text);
@@ -310,8 +311,7 @@ void run_eweb(void) {
                 printf("  URL: ");
                 fflush(stdout);
                 if (fgets(url, sizeof(url), stdin)) {
-                    size_t l = strlen(url);
-                    if (l > 0 && url[l-1] == '\n') url[l-1] = '\0';
+                    trim_nl(url);
                     if (strncmp(url, "http", 4) != 0) {
                         char tmp[EWEB_MAX_URL];
                         snprintf(tmp, sizeof(tmp), "https://%s", url);
@@ -330,8 +330,7 @@ void run_eweb(void) {
                 fflush(stdout);
                 char fname[MAX_PATH_LEN];
                 if (fgets(fname, sizeof(fname), stdin)) {
-                    size_t l = strlen(fname);
-                    if (l > 0 && fname[l-1] == '\n') fname[l-1] = '\0';
+                    trim_nl(fname);
                     if (strlen(fname) > 0) {
                         FILE *sf = fopen(fname, "w");
                         if (sf) {
