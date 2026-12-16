@@ -22,9 +22,31 @@ static void clear_buffer(void) {
     memset(lines, 0, sizeof(lines));
 }
 
+/* Whether load_file() can hold every byte of f: saving writes back only what
+ * was loaded, so a file that does not fit must not be opened for editing. */
+static int file_fits(FILE *f) {
+    int c, previous = 0, column = 0, count = 0;
+    while ((c = fgetc(f)) != EOF) {
+        if (column == 0 && ++count > MAX_LINES) return 0;
+        if (c == '\0') return 0;
+        /* load_file() ends a line at '\r', so it may only stand before '\n'. */
+        if (previous == '\r' && c != '\n') return 0;
+        previous = c;
+        if (c == '\n') column = 0;
+        else if (++column > MAX_LINE_LEN - 2) return 0;
+    }
+    /* A pipe cannot be read a second time. */
+    return previous != '\r' && fseek(f, 0, SEEK_SET) == 0;
+}
+
+/* Returns 1 when loaded, 0 when it cannot be opened, -1 when it does not fit. */
 static int load_file(const char *path) {
     FILE *f = fopen(path, "r");
     if (!f) return 0;
+    if (!file_fits(f)) {
+        fclose(f);
+        return -1;
+    }
 
     line_count = 0;
     while (line_count < MAX_LINES && fgets(lines[line_count], MAX_LINE_LEN, f)) {
@@ -192,9 +214,14 @@ void run_notepad(void) {
             if (!fgets(path, sizeof(path), stdin)) continue;
             path[strcspn(path, "\r\n")] = '\0';
             if (strlen(path) == 0) continue;
-            if (load_file(path)) {
+            int loaded = load_file(path);
+            if (loaded > 0) {
                 term_set_color(COLOR_GREEN, COLOR_BLACK);
                 printf("  Loaded: %s (%d lines)\n", path, line_count);
+            } else if (loaded < 0) {
+                term_set_color(COLOR_RED, COLOR_BLACK);
+                printf("  Not a text file of at most %d lines of %d characters!\n",
+                       MAX_LINES, MAX_LINE_LEN - 2);
             } else {
                 term_set_color(COLOR_RED, COLOR_BLACK);
                 printf("  Error opening file!\n");
