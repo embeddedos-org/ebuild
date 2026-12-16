@@ -20,7 +20,7 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import click
 import yaml
@@ -133,7 +133,9 @@ def build_sim_image(eos_root: Path, spec: Dict, app: Dict[str, List[Any]],
     # The target's defines reach its own sources only, as in `ebuild build`;
     # the kernel is configured by the sim target.
     app_defines = [f"-D{d}" for d in app.get("defines", [])]
-    sources = [(eos_root / s, []) for s in spec["sources"]]
+    sources: List[Tuple[Path, List[str]]] = [
+        (eos_root / s, []) for s in spec["sources"]
+    ]
     sources += [(s, app_defines) for s in app["sources"]]
     objects: List[str] = []
     for index, (src, defines) in enumerate(sources):
