@@ -5,6 +5,23 @@
 #include "eosuite.h"
 #include "platform.h"
 
+/*
+ * The bytes a key from key_read() sends to the device; returns their number.
+ * The arrow keys have codes above 255 and go out as VT100 sequences. Other
+ * special keys are reported as 0 and send nothing.
+ */
+static int key_bytes(int key, unsigned char bytes[3]) {
+    const char *arrows = "ABDC";   /* KEY_UP, KEY_DOWN, KEY_LEFT, KEY_RIGHT */
+    if (key >= KEY_UP && key <= KEY_RIGHT) {
+        bytes[0] = KEY_ESCAPE;
+        bytes[1] = '[';
+        bytes[2] = (unsigned char)arrows[key - KEY_UP];
+        return 3;
+    }
+    bytes[0] = (unsigned char)key;
+    return key > 0 ? 1 : 0;
+}
+
 #ifdef _WIN32
 
 static void list_com_ports(void) {
@@ -102,9 +119,10 @@ static void connect_serial(void) {
         if (key_available()) {
             int k = key_read();
             if (k == 29) break; /* Ctrl+] = ASCII 29 */
-            unsigned char tx = (unsigned char)k;
+            unsigned char tx[3];
+            int count = key_bytes(k, tx);
             DWORD written;
-            WriteFile(hSerial, &tx, 1, &written, NULL);
+            if (count > 0) WriteFile(hSerial, tx, count, &written, NULL);
         }
 
         SLEEP_MS(1);
@@ -247,8 +265,9 @@ static void connect_serial(void) {
         if (key_available()) {
             int k = key_read();
             if (k == 29) break; /* Ctrl+] */
-            unsigned char tx = (unsigned char)k;
-            write(fd, &tx, 1);
+            unsigned char tx[3];
+            int count = key_bytes(k, tx);
+            if (count > 0) write(fd, tx, count);
         }
 
         SLEEP_MS(1);
