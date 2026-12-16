@@ -61,6 +61,19 @@ def write_target_text(path: Path, content: str, mode: int = TARGET_FILE_MODE) ->
     set_target_mode(path, mode)
 
 
+def make_target_dir(path: Path) -> None:
+    """Create *path* and any missing parents with the target directory mode.
+
+    ``mkdir(parents=True)`` alone leaves every directory it creates at the
+    build host's umask. A directory that already exists keeps its mode.
+    """
+    if path.is_dir():
+        return
+    make_target_dir(path.parent)
+    path.mkdir()
+    set_target_mode(path, TARGET_DIR_MODE)
+
+
 FHS_DIRS = [
     "bin", "sbin", "usr/bin", "usr/sbin", "usr/lib",
     "etc", "etc/init.d", "etc/network",
@@ -177,7 +190,7 @@ class RootfsBuilder:
                 "::shutdown:/bin/umount -a -r\n"
             )
         elif init_system == "systemd":
-            (self.rootfs_dir / "etc" / "systemd").mkdir(parents=True, exist_ok=True)
+            make_target_dir(self.rootfs_dir / "etc" / "systemd")
 
         # Create rcS init script
         rcs = self.rootfs_dir / "etc" / "init.d" / "rcS"
@@ -301,7 +314,7 @@ class RootfsBuilder:
         self._write_account_file("group", "".join(group_lines))
         self._write_account_file("shadow", "".join(shadow_lines))
         for home_dir in home_dirs:
-            home_dir.mkdir(parents=True, exist_ok=True)
+            make_target_dir(home_dir)
 
     def configure_network(self, hostname: str = "eos") -> None:
         """Create basic network configuration."""
