@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import filecmp
+import io
 import re
 import subprocess
 import sys
@@ -114,6 +115,11 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list", action="store_true", help="list every drifted file")
     args = parser.parse_args()
+
+    # The report uses characters that a legacy code page, the default for a
+    # pipe on Windows, cannot encode. Print "?" for those, do not crash.
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(errors="replace")
 
     failed = False
 
