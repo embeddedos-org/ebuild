@@ -2770,7 +2770,13 @@ def test(
         # Captured rather than inherited, because the exit status alone cannot
         # distinguish "every test passed" from "there were no tests". The
         # output is echoed below so the terminal reads as it did before.
-        result = subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True)
+        #
+        # A test may print any byte. Strict decoding lost the whole output on
+        # the first one the locale does not define; escape it instead.
+        result = subprocess.run(
+            argv, cwd=str(cwd), capture_output=True, text=True,
+            errors="backslashreplace",
+        )
     except FileNotFoundError:
         log.error(
             f"{name} is not installed or not on PATH, so the tests cannot be "
