@@ -39,7 +39,13 @@ from pathlib import Path
 def run(cmd, cwd):
     """Run cmd, return (returncode, elapsed_seconds, tail_of_output)."""
     start = time.monotonic()
-    proc = subprocess.run(cmd, check=False, cwd=cwd, capture_output=True, text=True)
+    try:
+        # UTF-8 with replacement: ebuild prints dashes and marks that the
+        # host's code page may not be able to decode.
+        proc = subprocess.run(cmd, check=False, cwd=cwd, capture_output=True,
+                              encoding="utf-8", errors="replace")
+    except OSError as exc:
+        return 127, time.monotonic() - start, f"cannot run {cmd[0]}: {exc}"
     elapsed = time.monotonic() - start
     out = (proc.stdout + proc.stderr).strip().splitlines()
     tail = "\n".join(out[-3:]) if out else ""
