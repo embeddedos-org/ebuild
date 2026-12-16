@@ -18,7 +18,7 @@ import stat
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 
 import click
 
@@ -103,6 +103,35 @@ def _find_repos(workspace: Path) -> Dict[str, Path]:
                     break
 
     return found
+
+
+class _BuildItem(NamedTuple):
+    """One CMake build of an EoS repo, or of the C SDK inside a Go one."""
+
+    label: str
+    repo_dir: Path
+    flags: str
+    subdir: Optional[str]
+
+
+def _build_plan(repos: Dict[str, Path], with_tests: bool = False) -> List[_BuildItem]:
+    """What to build from *repos*, in order.
+
+    A Go repo contributes only its C SDK; one without an SDK is left out.
+    """
+    plan: List[_BuildItem] = []
+    for name, repo_dir in repos.items():
+        cfg = REPOS.get(name, {})
+        if cfg.get("lang", "c") == "go":
+            sdk_subdir = cfg.get("sdk_subdir")
+            if sdk_subdir:
+                plan.append(_BuildItem(f"{name} C SDK", repo_dir, "", sdk_subdir))
+            continue
+        flags = cfg.get("cmake_flag", "")
+        if with_tests:
+            flags = flags.replace("=OFF", "=ON")
+        plan.append(_BuildItem(name, repo_dir, flags, None))
+    return plan
 
 
 def _cmake_build(repo_dir: Path, build_dir: Path, extra_flags: str,
@@ -441,34 +470,15 @@ def register_commands(cli_group: click.Group) -> None:
 
         # Build each repo
         built = 0
-        for name, repo_dir in repos.items():
-            cfg = REPOS.get(name, {})
-            lang = cfg.get("lang", "c")
-
-            if lang == "go":
-                # Build C SDK subdirectory
-                sdk_sub = cfg.get("sdk_subdir")
-                if sdk_sub:
-                    log.step(f"Building {name} C SDK...")
-                    ok = _cmake_build(repo_dir, build_path, "", log, subdir=sdk_sub)
-                    if ok:
-                        log.success(f"  {name} C SDK ✓")
-                        built += 1
-                    else:
-                        log.warning(f"  {name} C SDK — skipped")
-                continue
-
-            flags = cfg.get("cmake_flag", "")
-            if with_tests:
-                flags = flags.replace("=OFF", "=ON")
-
-            log.step(f"Building {name}...")
-            ok = _cmake_build(repo_dir, build_path, flags, log)
-            if ok:
-                log.success(f"  {name} ✓")
+        for item in _build_plan(repos, with_tests=with_tests):
+            log.step(f"Building {item.label}...")
+            if _cmake_build(item.repo_dir, build_path, item.flags, log, subdir=item.subdir):
+                log.success(f"  {item.label} ✓")
                 built += 1
+            elif item.subdir:
+                log.warning(f"  {item.label} — skipped")
             else:
-                log.warning(f"  {name} — build failed, continuing")
+                log.warning(f"  {item.label} — build failed, continuing")
 
         log.info(f"Built {built}/{len(repos)} packages")
 
@@ -540,20 +550,9 @@ def register_commands(cli_group: click.Group) -> None:
             build_path.mkdir(parents=True, exist_ok=True)
 
             built = 0
-            for name, repo_dir in repos.items():
-                cfg = REPOS.get(name, {})
-                lang = cfg.get("lang", "c")
-
-                if lang == "go":
-                    sdk_sub = cfg.get("sdk_subdir")
-                    if sdk_sub:
-                        log.step(f"Building {name} C SDK...")
-                        if _cmake_build(repo_dir, build_path, "", log, subdir=sdk_sub):
-                            built += 1
-                    continue
-
-                log.step(f"Building {name}...")
-                if _cmake_build(repo_dir, build_path, cfg.get("cmake_flag", ""), log):
+            for item in _build_plan(repos):
+                log.step(f"Building {item.label}...")
+                if _cmake_build(item.repo_dir, build_path, item.flags, log, subdir=item.subdir):
                     built += 1
 
             libs = _collect_libraries(build_path, repos)
