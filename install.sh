@@ -48,7 +48,7 @@ else
     exit 1
 fi
 
-if $PIP install -e "$SCRIPT_DIR" --quiet 2>/dev/null; then
+if "$PIP" install -e "$SCRIPT_DIR" --quiet 2>/dev/null; then
     ok "Python package installed successfully"
 else
     err "Python package failed to install. Try running \"$PIP install -e '$SCRIPT_DIR'\" manually"
