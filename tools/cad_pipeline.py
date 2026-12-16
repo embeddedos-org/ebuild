@@ -226,9 +226,10 @@ def gen_linker_script(board: BoardDef) -> str:
         f"_stack_size = {stack_size:#x};",
         f"",
         f"SECTIONS {{",
-        f"    . = ORIGIN(RAM_LPDDR4) + 0x00080000;  /* kernel load offset */",
-        f"",
-        f"    .text : {{",
+        # The offset is .text's own address: after "> REGION", ld places a
+        # section at the next free address of the region and ignores ". =".
+        f"    /* kernel load offset */",
+        f"    .text (ORIGIN(RAM_LPDDR4) + 0x00080000) : {{",
         f"        KEEP(*(.text.boot))",
         f"        *(.text*)",
         f"        *(.rodata*)",
