@@ -53,6 +53,9 @@ $PYTHON -m PyInstaller \
     --hidden-import gui.apps.etunnel --hidden-import gui.apps.evirustower \
     --hidden-import gui.apps.snake --hidden-import gui.apps.ssh_client \
     --hidden-import gui.apps.serial_term --hidden-import gui.apps.session_manager \
+    --hidden-import gui.apps.evnc --hidden-import gui.apps.eclock \
+    --hidden-import gui.apps.tetris --hidden-import gui.apps.minesweeper \
+    --hidden-import gui.apps.dice --hidden-import gui.apps.chess \
     --hidden-import pypdf --hidden-import PIL --hidden-import docx \
     --noconfirm \
     EoSuite_GUI.py
