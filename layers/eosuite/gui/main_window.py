@@ -456,6 +456,7 @@ class MainWindow:
             "eFTP": ("gui.apps.eftp", "EFTP"),
             "eTunnel": ("gui.apps.etunnel", "ETunnel"),
             "eVirusTowerClient": ("gui.apps.evirustower", "EVirusTower"),
+            "eVNC": ("gui.apps.evnc", "EVnc"),
             "Snake": ("gui.apps.snake", "SnakeGame"),
             "eClock": ("gui.apps.eclock", "EClock"),
             "Tetris": ("gui.apps.tetris", "Tetris"),
