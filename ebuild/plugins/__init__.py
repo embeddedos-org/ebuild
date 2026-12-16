@@ -74,46 +74,35 @@ def get_plugins() -> List[PluginBase]:
     return list(_loaded_plugins)
 
 
-def notify_pre_build(context) -> None:
-    """Notify all plugins of a pre-build event."""
+def _call_hook(hook: str, *args: Any) -> None:
+    """Call *hook* on every plugin, so that one failing does not stop the rest."""
     for plugin in _loaded_plugins:
         try:
-            plugin.on_pre_build(context)
+            getattr(plugin, hook)(*args)
         except Exception as exc:
-            logger.warning("Plugin '%s' on_pre_build failed: %s", plugin.name, exc)
+            logger.warning("Plugin '%s' %s failed: %s", plugin.name, hook, exc)
+
+
+def notify_pre_build(context) -> None:
+    """Notify all plugins of a pre-build event."""
+    _call_hook("on_pre_build", context)
 
 
 def notify_post_build(context, result) -> None:
     """Notify all plugins of a post-build event."""
-    for plugin in _loaded_plugins:
-        try:
-            plugin.on_post_build(context, result)
-        except Exception as exc:
-            logger.warning("Plugin '%s' on_post_build failed: %s", plugin.name, exc)
+    _call_hook("on_post_build", context, result)
 
 
 def notify_package_resolve(package_name: str, version: str) -> None:
     """Notify all plugins of a package resolution event."""
-    for plugin in _loaded_plugins:
-        try:
-            plugin.on_package_resolve(package_name, version)
-        except Exception as exc:
-            logger.warning("Plugin '%s' on_package_resolve failed: %s", plugin.name, exc)
+    _call_hook("on_package_resolve", package_name, version)
 
 
 def notify_hardware_analyze(profile) -> None:
     """Notify all plugins of a hardware analysis event."""
-    for plugin in _loaded_plugins:
-        try:
-            plugin.on_hardware_analyze(profile)
-        except Exception as exc:
-            logger.warning("Plugin '%s' on_hardware_analyze failed: %s", plugin.name, exc)
+    _call_hook("on_hardware_analyze", profile)
 
 
 def register_plugin_commands(cli) -> None:
     """Let all plugins register custom CLI commands."""
-    for plugin in _loaded_plugins:
-        try:
-            plugin.register_commands(cli)
-        except Exception as exc:
-            logger.warning("Plugin '%s' register_commands failed: %s", plugin.name, exc)
+    _call_hook("register_commands", cli)
