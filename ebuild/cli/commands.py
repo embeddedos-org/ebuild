@@ -360,6 +360,17 @@ def _cached_repo_libraries(root: Path) -> Tuple[List[Path], List[str]]:
     return lib_dirs, libraries
 
 
+def _expire_cached_libraries(root: Path) -> None:
+    """Make the next build relink a repo's libraries after its sources moved.
+
+    ``_cached_repo_libraries`` reuses any archives it finds, so without this a
+    project compiled against the new headers and linked the old code. Only
+    the archives go: the object files stay, and CMake rebuilds what changed.
+    """
+    for archive in (root / _REPO_BUILD_DIRNAME).rglob("*.a"):
+        archive.unlink()
+
+
 def _detect_libraries(lib_dir: Path, pkg_name: str) -> List[str]:
     """Detect installed library names from a lib/ directory."""
     if not lib_dir.exists():
@@ -2433,6 +2444,7 @@ def setup(
         eos_dir = mgr.setup("eos", url=eos_url, branch=eos_branch, path=eos_path)
         log.success(f"  eos: {eos_dir}")
         if eos_cached:
+            _expire_cached_libraries(eos_dir)
             _warn_cached_repo(log, "eos", eos_dir)
 
         log.step("Setting up eboot...")
@@ -2440,6 +2452,7 @@ def setup(
         eboot_dir = mgr.setup("eboot", url=eboot_url, branch=eboot_branch, path=eboot_path)
         log.success(f"  eboot: {eboot_dir}")
         if eboot_cached:
+            _expire_cached_libraries(eboot_dir)
             _warn_cached_repo(log, "eboot", eboot_dir)
 
         log.success("Setup complete. Repos are ready.")
@@ -2491,6 +2504,7 @@ def repos_update(log: Logger, repo_name: Optional[str]) -> None:
 
     for name, result in results.items():
         if "updated" in result:
+            _expire_cached_libraries(mgr.cache_dir / name)
             log.success(f"  {name}: {result}")
         elif "failed" in result:
             log.error(f"  {name}: {result}")
