@@ -498,8 +498,12 @@ def _write_sdk_files(target, info, output_dir, profile=None, toolchain_ok=True):
     # toolchain.cmake — NO f-strings, use concatenation
     tc = []
     tc.append("# EoS SDK Toolchain for " + triplet)
-    tc.append("set(CMAKE_SYSTEM_NAME Linux)")
+    bare_metal = "-none-" in triplet
+    tc.append("set(CMAKE_SYSTEM_NAME " + ("Generic" if bare_metal else "Linux") + ")")
     tc.append("set(CMAKE_SYSTEM_PROCESSOR " + arch + ")")
+    if bare_metal:
+        # There is no startup code or libc to link CMake's compiler check with.
+        tc.append("set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)")
     tc.append("set(CMAKE_C_COMPILER " + triplet + "-gcc)")
     tc.append("set(CMAKE_CXX_COMPILER " + triplet + "-g++)")
     tc.append("set(CMAKE_SYSROOT ${CMAKE_CURRENT_LIST_DIR}/sysroot)")
