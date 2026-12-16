@@ -60,7 +60,9 @@ class MainWindow:
         self.status_right = ttk.Label(self.status_frame, text="Dark Theme  ", style="Status.TLabel")
         self.status_right.pack(side=tk.RIGHT, padx=4, pady=2)
 
-        self.home_tab = HomeTab(self.notebook, self)
+        # Tabs are children of the frame around the notebook, not of the
+        # notebook: Tk then lets the split view's notebooks manage them too.
+        self.home_tab = HomeTab(self.content, self)
         self.notebook.add(self.home_tab, text="🏠 Home")
 
         self.session_mgr = None
@@ -186,11 +188,16 @@ class MainWindow:
         except Exception:
             pass
 
+    def _add_tab(self, tab, text):
+        """Show a new tab, in the active pane when the view is split."""
+        notebook = self.split_mgr.get_active_notebook()
+        notebook.add(tab, text=text)
+        notebook.select(tab)
+
     def start_local_terminal(self):
         from gui.terminal_tab import TerminalTab
-        tab = TerminalTab(self.notebook, self)
-        self.notebook.add(tab, text="💻 Terminal")
-        self.notebook.select(tab)
+        tab = TerminalTab(self.content, self)
+        self._add_tab(tab, "💻 Terminal")
         self.set_status("Local terminal started")
 
     def new_session(self):
@@ -206,10 +213,9 @@ class MainWindow:
             self.start_local_terminal()
             return
         from gui.terminal_tab import TerminalTab
-        tab = TerminalTab(self.notebook, self, command=connection_str)
+        tab = TerminalTab(self.content, self, command=connection_str)
         display = name or connection_str
-        self.notebook.add(tab, text=f"🔐 {display}")
-        self.notebook.select(tab)
+        self._add_tab(tab, f"🔐 {display}")
         self.set_status(f"Connected: {display}")
 
     def recover_sessions(self):
@@ -241,18 +247,18 @@ class MainWindow:
         # Check if tab with this title already exists — focus it instead
         # Use stripped comparison to handle emoji rendering differences
         title_key = title.strip()
-        for tab_id in self.notebook.tabs():
-            existing = self.notebook.tab(tab_id, "text").strip()
-            if existing == title_key or existing.endswith(title_key.lstrip("\U0001f000-\U0001ffff ")):
-                self.notebook.select(tab_id)
-                self.set_status(f"Focused: {title}")
-                return
+        for notebook in [self.notebook] + self.split_mgr.notebooks:
+            for tab_id in notebook.tabs():
+                existing = notebook.tab(tab_id, "text").strip()
+                if existing == title_key or existing.endswith(title_key.lstrip("\U0001f000-\U0001ffff ")):
+                    notebook.select(tab_id)
+                    self.set_status(f"Focused: {title}")
+                    return
         import importlib
         mod = importlib.import_module(module_path)
         cls = getattr(mod, class_name)
-        tab = cls(self.notebook, self)
-        self.notebook.add(tab, text=title)
-        self.notebook.select(tab)
+        tab = cls(self.content, self)
+        self._add_tab(tab, title)
         self.set_status(f"Opened {title}")
 
     def open_ecal(self):
@@ -468,9 +474,8 @@ class MainWindow:
                 import importlib
                 mod = importlib.import_module(mod_path)
                 cls = getattr(mod, cls_name)
-                tab = cls(self.notebook, self)
-                self.notebook.add(tab, text=f"{text} (2)")
-                self.notebook.select(tab)
+                tab = cls(self.content, self)
+                self._add_tab(tab, f"{text} (2)")
                 return
 
     def _toggle_fullscreen(self):

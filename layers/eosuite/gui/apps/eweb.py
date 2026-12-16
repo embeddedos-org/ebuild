@@ -418,9 +418,8 @@ class EWeb(ttk.Frame):
         url = self.url_var.get().strip()
         if not url or url == "https://":
             return
-        new_tab = EWeb(self.app.notebook, self.app)
-        self.app.notebook.add(new_tab, text=f"🌐 eWeb (2)")
-        self.app.notebook.select(new_tab)
+        new_tab = EWeb(self.app.content, self.app)
+        self.app._add_tab(new_tab, "🌐 eWeb (2)")
         new_tab.url_var.set(url)
         new_tab._navigate()
 

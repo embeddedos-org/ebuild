@@ -98,7 +98,10 @@ class SplitManager:
         try:
             focused = self.parent.focus_get()
             for nb in self.notebooks:
-                if focused and str(focused).startswith(str(nb)):
+                # Tabs are not children of their notebook, so compare with
+                # the tab it shows as well.
+                shown = (str(nb), nb.select())
+                if focused and any(w and f"{focused}.".startswith(f"{w}.") for w in shown):
                     return nb
         except Exception:
             pass
@@ -185,6 +188,7 @@ class SplitManager:
 
     def _apply_h2(self, pane_map, labels):
         self.current_layout = "h2"
+        self.app.notebook.pack_forget()
         self._destroy_paned()
 
         self.paned = tk.PanedWindow(self.parent, orient=tk.HORIZONTAL,
@@ -200,7 +204,7 @@ class SplitManager:
         nbs = {labels[0]: left, labels[1]: right}
         for label, tab_list in pane_map.items():
             for text, widget in tab_list:
-                nbs[label].add(widget, text=text)
+                self._add_tab(nbs[label], widget, text)
 
         for nb in [left, right]:
             if nb.tabs():
@@ -209,6 +213,7 @@ class SplitManager:
 
     def _apply_v2(self, pane_map, labels):
         self.current_layout = "v2"
+        self.app.notebook.pack_forget()
         self._destroy_paned()
 
         self.paned = tk.PanedWindow(self.parent, orient=tk.VERTICAL,
@@ -224,7 +229,7 @@ class SplitManager:
         nbs = {labels[0]: top, labels[1]: bot}
         for label, tab_list in pane_map.items():
             for text, widget in tab_list:
-                nbs[label].add(widget, text=text)
+                self._add_tab(nbs[label], widget, text)
 
         for nb in [top, bot]:
             if nb.tabs():
@@ -233,6 +238,7 @@ class SplitManager:
 
     def _apply_quad(self, pane_map, labels):
         self.current_layout = "quad"
+        self.app.notebook.pack_forget()
         self._destroy_paned()
 
         self.paned = tk.PanedWindow(self.parent, orient=tk.VERTICAL,
@@ -261,7 +267,7 @@ class SplitManager:
         nbs = {labels[0]: tl, labels[1]: tr, labels[2]: bl, labels[3]: br}
         for label, tab_list in pane_map.items():
             for text, widget in tab_list:
-                nbs[label].add(widget, text=text)
+                self._add_tab(nbs[label], widget, text)
 
         for nb in [tl, tr, bl, br]:
             if nb.tabs():
@@ -298,9 +304,9 @@ class SplitManager:
 
         mid = len(tabs) // 2
         for text, widget in tabs[:mid]:
-            left.add(widget, text=text)
+            self._add_tab(left, widget, text)
         for text, widget in tabs[mid:]:
-            right.add(widget, text=text)
+            self._add_tab(right, widget, text)
 
         left.select(0)
         right.select(0)
@@ -328,9 +334,9 @@ class SplitManager:
 
         mid = len(tabs) // 2
         for text, widget in tabs[:mid]:
-            top.add(widget, text=text)
+            self._add_tab(top, widget, text)
         for text, widget in tabs[mid:]:
-            bot.add(widget, text=text)
+            self._add_tab(bot, widget, text)
 
         top.select(0)
         bot.select(0)
@@ -368,7 +374,7 @@ class SplitManager:
         bot_pw.add(nbs[3], stretch="always")
 
         for i, (text, widget) in enumerate(tabs):
-            nbs[i % 4].add(widget, text=text)
+            self._add_tab(nbs[i % 4], widget, text)
 
         for nb in nbs:
             if nb.tabs():
@@ -383,6 +389,12 @@ class SplitManager:
         self.notebooks.append(nb)
         return nb
 
+    @staticmethod
+    def _add_tab(notebook, widget, text):
+        notebook.add(widget, text=text)
+        # The notebook may be newer than the tab, which would hide the tab.
+        widget.lift()
+
     def _steal_tabs(self):
         self._collect_all_back()
         tabs = []
@@ -396,7 +408,7 @@ class SplitManager:
 
     def _restore_tabs(self, tabs):
         for text, widget in tabs:
-            self.app.notebook.add(widget, text=text)
+            self._add_tab(self.app.notebook, widget, text)
         self.app.notebook.pack(fill=tk.BOTH, expand=True)
 
     def _collect_all_back(self):
@@ -409,7 +421,7 @@ class SplitManager:
                 collected.append((text, widget))
         self._destroy_paned()
         for text, widget in collected:
-            self.app.notebook.add(widget, text=text)
+            self._add_tab(self.app.notebook, widget, text)
 
     def _destroy_paned(self):
         if self.paned:
@@ -453,7 +465,7 @@ class SplitManager:
         widget = source_nb.nametowidget(tab_id)
         text = source_nb.tab(tab_id, "text")
         source_nb.forget(tab_idx)
-        target_nb.add(widget, text=text)
+        self._add_tab(target_nb, widget, text)
         target_nb.select(widget)
 
     def _popout_tab(self, notebook, tab_idx):
