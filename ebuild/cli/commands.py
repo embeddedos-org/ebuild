@@ -3068,13 +3068,16 @@ def _resolve_test_runner(
     Returns ``(display_name, argv, cwd)``, or None when the project declares
     no tests. Ordered so that an explicit CMake test registry wins, then a
     Python test layout, then the compiled-language runners, with a generic
-    `make test` target last.
+    `make test` target last. A test directory without any Python in it is not
+    a Python layout -- ``tests/`` is also where Cargo and most C projects keep
+    theirs -- so it selects pytest only when nothing else claims the project.
     """
     if (build_dir / "CTestTestfile.cmake").is_file():
         return _runner_argv("ctest", source_dir, build_dir, name_filter)
 
-    if (source_dir / "tests").is_dir() or (source_dir / "test").is_dir() or any(
-        (source_dir / marker).is_file() for marker in _PYTEST_MARKERS
+    test_dirs = [source_dir / n for n in ("tests", "test") if (source_dir / n).is_dir()]
+    if any((source_dir / marker).is_file() for marker in _PYTEST_MARKERS) or any(
+        next(d.rglob("*.py"), None) is not None for d in test_dirs
     ):
         return _runner_argv("pytest", source_dir, build_dir, name_filter)
 
@@ -3093,6 +3096,9 @@ def _resolve_test_runner(
         text = makefile.read_text(encoding="utf-8", errors="replace")
         if re.search(r"^test\s*:", text, re.MULTILINE):
             return _runner_argv("make", source_dir, build_dir, name_filter)
+
+    if test_dirs:
+        return _runner_argv("pytest", source_dir, build_dir, name_filter)
 
     return None
 
