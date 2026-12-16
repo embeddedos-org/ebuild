@@ -103,7 +103,7 @@ class PackageRepository:
         try:
             with open(index_path, "r", encoding="utf-8") as f:
                 data = json.load(f)
-        except (json.JSONDecodeError, OSError) as e:
+        except (json.JSONDecodeError, UnicodeDecodeError, OSError) as e:
             logger.warning("Failed to parse repository index %s: %s", index_path, e)
             return 0
 
@@ -120,18 +120,33 @@ class PackageRepository:
             except ValueError:
                 continue
             raw_version = entry.get("version")
+            # `or`, not a .get() default: a JSON null is present, so the
+            # default would not apply and search() calls .lower() on these.
+            text = {
+                "description": entry.get("description") or "",
+                "license": entry.get("license") or "",
+                "build_system": entry.get("build_system") or entry.get("build") or "cmake",
+                "url": entry.get("url") or "",
+                "checksum": entry.get("checksum") or "",
+            }
+            dependencies = entry.get("dependencies") or []
+            # The index is written by someone else. One entry of the wrong
+            # shape must not break search for every other package.
+            invalid = [key for key, value in text.items() if not isinstance(value, str)]
+            if not isinstance(dependencies, list):
+                invalid.append("dependencies")
+            if invalid:
+                logger.warning(
+                    "Skipping invalid index entry %s: wrong type for %s",
+                    name, ", ".join(invalid),
+                )
+                continue
             info = PackageInfo(
                 name=name,
                 # A JSON null is present too; str(None) would list "None".
                 version="0.0.0" if raw_version is None else str(raw_version),
-                # `or`, not a .get() default: a JSON null is present, so the
-                # default would not apply and search() calls .lower() on these.
-                description=entry.get("description") or "",
-                license=entry.get("license") or "",
-                build_system=entry.get("build_system") or entry.get("build") or "cmake",
-                dependencies=entry.get("dependencies", []),
-                url=entry.get("url", ""),
-                checksum=entry.get("checksum", ""),
+                dependencies=dependencies,
+                **text,
             )
             # Local recipe directory overrides remote index if already loaded
             if name not in self._index:
