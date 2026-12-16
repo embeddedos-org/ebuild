@@ -10,6 +10,7 @@ Cross-platform: uses Python stdlib where possible, shell tools as fallback.
 from __future__ import annotations
 
 import functools
+import os
 import subprocess
 import sys
 import posixpath
@@ -54,6 +55,9 @@ def _private_archive_paths(rootfs_dir: Path) -> frozenset[str]:
     ``./config/shadow``. Resolving a path that holds no symlink is harmless:
     it yields that path, which is in the set already.
 
+    A hard link is another name for the same bytes, and tar stores them under
+    whichever name it meets first. Every name of a private file is private.
+
     A path that dangles, loops, or leaves the rootfs adds nothing: no member
     of this archive holds the hashes.
     """
@@ -65,7 +69,22 @@ def _private_archive_paths(rootfs_dir: Path) -> frozenset[str]:
         except (OSError, RuntimeError, ValueError):
             continue
         private.add(target.as_posix())
+        private.update(_hard_link_names(root, root / target))
     return frozenset(private)
+
+
+def _hard_link_names(root: Path, path: Path) -> set[str]:
+    """Archive-relative names of every file under *root* sharing *path*'s bytes."""
+    wanted = os.lstat(path)
+    if wanted.st_nlink < 2:
+        return set()
+    names = set()
+    for directory, _, files in os.walk(root):
+        for name in files:
+            candidate = os.path.join(directory, name)
+            if os.path.samestat(os.lstat(candidate), wanted):
+                names.add(Path(candidate).relative_to(root).as_posix())
+    return names
 
 
 def _target_member(
@@ -91,10 +110,12 @@ def _target_member(
     """
     member.uid = member.gid = 0
     member.uname = member.gname = "root"
-    if member.issym() or member.islnk():
+    if member.issym():
         return member
     if not IS_WINDOWS:
         return member
+    # A hard-link member is not skipped: extracting one can apply its mode to
+    # the bytes it shares (Python's tarfile does), and Windows reports 0666.
     if member.isdir():
         member.mode = 0o755
         return member
