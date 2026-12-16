@@ -98,6 +98,10 @@ class Sidebar(ttk.Frame):
     def toggle(self):
         self._visible = not self._visible
         if self._visible:
-            self.pack(side=tk.LEFT, fill=tk.Y)
+            # Pack order decides position: without before=, the sidebar would
+            # come after the notebook, which takes all the space.
+            others = self.master.pack_slaves()
+            where = {"before": others[0]} if others else {}
+            self.pack(side=tk.LEFT, fill=tk.Y, **where)
         else:
             self.pack_forget()
