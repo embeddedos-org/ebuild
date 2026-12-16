@@ -15,7 +15,7 @@ import io
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 
 @dataclass
@@ -494,6 +494,22 @@ class EosHardwareAnalyzer:
         profile.confidence = max(profile.confidence, 0.75)
         return profile
 
+    def _set_mcu(self, profile: HardwareProfile, candidates: Iterable[str]) -> None:
+        """Copy the MCU fields from the first candidate the database knows.
+
+        ``is_mcu`` is a substring guess: an IMX219 camera contains "imx" and a
+        Samtec connector contains "sam". Such a part must not end the search.
+        """
+        for text in candidates:
+            found = self.interpret_text(text)
+            if found.mcu:
+                profile.mcu = found.mcu
+                profile.mcu_family = found.mcu_family
+                profile.arch = found.arch
+                profile.core = found.core
+                profile.vendor = found.vendor
+                return
+
     def interpret_kicad(self, filepath: str) -> HardwareProfile:
         """Parse a KiCad schematic file (.kicad_sch) with proper S-expression parsing."""
         profile = HardwareProfile()
@@ -512,14 +528,7 @@ class EosHardwareAnalyzer:
             return self.interpret_text(content)
 
         # Extract MCU from parsed components
-        mcu_comp = result.find_mcu()
-        if mcu_comp:
-            text_profile = self.interpret_text(mcu_comp.value)
-            profile.mcu = text_profile.mcu
-            profile.mcu_family = text_profile.mcu_family
-            profile.arch = text_profile.arch
-            profile.core = text_profile.core
-            profile.vendor = text_profile.vendor
+        self._set_mcu(profile, (c.value for c in result.components if c.is_mcu))
 
         # Identify peripherals from components using component database
         seen_types: set = set()
@@ -591,15 +600,11 @@ class EosHardwareAnalyzer:
             content = path.read_text(encoding="utf-8", errors="replace")
             return self.interpret_text(content)
 
-        # Extract MCU
-        mcu_comp = result.find_mcu()
-        if mcu_comp:
-            text_profile = self.interpret_text(mcu_comp.value)
-            profile.mcu = text_profile.mcu
-            profile.mcu_family = text_profile.mcu_family
-            profile.arch = text_profile.arch
-            profile.core = text_profile.core
-            profile.vendor = text_profile.vendor
+        # Extract MCU. The value is free text ("MAIN MCU") when the part
+        # number is in the deviceset or device, which is_mcu also checks.
+        self._set_mcu(profile, (
+            f"{c.value} {c.deviceset} {c.device}" for c in result.components if c.is_mcu
+        ))
 
         # Identify peripherals from Eagle components
         seen_types: set = set()
