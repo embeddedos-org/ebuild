@@ -2742,6 +2742,12 @@ def test(
             except ToolchainError as e:
                 log.error(f"Toolchain error: {e}")
                 raise SystemExit(1)
+            except RecipeError as e:
+                log.error(f"Configuration error: {e}")
+                raise SystemExit(1)
+            except (CycleError, ResolveError, FetchError, BuildError) as e:
+                log.error(f"Package error: {e}")
+                raise SystemExit(1)
             return
 
     if runner != "auto":
