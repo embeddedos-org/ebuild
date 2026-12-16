@@ -42,7 +42,7 @@ class KernelBuilder:
         cmd = ["make", "-C", str(source_dir), f"O={self.kernel_dir}", defconfig]
         result = subprocess.run(cmd, capture_output=True, env={**dict(os.environ), **env})
         if result.returncode != 0:
-            raise KernelError(f"Kernel configure failed: {result.stderr.decode()}")
+            raise KernelError(f"Kernel configure failed: {result.stderr.decode(errors='replace')}")
 
     def build(
         self,
@@ -68,7 +68,7 @@ class KernelBuilder:
 
         result = subprocess.run(cmd, capture_output=True, env={**dict(os.environ), **env})
         if result.returncode != 0:
-            raise KernelError(f"Kernel build failed: {result.stderr.decode()}")
+            raise KernelError(f"Kernel build failed: {result.stderr.decode(errors='replace')}")
 
         return self.kernel_dir
 
@@ -93,7 +93,7 @@ class KernelBuilder:
         ]
         result = subprocess.run(cmd, capture_output=True, env={**dict(os.environ), **env})
         if result.returncode != 0:
-            raise KernelError(f"Module build failed: {result.stderr.decode()}")
+            raise KernelError(f"Module build failed: {result.stderr.decode(errors='replace')}")
 
         cmd = [
             "make", "-C", str(source_dir),
@@ -103,7 +103,7 @@ class KernelBuilder:
         ]
         result = subprocess.run(cmd, capture_output=True, env={**dict(os.environ), **env})
         if result.returncode != 0:
-            raise KernelError(f"Module install failed: {result.stderr.decode()}")
+            raise KernelError(f"Module install failed: {result.stderr.decode(errors='replace')}")
 
     def get_image_path(self, arch: str = "arm64") -> Path:
         """Get path to the built kernel image."""

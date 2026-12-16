@@ -74,7 +74,7 @@ class FirmwareBuilder:
 
         result = subprocess.run(cmd, capture_output=True)
         if result.returncode != 0:
-            raise FirmwareError(f"Zephyr build failed: {result.stderr.decode()}")
+            raise FirmwareError(f"Zephyr build failed: {result.stderr.decode(errors='replace')}")
 
         return output_dir / "zephyr" / "zephyr.bin"
 
@@ -91,13 +91,13 @@ class FirmwareBuilder:
         ]
         result = subprocess.run(cmd, capture_output=True)
         if result.returncode != 0:
-            raise FirmwareError(f"FreeRTOS cmake failed: {result.stderr.decode()}")
+            raise FirmwareError(f"FreeRTOS cmake failed: {result.stderr.decode(errors='replace')}")
 
         result = subprocess.run(
             ["cmake", "--build", str(output_dir)], capture_output=True
         )
         if result.returncode != 0:
-            raise FirmwareError(f"FreeRTOS build failed: {result.stderr.decode()}")
+            raise FirmwareError(f"FreeRTOS build failed: {result.stderr.decode(errors='replace')}")
 
         return output_dir
 
@@ -111,7 +111,7 @@ class FirmwareBuilder:
                f"CROSSDEV={toolchain}", f"O={output_dir}"]
         result = subprocess.run(cmd, capture_output=True)
         if result.returncode != 0:
-            raise FirmwareError(f"NuttX build failed: {result.stderr.decode()}")
+            raise FirmwareError(f"NuttX build failed: {result.stderr.decode(errors='replace')}")
 
         return output_dir / "nuttx.bin"
 
@@ -126,12 +126,12 @@ class FirmwareBuilder:
         ]
         result = subprocess.run(cmd, capture_output=True)
         if result.returncode != 0:
-            raise FirmwareError(f"Generic cmake failed: {result.stderr.decode()}")
+            raise FirmwareError(f"Generic cmake failed: {result.stderr.decode(errors='replace')}")
 
         result = subprocess.run(
             ["cmake", "--build", str(output_dir)], capture_output=True
         )
         if result.returncode != 0:
-            raise FirmwareError(f"Generic build failed: {result.stderr.decode()}")
+            raise FirmwareError(f"Generic build failed: {result.stderr.decode(errors='replace')}")
 
         return output_dir
