@@ -514,7 +514,16 @@ def _write_sdk_files(target, info, output_dir, profile=None, toolchain_ok=True):
     env.append("#!/bin/sh")
     env.append("# EoS SDK Environment for " + target)
     abs_sdk_dir = os.path.abspath(sdk_dir).replace("\\", "/")
-    env.append(f'export EOS_SDK_ROOT="{abs_sdk_dir}"')
+    # The SDK is copied into the deliverable ZIP, so find it from this script
+    # rather than from the build machine's path. Only bash can name a sourced
+    # file; other shells get the generated path. "pwd -W" is the C:/ spelling
+    # that a native Windows cmake needs, and exists only in MSYS/Git Bash.
+    env.append('if [ -n "${BASH_SOURCE:-}" ]; then')
+    env.append('  EOS_SDK_ROOT="$(CDPATH= cd -- "$(dirname "$BASH_SOURCE")" && { pwd -W 2>/dev/null || pwd; })"')
+    env.append('else')
+    env.append(f'  EOS_SDK_ROOT="{abs_sdk_dir}"')
+    env.append('fi')
+    env.append('export EOS_SDK_ROOT')
     env.append('export EOS_SDK_SYSROOT="$EOS_SDK_ROOT/sysroot"')
     env.append('export EOS_SDK_TARGET="' + target + '"')
     env.append('export EOS_SDK_ARCH="' + arch + '"')
@@ -530,7 +539,7 @@ def _write_sdk_files(target, info, output_dir, profile=None, toolchain_ok=True):
         # this echo a sourced env would silently hand out a desktop compiler.
         env.append('echo "WARNING: unsupported target ' + target + ' - no toolchain '
                    'ships for this chip; see eboot/eboot_board.cmake (ebuild sdk --list)"')
-    with open(os.path.join(sdk_dir, "environment-setup"), "w") as f:
+    with open(os.path.join(sdk_dir, "environment-setup"), "w", newline="\n") as f:
         f.write("\n".join(env) + "\n")
     if os.name != "nt":
         os.chmod(os.path.join(sdk_dir, "environment-setup"), 0o755)
@@ -538,7 +547,8 @@ def _write_sdk_files(target, info, output_dir, profile=None, toolchain_ok=True):
     bat = []
     bat.append("@echo off")
     bat.append("REM EoS SDK Environment for " + target)
-    bat.append('set "EOS_SDK_ROOT=' + os.path.abspath(sdk_dir).replace("/", "\\") + '"')
+    # %~dp0 is this script's own directory and ends in a backslash.
+    bat.append('for %%I in ("%~dp0.") do set "EOS_SDK_ROOT=%%~fI"')
     bat.append('set "EOS_SDK_SYSROOT=%EOS_SDK_ROOT%\\sysroot"')
     bat.append('set "EOS_SDK_TARGET=' + target + '"')
     bat.append('set "EOS_SDK_ARCH=' + arch + '"')
@@ -550,7 +560,7 @@ def _write_sdk_files(target, info, output_dir, profile=None, toolchain_ok=True):
     if not toolchain_ok:
         bat.append('echo WARNING: unsupported target ' + target + ' - no toolchain '
                    'ships for this chip (ebuild sdk --list)')
-    with open(os.path.join(sdk_dir, "environment-setup.bat"), "w") as f:
+    with open(os.path.join(sdk_dir, "environment-setup.bat"), "w", newline="") as f:
         f.write("\r\n".join(bat) + "\r\n")
     # sdk-info.txt
     si = []
