@@ -112,6 +112,13 @@ def package_deliverable(target, version="0.1.0", build_dir="build",
     dirs = ["sdk","source","image","docs",
             "eosuite/bin","eosuite/lib","eosuite/include","eosuite/etc",
             "libs/eos","libs/eboot","libs/eai","libs/eni","libs/eipc"]
+    # Start empty: everything below is zipped, so files left by an earlier run
+    # of the same version would ship too. Only these directories are cleared,
+    # never `out` itself, whose name comes from the command line.
+    for top in sorted({d.split("/")[0] for d in dirs}):
+        path = os.path.join(out, top)
+        if os.path.isdir(path):
+            shutil.rmtree(path)
     for d in dirs:
         os.makedirs(os.path.join(out, d), exist_ok=True)
 
