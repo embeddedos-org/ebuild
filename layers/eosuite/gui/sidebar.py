@@ -39,6 +39,9 @@ class Sidebar(ttk.Frame):
         self.cat_ssh = self.tree.insert("", tk.END, text="🔐 SSH Sessions", open=True)
         self.cat_serial = self.tree.insert("", tk.END, text="🔌 Serial Connections", open=True)
         self.cat_local = self.tree.insert("", tk.END, text="💻 Local Terminals", open=True)
+        # Every session row by category. The filter detaches rows, and
+        # get_children() does not list detached ones.
+        self._rows = {self.cat_ssh: [], self.cat_serial: [], self.cat_local: []}
 
         self.tree.bind("<Double-1>", self._on_double_click)
         self.tree.bind("<Return>", self._on_double_click)
@@ -55,8 +58,8 @@ class Sidebar(ttk.Frame):
         query = self.search_var.get().lower()
         if query == "filter sessions...":
             return
-        for cat in (self.cat_ssh, self.cat_serial, self.cat_local):
-            for child in self.tree.get_children(cat):
+        for cat, rows in self._rows.items():
+            for child in rows:
                 text = self.tree.item(child, "text").lower()
                 if query and query not in text:
                     self.tree.detach(child)
@@ -81,19 +84,23 @@ class Sidebar(ttk.Frame):
     def _add_session(self):
         self.app.new_session()
 
+    def _add_row(self, category, text, connection_str):
+        row = self.tree.insert(category, tk.END, text=text, values=(connection_str,))
+        self._rows[category].append(row)
+
     def add_ssh_session(self, name, connection_str):
-        self.tree.insert(self.cat_ssh, tk.END, text=f"🔐 {name}", values=(connection_str,))
+        self._add_row(self.cat_ssh, f"🔐 {name}", connection_str)
 
     def add_serial_session(self, name, connection_str):
-        self.tree.insert(self.cat_serial, tk.END, text=f"🔌 {name}", values=(connection_str,))
+        self._add_row(self.cat_serial, f"🔌 {name}", connection_str)
 
     def add_local_session(self, name, connection_str="local"):
-        self.tree.insert(self.cat_local, tk.END, text=f"💻 {name}", values=(connection_str,))
+        self._add_row(self.cat_local, f"💻 {name}", connection_str)
 
     def clear_sessions(self):
-        for cat in (self.cat_ssh, self.cat_serial, self.cat_local):
-            for child in self.tree.get_children(cat):
-                self.tree.delete(child)
+        for rows in self._rows.values():
+            self.tree.delete(*rows)
+            rows.clear()
 
     def toggle(self):
         self._visible = not self._visible
