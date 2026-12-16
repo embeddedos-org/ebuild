@@ -290,15 +290,19 @@ static void paint_load(void) {
     }
 
     canvas_clear();
-    int y = 0;
-    char line[256];
-    while (y < CANVAS_H && fgets(line, sizeof(line), f)) {
-        int x;
-        for (x = 0; x < CANVAS_W && line[x] && line[x] != '\n'; x++) {
-            canvas[y][x] = line[x];
-            colors[y][x] = COLOR_WHITE;
+    int c, x = 0, y = 0;
+    while (y < CANVAS_H && (c = fgetc(f)) != EOF) {
+        if (c == '\n') {
+            x = 0;
+            y++;
+            continue;
         }
-        y++;
+        /* A control character such as a tab or CR would move the real cursor. */
+        if (x < CANVAS_W) {
+            canvas[y][x] = (c < ' ' || c == 127) ? ' ' : (char)c;
+            colors[y][x] = COLOR_WHITE;
+            x++;
+        }
     }
     fclose(f);
     term_hide_cursor();
