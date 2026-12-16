@@ -207,16 +207,19 @@ def board_capacity(board: Optional[str],
    """Flash and RAM capacity for a board, or (None, None) when unknown.
 
 
-   A project's own board YAML wins over the reference table. Two spellings are
-   read, because the tree writes both: `memory.flash_size`/`memory.ram_size`,
+   A project's own board YAML wins over the reference table. Three spellings
+   are read, because the tree writes all of them: `memory.flash_size`/`memory.ram_size`,
    which the hardware descriptions in `hardware/board/` use, and
    `memory.flash`/`memory.ram`, which `EosConfigGenerator.generate_board_yaml()`
    emits and `ebuild/cli/commands.py` reads back. Reading only the first
    spelling meant a generated board's real capacities were ignored and the
-   family reference was reported and enforced instead.
+   family reference was reported and enforced instead. The third is
+   `memory.flash.size_kb`/`memory.ram.size_kb`, the form docs/guides/
+   adding_a_board.md tells a board author to write.
 
    on_warning, when given, is called with a one-line diagnostic instead of
-   discarding a malformed `memory` value in silence.
+   discarding a malformed `memory` value, or a size that cannot be read, in
+   silence.
    """
    reference = _REFERENCE_CAPACITY.get(board.lower()) if board else None
    if board_config:
@@ -238,8 +241,8 @@ def board_capacity(board: Optional[str],
            memory = {}
        elif memory is None:
            memory = {}
-       flash = _as_bytes(_first(memory, "flash_size", "flash"))
-       ram = _as_bytes(_first(memory, "ram_size", "ram"))
+       flash = _board_size(memory, "flash", on_warning)
+       ram = _board_size(memory, "ram", on_warning)
        if flash or ram:
            if flash is None and reference:
                flash = reference[0]
@@ -258,6 +261,24 @@ def _first(mapping: dict, *keys: str):
         if value is not None:
             return value
     return None
+
+
+def _board_size(memory: dict, region: str,
+                on_warning: Optional[Callable[[str], None]]) -> Optional[int]:
+    """Bytes the board YAML gives for ``region`` ("flash" or "ram")."""
+    value = _first(memory, f"{region}_size", region)
+    if isinstance(value, dict):
+        kilobytes = _as_bytes(value.get("size_kb"))
+        size = kilobytes * 1024 if kilobytes else None
+    else:
+        size = _as_bytes(value)
+    # A zero is a generated board whose capacity is unknown, not a mistake.
+    if size is None and value not in (None, 0) and on_warning is not None:
+        on_warning(
+            f"board.yaml {region} size {value!r} is not a number of bytes "
+            f"and has no 'size_kb'; ignoring it"
+        )
+    return size
 
 
 def _as_bytes(value) -> Optional[int]:
