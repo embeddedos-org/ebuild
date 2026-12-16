@@ -4,13 +4,15 @@
 
 #include "eosuite.h"
 #include "platform.h"
+#include "ssh_destination.h"
 
 static void quick_connect(void) {
     char input[MAX_INPUT_LEN];
     char user[128] = {0};
     char host[256] = {0};
     int port = 22;
-    char cmd[MAX_PATH_LEN];
+    char dest[MAX_PATH_LEN];
+    char cmd[MAX_PATH_LEN + 32];
 
     printf("\n  Enter connection (user@host[:port]): ");
     fflush(stdout);
@@ -41,25 +43,19 @@ static void quick_connect(void) {
         strncpy(host, input, sizeof(host) - 1);
     }
 
-    if (strlen(host) == 0) {
+    if (!ssh_destination(dest, sizeof(dest), user, host)) {
         term_set_color(COLOR_RED, COLOR_BLACK);
-        printf("  Invalid host.\n");
+        printf("  Invalid host or user name.\n");
         term_reset_color();
         SLEEP_MS(1500);
         return;
     }
 
     term_set_color(COLOR_GREEN, COLOR_BLACK);
-    if (strlen(user) > 0)
-        printf("  Connecting to %s@%s:%d...\n", user, host, port);
-    else
-        printf("  Connecting to %s:%d...\n", host, port);
+    printf("  Connecting to %s:%d...\n", dest, port);
     term_reset_color();
 
-    if (strlen(user) > 0)
-        snprintf(cmd, sizeof(cmd), "ssh -p %d %s@%s", port, user, host);
-    else
-        snprintf(cmd, sizeof(cmd), "ssh -p %d %s", port, host);
+    snprintf(cmd, sizeof(cmd), "ssh -p %d %s", port, dest);
 
     system(cmd);
 
@@ -74,6 +70,7 @@ static void custom_connect(void) {
     char user[128] = {0};
     char port_str[16] = {0};
     char identity[MAX_PATH_LEN] = {0};
+    char dest[MAX_PATH_LEN];
     char cmd[MAX_PATH_LEN * 2];
     char input[MAX_INPUT_LEN];
 
@@ -87,6 +84,14 @@ static void custom_connect(void) {
     fflush(stdout);
     if (fgets(user, sizeof(user), stdin))
         user[strcspn(user, "\r\n")] = '\0';
+
+    if (!ssh_destination(dest, sizeof(dest), user, host)) {
+        term_set_color(COLOR_RED, COLOR_BLACK);
+        printf("  Invalid host or user name.\n");
+        term_reset_color();
+        SLEEP_MS(1500);
+        return;
+    }
 
     printf("  Port (default 22): ");
     fflush(stdout);
@@ -105,10 +110,7 @@ static void custom_connect(void) {
     if (strlen(identity) > 0)
         offset += snprintf(cmd + offset, sizeof(cmd) - offset, " -i \"%s\"", identity);
 
-    if (strlen(user) > 0)
-        snprintf(cmd + offset, sizeof(cmd) - offset, " %s@%s", user, host);
-    else
-        snprintf(cmd + offset, sizeof(cmd) - offset, " %s", host);
+    snprintf(cmd + offset, sizeof(cmd) - offset, " %s", dest);
 
     term_set_color(COLOR_GREEN, COLOR_BLACK);
     printf("  Connecting...\n");
