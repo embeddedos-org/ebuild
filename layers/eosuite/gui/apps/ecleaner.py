@@ -286,7 +286,8 @@ class ECleaner(ttk.Frame):
         if self._checks["log_files"].get():
             size = self._scan_logs()
             self._scan_results["log_files"] = size
-            total_size += size
+            if "temp_files" not in self._scan_results:
+                total_size += size  # the temp files include the logs
             self._log(f"Log files: {self._fmt_size(size)}")
 
         for key in ("clipboard", "browser_cache", "recent_docs", "recycle_bin"):
@@ -378,8 +379,6 @@ class ECleaner(ttk.Frame):
     def _scan_logs(self) -> int:
         total = 0
         search_dirs = [tempfile.gettempdir()]
-        if sys.platform == "win32":
-            search_dirs.append(os.path.expandvars(r"%LOCALAPPDATA%\Temp"))
         for d in search_dirs:
             try:
                 for f in os.listdir(d):
