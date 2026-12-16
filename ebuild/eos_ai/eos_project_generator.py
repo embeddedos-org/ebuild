@@ -205,6 +205,8 @@ class EosProjectGenerator:
         "esp32": "esp32.yaml",
         "riscv": "generic-riscv64.yaml",
         "sifive": "sifive_u.yaml",
+        "sifive_e": "generic-riscv32.yaml",
+        "gd32vf": "generic-riscv32.yaml",
         "fu740": "sifive_u.yaml",
         "x86": "generic-x86_64.yaml",
         "x86_64": "generic-x86_64.yaml",
@@ -253,10 +255,13 @@ class EosProjectGenerator:
         "stm32f1": "generic-cortex-m3.yaml",
         "lpc55": "generic-cortex-m23.yaml",
         "stm32l5": "generic-cortex-m33.yaml",
+        "stm32u5": "generic-cortex-m33.yaml",
+        "rp2040": "generic-cortex-m0plus.yaml",
         "corstone": "generic-cortex-m55.yaml",
         "ra8": "generic-cortex-m85.yaml",
         # --- ARM Cortex-R/A ---
         "rm46": "generic-cortex-r4.yaml",
+        "tms570": "tms570.yaml",
         "cortex_r52": "generic-cortex-r52.yaml",
         "sama5": "generic-cortex-a5.yaml",
         "zynq": "generic-cortex-a9.yaml",
@@ -266,6 +271,7 @@ class EosProjectGenerator:
         "rk3588": "generic-cortex-a76.yaml",
         # --- Legacy ARM ---
         "lpc21": "generic-arm7tdmi.yaml",
+        "lpc23": "generic-arm7tdmi.yaml",
         "at91": "generic-arm9.yaml",
         "bcm2835": "generic-arm11.yaml",
         # --- Microchip ---
@@ -282,6 +288,7 @@ class EosProjectGenerator:
         "tms320f28": "generic-c28x.yaml",
         "tms320c6": "generic-c6000.yaml",
         "pru": "generic-pru.yaml",
+        "am335x_pru": "generic-pru.yaml",
         # --- Renesas + Infineon ---
         "rl78": "generic-rl78.yaml",
         "rx65": "generic-rx.yaml",
@@ -297,6 +304,7 @@ class EosProjectGenerator:
         "adsp_bf": "generic-blackfin.yaml",
         "adsp_21": "generic-sharc.yaml",
         "hexagon": "generic-hexagon.yaml",
+        "sdm845": "generic-hexagon.yaml",
         "ceva": "generic-ceva.yaml",
         "hifi": "generic-xtensa-hifi.yaml",
         # --- Misc ---
@@ -309,6 +317,7 @@ class EosProjectGenerator:
         # --- Server/exotic ---
         "mips64": "generic-mips64.yaml",
         "sparc64": "generic-sparc64.yaml",
+        "ultrasparc": "generic-sparc64.yaml",
         "ppc64": "generic-ppc64.yaml",
         "power": "generic-ppc64.yaml",
         "loong": "generic-loongarch.yaml",
