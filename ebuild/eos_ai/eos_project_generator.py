@@ -22,7 +22,7 @@ import subprocess
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set
+from typing import Any, Dict, Iterable, List, Optional, Set
 
 from ebuild.eos_ai.eos_hw_analyzer import HardwareProfile
 from ebuild.sdk_generator import MCU_TO_EBOOT_BOARD as _MCU_TO_EBOOT_BOARD
@@ -738,81 +738,35 @@ class EosProjectGenerator:
         dest.mkdir(parents=True, exist_ok=True)
         assert self.eos_repo is not None
 
-        for d in manifest.eos_dirs:
-            src = self.eos_repo / d
-            if src.exists():
-                dst = dest / d
-                shutil.copytree(src, dst, dirs_exist_ok=True)
+        dirs = list(manifest.eos_dirs)
+        files = list(manifest.eos_files)
 
-        for f in manifest.eos_files:
-            src = self.eos_repo / f
-            if src.exists():
-                dst = dest / f
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src, dst)
-
-        # Copy the matching product profile
+        # The matching product profile
         if manifest.eos_product:
-            src = self.eos_repo / "products" / f"{manifest.eos_product}.h"
-            if src.exists():
-                dst = dest / "products" / f"{manifest.eos_product}.h"
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src, dst)
+            files.append(f"products/{manifest.eos_product}.h")
 
-        # Copy matching toolchain
+        # The matching toolchain, plus its source and header (always useful)
         if manifest.eos_toolchain:
-            src = self.eos_repo / "toolchains" / manifest.eos_toolchain
-            if src.exists():
-                dst = dest / "toolchains" / manifest.eos_toolchain
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src, dst)
-            # Also copy toolchain source + header (always useful)
-            for tc_file in ["src/toolchain.c", "include/eos/toolchain.h",
-                            "CMakeLists.txt"]:
-                src = self.eos_repo / "toolchains" / tc_file
-                if src.exists():
-                    dst = dest / "toolchains" / tc_file
-                    dst.parent.mkdir(parents=True, exist_ok=True)
-                    shutil.copy2(src, dst)
+            files.extend(
+                f"toolchains/{name}"
+                for name in (manifest.eos_toolchain, "src/toolchain.c",
+                             "include/eos/toolchain.h", "CMakeLists.txt")
+            )
 
-        # Copy matching examples
-        for example in manifest.eos_examples:
-            src = self.eos_repo / "examples" / example
-            if src.exists():
-                dst = dest / "examples" / example
-                shutil.copytree(src, dst, dirs_exist_ok=True)
+        # Matching examples, then extras (schemas, docs)
+        dirs.extend(f"examples/{name}" for name in manifest.eos_examples)
+        dirs.extend(manifest.eos_extras)
 
-        # Copy extras (schemas, docs)
-        for extra in manifest.eos_extras:
-            src = self.eos_repo / extra
-            if src.exists():
-                dst = dest / extra
-                shutil.copytree(src, dst, dirs_exist_ok=True)
+        _copy_existing(self.eos_repo, dest, dirs, files)
 
     def _copy_eboot(self, manifest: ProjectManifest, dest: Path) -> None:
         """Copy required eboot files to *dest*."""
         dest.mkdir(parents=True, exist_ok=True)
         assert self.eboot_repo is not None
 
-        for d in manifest.eboot_dirs:
-            src = self.eboot_repo / d
-            if src.exists():
-                dst = dest / d
-                shutil.copytree(src, dst, dirs_exist_ok=True)
-
-        for f in manifest.eboot_files:
-            src = self.eboot_repo / f
-            if src.exists():
-                dst = dest / f
-                dst.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(src, dst)
-
-        # Copy extras (configs, tools, scripts, docs)
-        for extra in manifest.eboot_extras:
-            src = self.eboot_repo / extra
-            if src.exists():
-                dst = dest / extra
-                shutil.copytree(src, dst, dirs_exist_ok=True)
+        # Extras are configs, tools, scripts and docs
+        dirs = manifest.eboot_dirs + manifest.eboot_extras
+        _copy_existing(self.eboot_repo, dest, dirs, manifest.eboot_files)
 
     # ------------------------------------------------------------------
     # Branch mode
@@ -1541,6 +1495,23 @@ eboot/
 # ------------------------------------------------------------------
 # Utility helpers
 # ------------------------------------------------------------------
+
+
+def _copy_existing(
+    repo: Path, dest: Path, dirs: Iterable[str], files: Iterable[str]
+) -> None:
+    """Copy repo-relative *dirs* and *files* to *dest*, skipping absent ones."""
+    for name in dirs:
+        src = repo / name
+        if src.exists():
+            shutil.copytree(src, dest / name, dirs_exist_ok=True)
+
+    for name in files:
+        src = repo / name
+        if src.exists():
+            dst = dest / name
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
 
 
 def _format_size(size_bytes: int) -> str:
