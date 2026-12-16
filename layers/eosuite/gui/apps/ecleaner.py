@@ -338,9 +338,15 @@ class ECleaner(ttk.Frame):
 
     def _clean_dir(self, path: str) -> int:
         cleaned = 0
+        # The one-file build runs from a folder in the temp folder.
+        own_files = getattr(sys, "_MEIPASS", None)
+        if own_files:
+            own_files = os.path.realpath(own_files)
         try:
             for item in os.listdir(path):
                 fp = os.path.join(path, item)
+                if own_files and os.path.realpath(fp) == own_files:
+                    continue
                 try:
                     if os.path.isfile(fp):
                         size = os.path.getsize(fp)
