@@ -116,6 +116,34 @@ class ProjectConfig:
         return [t.name for t in self.targets]
 
 
+_TARGET_LIST_FIELDS = (
+    "sources", "includes", "cflags", "ldflags", "defines", "depends", "uses",
+)
+
+
+def _string_list(raw: Dict[str, Any], key: str, label: str) -> List[str]:
+    """The list of strings at *key*, empty if absent; *label* names it in errors."""
+    value = raw.get(key, [])
+
+    if not isinstance(value, list):
+        raise ConfigError(f"{label} must be a list.")
+
+    if not all(isinstance(item, str) for item in value):
+        raise ConfigError(f"{label} must contain only strings.")
+
+    return list(value)
+
+
+def _optional_mapping(raw: Dict[str, Any], key: str) -> Dict[str, Any]:
+    """The mapping at *key*, empty if the key is absent or has no value."""
+    value = raw.get(key)
+    if value is None:
+        return {}
+    if not isinstance(value, dict):
+        raise ConfigError(f"'{key}' must be a mapping.")
+    return dict(value)
+
+
 def _parse_target(raw: Any) -> TargetConfig:
     """Parse a single target dictionary into a TargetConfig."""
     if not isinstance(raw, dict):
@@ -125,41 +153,17 @@ def _parse_target(raw: Any) -> TargetConfig:
         )
 
     target_name = raw.get("name", "")
-
-    for field_name in (
-        "sources",
-        "includes",
-        "cflags",
-        "ldflags",
-        "defines",
-        "depends",
-        "uses",
-    ):
-        value = raw.get(field_name, [])
-
-        if not isinstance(value, list):
-            label = target_name or "<unnamed>"
-            raise ConfigError(
-                f"Target '{label}' field '{field_name}' must be a list."
-            )
-
-        if not all(isinstance(item, str) for item in value):
-            label = target_name or "<unnamed>"
-            raise ConfigError(
-                f"Target '{label}' field '{field_name}' "
-                f"must contain only strings."
-            )
+    label = target_name or "<unnamed>"
 
     target = TargetConfig(
         name=target_name,
         target_type=raw.get("type", ""),
-        sources=raw.get("sources", []),
-        includes=raw.get("includes", []),
-        cflags=raw.get("cflags", []),
-        ldflags=raw.get("ldflags", []),
-        defines=raw.get("defines", []),
-        depends=raw.get("depends", []),
-        uses=raw.get("uses", []),
+        **{
+            field_name: _string_list(
+                raw, field_name, f"Target '{label}' field '{field_name}'"
+            )
+            for field_name in _TARGET_LIST_FIELDS
+        },
     )
 
     target.validate()
@@ -183,8 +187,8 @@ def _parse_toolchain(raw: Dict[str, Any]) -> ToolchainConfig:
             f"unknown 'toolchain' key(s): {', '.join(unknown)}; "
             f"expected a subset of {sorted(_TOOLCHAIN_FIELDS)}."
         )
-    extra_cflags = _parse_toolchain_flag_list(raw, "extra_cflags")
-    extra_ldflags = _parse_toolchain_flag_list(raw, "extra_ldflags")
+    extra_cflags = _string_list(raw, "extra_cflags", "'toolchain.extra_cflags'")
+    extra_ldflags = _string_list(raw, "extra_ldflags", "'toolchain.extra_ldflags'")
 
     target = raw.get("target")
     if target is not None and not isinstance(target, str):
@@ -199,22 +203,6 @@ def _parse_toolchain(raw: Dict[str, Any]) -> ToolchainConfig:
         extra_cflags=extra_cflags,
         extra_ldflags=extra_ldflags,
     )
-
-
-def _parse_toolchain_flag_list(
-    raw: Dict[str, Any], field_name: str
-) -> List[str]:
-    """Parse a toolchain flag list field."""
-    value = raw.get(field_name, [])
-    label = f"toolchain.{field_name}"
-
-    if not isinstance(value, list):
-        raise ConfigError(f"'{label}' must be a list.")
-
-    if not all(isinstance(item, str) for item in value):
-        raise ConfigError(f"'{label}' must contain only strings.")
-
-    return list(value)
 
 
 def load_config(config_path: str | Path) -> ProjectConfig:
@@ -275,19 +263,8 @@ def load_config(config_path: str | Path) -> ProjectConfig:
 
     # System-image settings are not a compilation backend. Keep them separate
     # so normal backend selection can still auto-detect CMake, Ninja, etc.
-    system_config = raw.get("system", {})
-    if system_config is None:
-        system_config = {}
-    if not isinstance(system_config, dict):
-        raise ConfigError("'system' must be a mapping.")
-    system_config = dict(system_config)
-
-    flash_config = raw.get("flash", {})
-    if flash_config is None:
-        flash_config = {}
-    if not isinstance(flash_config, dict):
-        raise ConfigError("'flash' must be a mapping.")
-    flash_config = dict(flash_config)
+    system_config = _optional_mapping(raw, "system")
+    flash_config = _optional_mapping(raw, "flash")
 
     # For cmake/make/meson builds, pull defines from config
     if raw.get("cmake") and isinstance(raw["cmake"], dict):
