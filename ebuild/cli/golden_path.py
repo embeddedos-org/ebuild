@@ -20,7 +20,7 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional
 
 import click
 import yaml
@@ -60,12 +60,27 @@ class SimError(click.ClickException):
     """A failure the developer can act on. Exit code 1, no traceback."""
 
 
+def _load_project_yaml(path: Path) -> Dict[str, Any]:
+    """The mapping in *path*, or a SimError naming the file and the problem."""
+    try:
+        data = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except (yaml.YAMLError, UnicodeDecodeError) as exc:
+        raise SimError(f"{path} is not valid YAML: {exc}") from exc
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise SimError(f"{path} must be a YAML mapping, got {type(data).__name__}")
+    return data
+
+
 def _project_board(project_dir: Path) -> Optional[str]:
     eos_yaml = project_dir / "eos.yaml"
     if not eos_yaml.is_file():
         return None
-    data = yaml.safe_load(eos_yaml.read_text(encoding="utf-8")) or {}
-    system = data.get("system") or {}
+    system = _load_project_yaml(eos_yaml).get("system") or {}
+    if not isinstance(system, dict):
+        raise SimError(f"'system' in {eos_yaml} must be a mapping, "
+                       f"got {type(system).__name__}")
     board = system.get("board")
     return str(board) if board else None
 
@@ -76,8 +91,10 @@ def _application(project_dir: Path, config_name: str) -> Dict[str, List[Path]]:
     if not cfg_path.is_file():
         raise SimError(f"{cfg_path} not found. Run `ebuild sim` in a project "
                        "created with `ebuild init` or `ebuild new`.")
-    data = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
-    for target in data.get("targets") or []:
+    targets = _load_project_yaml(cfg_path).get("targets") or []
+    if not isinstance(targets, list) or not all(isinstance(t, dict) for t in targets):
+        raise SimError(f"'targets' in {cfg_path} must be a list of mappings")
+    for target in targets:
         if target.get("type") == "executable":
             sources = [project_dir / s for s in target.get("sources") or []]
             includes = [project_dir / i for i in
