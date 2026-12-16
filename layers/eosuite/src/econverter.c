@@ -5,6 +5,7 @@
 /* econverter.c - eConverter: Lightweight file format converter */
 #include "eosuite.h"
 #include "platform.h"
+#include "output_name.h"
 
 static void trim_nl(char *s) {
     size_t len = strlen(s);
@@ -115,10 +116,7 @@ static void convert_document(void) {
     }
 
     /* Build output filename */
-    strncpy(output_file, input_file, MAX_PATH_LEN - 10);
-    char *dot = strrchr(output_file, '.');
-    if (dot) *dot = '\0';
-    strcat(output_file, out_ext);
+    output_name(output_file, sizeof(output_file), input_file, out_ext);
 
     printf("  Output: %s\n", output_file);
 

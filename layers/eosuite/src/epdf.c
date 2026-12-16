@@ -5,6 +5,7 @@
 /* epdf.c - ePdf: Lightweight PDF reader and signature tool */
 #include "eosuite.h"
 #include "platform.h"
+#include "output_name.h"
 
 static void trim_nl(char *s) {
     size_t len = strlen(s);
@@ -157,10 +158,7 @@ static void pdf_sign(void) {
     if (sig_type < 1 || sig_type > 3) sig_type = 1;
 
     /* Build output filename */
-    strncpy(output, filepath, MAX_PATH_LEN - 20);
-    char *dot = strrchr(output, '.');
-    if (dot) *dot = '\0';
-    strcat(output, "_signed.pdf");
+    output_name(output, sizeof(output), filepath, "_signed.pdf");
 
     switch (sig_type) {
     case 1: { /* Text stamp */
@@ -378,10 +376,7 @@ static void pdf_split(void) {
         if (fgets(pages, sizeof(pages), stdin) == NULL) return;
         trim_nl(pages);
 
-        strncpy(output, filepath, MAX_PATH_LEN - 20);
-        char *dot = strrchr(output, '.');
-        if (dot) *dot = '\0';
-        strcat(output, "_extract.pdf");
+        output_name(output, sizeof(output), filepath, "_extract.pdf");
 
 #ifdef _WIN32
         snprintf(cmd, sizeof(cmd),
@@ -431,10 +426,8 @@ static void pdf_convert(void) {
     trim_nl(filepath);
     if (strlen(filepath) == 0) return;
 
-    char output[MAX_PATH_LEN];
-    strncpy(output, filepath, MAX_PATH_LEN - 20);
-    char *dot = strrchr(output, '.');
-    if (dot) *dot = '\0';
+    char output[MAX_PATH_LEN - 20];
+    output_name(output, sizeof(output), filepath, "");
 
     printf("\n  Convert to:\n");
     printf("   1. Text (.txt)\n");
