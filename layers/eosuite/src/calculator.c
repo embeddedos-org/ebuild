@@ -61,18 +61,21 @@ static double apply_op(char op, double a, double b) {
         case '+': return a + b;
         case '-': return a - b;
         case '*': return a * b;
-        case '/': return (b != 0.0) ? a / b : 0.0;
-        case '%': return (b != 0.0) ? fmod(a, b) : 0.0;
+        case '/': return a / b;
+        case '%': return fmod(a, b);
         case '^': return pow(a, b);
         default: return 0.0;
     }
 }
 
-static void process_op(ValueStack *vals, OpStack *ops) {
+/* Returns 0 for a division by zero, which has no result to push. */
+static int process_op(ValueStack *vals, OpStack *ops) {
     char op = op_pop(ops);
     double b = val_pop(vals);
     double a = val_pop(vals);
+    if ((op == '/' || op == '%') && b == 0.0) return 0;
     val_push(vals, apply_op(op, a, b));
+    return 1;
 }
 
 static int evaluate(const char *expr, double *result) {
@@ -98,9 +101,11 @@ static int evaluate(const char *expr, double *result) {
         }
 
         if (*p == ')') {
+            if (expect_operand) return 0;
             while (ops.top >= 0 && op_peek(&ops) != '(')
-                process_op(&vals, &ops);
-            if (ops.top >= 0) op_pop(&ops);
+                if (!process_op(&vals, &ops)) return 0;
+            if (ops.top < 0) return 0;
+            op_pop(&ops);
             p++;
             expect_operand = 0;
             continue;
@@ -149,7 +154,7 @@ static int evaluate(const char *expr, double *result) {
             while (ops.top >= 0 && op_peek(&ops) != '(' &&
                    (precedence(op_peek(&ops)) > precedence(op) ||
                     (precedence(op_peek(&ops)) == precedence(op) && !is_right_assoc(op)))) {
-                process_op(&vals, &ops);
+                if (!process_op(&vals, &ops)) return 0;
             }
             op_push(&ops, op);
             p++;
@@ -160,9 +165,10 @@ static int evaluate(const char *expr, double *result) {
         return 0;
     }
 
+    if (expect_operand) return 0;
     while (ops.top >= 0) {
         if (op_peek(&ops) == '(') return 0;
-        process_op(&vals, &ops);
+        if (!process_op(&vals, &ops)) return 0;
     }
 
     if (vals.top != 0) return 0;
