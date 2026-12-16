@@ -15,6 +15,8 @@ import sys
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from ebuild.core.config import ConfigError
+
 logger = logging.getLogger(__name__)
 
 TIER_1 = {"make", "kbuild"}
@@ -182,6 +184,7 @@ class BackendDispatcher:
 
         Raises:
             UnknownBackendError: If this step does not handle the backend.
+            ConfigError: If ``defines`` is not a mapping.
         """
         # Reject before any side effect. The removed duplicate validation
         # ran ahead of the mkdir below; raising only from the else branch
@@ -191,6 +194,13 @@ class BackendDispatcher:
             raise _unknown_backend(backend, "configure", CONFIGURE_BACKENDS)
 
         config = config or {}
+        # A bare `defines:` key loads as None and means no defines.
+        defines = config.get("defines") or {}
+        if backend == "cmake" and not isinstance(defines, dict):
+            raise ConfigError(
+                "'defines' for the cmake backend must be a mapping of "
+                f"NAME: value, not a {type(defines).__name__}."
+            )
         self.build_dir.mkdir(parents=True, exist_ok=True)
 
         if backend == "cmake":
@@ -198,7 +208,7 @@ class BackendDispatcher:
             generator = config.get("generator")
             if generator:
                 cmd.extend(["-G", generator])
-            for key, val in config.get("defines", {}).items():
+            for key, val in defines.items():
                 cmd.append(f"-D{key}={val}")
             _run_or_log(cmd, dry_run)
 
