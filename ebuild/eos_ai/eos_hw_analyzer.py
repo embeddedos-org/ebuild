@@ -145,7 +145,7 @@ class EosHardwareAnalyzer:
         "rp2040": {"arch": "arm", "core": "cortex-m0+", "vendor": "Raspberry Pi", "family": "RP2040"},
         # --- ARM Cortex-A (application) ---
         "imx8m": {"arch": "arm64", "core": "cortex-a53", "vendor": "NXP", "family": "i.MX8M"},
-        "am64x": {"arch": "arm", "core": "cortex-a53+r5f", "vendor": "TI", "family": "AM64x"},
+        "am64x": {"arch": "arm64", "core": "cortex-a53+r5f", "vendor": "TI", "family": "AM64x"},
         # --- ARM Cortex-R (real-time / safety) ---
         "tms570": {"arch": "arm", "core": "cortex-r5f", "vendor": "TI", "family": "TMS570"},
         "tms570lc": {"arch": "arm", "core": "cortex-r5f", "vendor": "TI", "family": "TMS570"},
