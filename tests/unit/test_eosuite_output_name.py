@@ -22,15 +22,24 @@ TEXT = ("epdf", "6\n{0}\n1\n\n0\n", ".txt")
 DOCUMENT = ("econverter", "2\n{0}\n4\n\n0\n", ".html")
 
 
+# Leaves the stack without zeros, so that a missing terminator shows every time
+# and not only when the stack happens to hold none. (GCC 12 has an option for
+# this, -ftrivial-auto-var-init, but GCC 11 rejects it.)
+FILL_STACK = """
+static __attribute__((noinline)) void fill_stack(void) {
+    volatile char used[65536];
+    for (size_t i = 0; i < sizeof(used); i++) used[i] = 'x';
+}
+"""
+
+
 @pytest.fixture(scope="module")
 def apps(tmp_path_factory):
-    # Locals start out filled with a pattern, so that a missing terminator
-    # shows every time and not only when the stack happens to hold no zero.
     return {
         app: build(tmp_path_factory.mktemp(app), PRELUDE
                    + '#include "%s.c"\n' % app
-                   + "int main(void) { run_%s(); return 0; }\n" % app,
-                   "-ftrivial-auto-var-init=pattern")
+                   + FILL_STACK
+                   + "int main(void) { fill_stack(); run_%s(); return 0; }\n" % app)
         for app in ("epdf", "econverter")}
 
 
