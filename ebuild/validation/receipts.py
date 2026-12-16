@@ -120,11 +120,11 @@ def validate_receipts(
     # --- Load the receipt. ---
     try:
         raw = receipt_path.read_text(encoding="utf-8")
-    except OSError as exc:
+    except (OSError, UnicodeDecodeError) as exc:
         return ReceiptVerdict(False, (f"receipt {receipt_path} cannot be read: {exc}",))
     try:
         receipt = json.loads(raw)
-    except ValueError as exc:
+    except (ValueError, RecursionError) as exc:
         return ReceiptVerdict(False, (f"receipt {receipt_path} is not valid JSON: {exc}",))
     if not isinstance(receipt, dict):
         return ReceiptVerdict(False, ("receipt is not a JSON object",))
@@ -174,7 +174,11 @@ def validate_receipts(
         if not target.is_file():
             reasons.append(f"bundle file {rel!r} is missing from {bundle_dir}")
             continue
-        actual_digest = sha256_file(target)
+        try:
+            actual_digest = sha256_file(target)
+        except OSError as exc:
+            reasons.append(f"bundle file {rel!r} cannot be read: {exc}")
+            continue
         if actual_digest != entry["sha256"]:
             reasons.append(
                 f"bundle file {rel!r} digest mismatch: receipt declares "
@@ -215,7 +219,10 @@ def validate_receipts(
         for check in checks:
             status = check.get("status") if isinstance(check, dict) else None
             if status != _PASS:
-                recomputed = status if status in _DENY_STATUSES else "FAIL"
+                # A JSON list or object is not hashable, so the set lookup
+                # below is only asked about strings.
+                known = isinstance(status, str) and status in _DENY_STATUSES
+                recomputed = status if known else "FAIL"
                 break
         declared = gate.get("status")
         if declared != recomputed:
