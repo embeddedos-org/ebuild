@@ -2031,7 +2031,7 @@ def analyze(log: Logger, input_text: Optional[str], input_file: Optional[str],
 
 @cli.command("generate-project")
 @click.option("--text", "input_text", default=None, help="Hardware description text.")
-@click.option("--file", "input_file", type=click.Path(exists=True), help="Hardware design file (YAML, KiCad, BOM).")
+@click.option("--file", "input_file", type=click.Path(exists=True), help="Hardware design file (KiCad .kicad_sch, Eagle .sch, BOM .csv, YAML, text).")
 @click.option("--config", "config_yaml", type=click.Path(exists=True), help="Existing board.yaml from ebuild analyze.")
 @click.option("--eos-repo", type=click.Path(exists=True), default=None, help="Path to local eos repo. Auto-clones from GitHub if omitted.")
 @click.option("--eboot-repo", type=click.Path(exists=True), default=None, help="Path to local eboot repo. Auto-clones from GitHub if omitted.")
@@ -2102,15 +2102,7 @@ def generate_project(
         elif input_file:
             log.step(f"Analyzing hardware design: {input_file}...")
             analyzer = EosHardwareAnalyzer(eos_schemas_path=eos_schemas)
-            path = Path(input_file)
-            if path.suffix == ".kicad_sch":
-                profile = analyzer.interpret_kicad(str(path))
-            else:
-                content = path.read_text(encoding="utf-8", errors="replace")
-                if "," in content and len(content.split("\n")) > 2:
-                    profile = analyzer.interpret_bom(content)
-                else:
-                    profile = analyzer.interpret_text(content)
+            profile = analyzer.interpret_file(input_file)
         elif input_text:
             log.step("Analyzing text description...")
             analyzer = EosHardwareAnalyzer(eos_schemas_path=eos_schemas)
