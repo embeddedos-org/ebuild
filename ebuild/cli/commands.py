@@ -500,7 +500,8 @@ def _record_board_selection(board: str, log: Logger) -> None:
     system = data.setdefault("system", {})
     previous = system.get("board")
     system["board"] = board
-    path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    path.write_text(yaml.safe_dump(data, sort_keys=False, allow_unicode=True),
+                    encoding="utf-8")
 
     if previous and previous != board:
         log.info(f"Board: {previous} -> {board}")
@@ -1564,7 +1565,8 @@ def add_package(log: Logger, package_name: str, pkg_version: Optional[str],
     raw["packages"].append(entry)
 
     with open(config_path_obj, "w", encoding="utf-8") as f:
-        yaml.dump(raw, f, default_flow_style=False, sort_keys=False)
+        yaml.dump(raw, f, default_flow_style=False, sort_keys=False,
+                  allow_unicode=True)
 
     log.success(f"Added {package_name}" + (f" v{pkg_version}" if pkg_version else "") + f" to {config_path}")
 
