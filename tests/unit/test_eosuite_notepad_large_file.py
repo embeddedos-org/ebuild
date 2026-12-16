@@ -58,5 +58,6 @@ def test_a_refused_file_leaves_the_buffer_alone(notepad, tmp_path):
     big = tmp_path / "big.txt"
     big.write_bytes(b"line\n" * 1500)
     kept = tmp_path / "kept.txt"
-    run(notepad, "my text\n:o\n%s\n:w\n%s\n:q\n" % (big, kept))
-    assert kept.read_text() == "my text\n"
+    # Saved before ":o", which may ask about unsaved text.
+    run(notepad, "my text\n:w\n%s\n:o\n%s\nmore\n:w\n:q\n" % (kept, big))
+    assert kept.read_text() == "my text\nmore\n"
