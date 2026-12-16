@@ -94,9 +94,18 @@ static void strip_html(const char *html, char *out, size_t out_size) {
             else if (strncmp(p, "&quot;", 6) == 0) { *o++ = '"'; p += 6; }
             else if (strncmp(p, "&nbsp;", 6) == 0) { *o++ = ' '; p += 6; }
             else if (strncmp(p, "&#", 2) == 0) {
-                while (*p && *p != ';') p++;
-                if (*p == ';') p++;
-                *o++ = ' ';
+                int hex = p[2] == 'x' || p[2] == 'X';
+                const char *digits = p + (hex ? 3 : 2);
+                char *after = NULL;
+                long code = 0;
+                if (hex ? isxdigit((unsigned char)*digits) : isdigit((unsigned char)*digits))
+                    code = strtol(digits, &after, hex ? 16 : 10);
+                if (!after) {               /* "&#" that is not a reference */
+                    *o++ = *p++;
+                } else {
+                    *o++ = (code > 32 && code < 127) ? (char)code : ' ';
+                    p = (*after == ';') ? after + 1 : after;
+                }
             }
             else { *o++ = '&'; p++; }
             last_was_space = 0;
