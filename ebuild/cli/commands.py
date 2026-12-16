@@ -272,7 +272,10 @@ def _install_packages(
 
 
 def _workspace_repo_paths() -> Dict[str, PackagePaths]:
-    """Include paths for the eos and eboot repos that `ebuild setup` cloned.
+    """Include paths for the eos and eboot repos that `ebuild setup` provided.
+
+    Each repo is located the way every other command locates it: an
+    EBUILD_EOS_PATH-style override, a linked checkout, then the cached clone.
 
     A scaffolded project includes <eos/hal.h>, but the generated build.yaml
     carried no path to the headers, so every template failed with
@@ -286,12 +289,20 @@ def _workspace_repo_paths() -> Dict[str, PackagePaths]:
     sees stays the missing header rather than a stack trace, and `ebuild setup`
     remains the fix.
     """
-    from ebuild.deps import EBUILD_REPOS_DIR
+    from ebuild.deps.manager import DepsManager
+
+    try:
+        deps = DepsManager()
+    except OSError:
+        # No home directory to keep repos in, as in a sandboxed build.
+        return {}
+    except yaml.YAMLError as e:
+        raise ConfigError(f"~/.ebuild/config.yaml is not valid YAML: {e}") from e
 
     paths: Dict[str, PackagePaths] = {}
     for name in ("eos", "eboot"):
-        root = Path(EBUILD_REPOS_DIR) / name
-        if not root.is_dir():
+        root = deps.get_repo_path(name)
+        if root is None:
             continue
         # Headers sit at two depths: kernel/include, hal/include ... and
         # services/crypto/include, services/ota/include. Both are needed --
@@ -301,7 +312,10 @@ def _workspace_repo_paths() -> Dict[str, PackagePaths]:
              for p in root.glob(pattern) if p.is_dir()}
         )
         if include_dirs:
-            lib_dirs, libraries = _cached_repo_libraries(root)
+            # A linked checkout is one the developer is editing, so its
+            # archives from the last build may be out of date.
+            linked = root != deps.cache_dir / name
+            lib_dirs, libraries = _cached_repo_libraries(root, rebuild=linked)
             paths[name] = PackagePaths(
                 include_dirs=include_dirs,
                 lib_dirs=lib_dirs,
@@ -315,14 +329,17 @@ def _workspace_repo_paths() -> Dict[str, PackagePaths]:
 _REPO_BUILD_DIRNAME = "_ebuild"
 
 
-def _cached_repo_libraries(root: Path) -> Tuple[List[Path], List[str]]:
+def _cached_repo_libraries(
+    root: Path, rebuild: bool = False
+) -> Tuple[List[Path], List[str]]:
     """Static libraries a cached repo offers to projects that `use` it.
 
     Headers alone are not enough: a scaffolded project compiles against
     <eos/hal.h> and then fails at the link step with undefined references.
     The repo is a CMake project with no install() rules, so there is nothing
     to point a -L at until it has been built once. Build it on demand and
-    cache the result; subsequent builds reuse the tree.
+    cache the result; subsequent builds reuse the tree. *rebuild* runs the
+    (incremental) build even when archives exist.
 
     Returns ([], []) when the repo cannot be built here — a missing cmake, a
     repo that is not a CMake project — so the developer still gets a link
@@ -334,7 +351,7 @@ def _cached_repo_libraries(root: Path) -> Tuple[List[Path], List[str]]:
     build_dir = root / _REPO_BUILD_DIRNAME
     archives = sorted(build_dir.rglob("*.a")) if build_dir.is_dir() else []
 
-    if not archives:
+    if rebuild or not archives:
         if shutil.which("cmake") is None:
             return [], []
         try:
@@ -2739,6 +2756,9 @@ def test(
         if native:
             try:
                 _run_native_tests(cfg, native, build_path, log, name_filter)
+            except ConfigError as e:
+                log.error(f"Configuration error: {e}")
+                raise SystemExit(1)
             except ToolchainError as e:
                 log.error(f"Toolchain error: {e}")
                 raise SystemExit(1)
