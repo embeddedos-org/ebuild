@@ -119,6 +119,35 @@ class HardwareProfile:
         }
 
 
+#: A complete decimal number: "1.5" must not be read as "5".
+_NUMBER = r'(?<![\d.])(\d+(?:\.\d+)?)'
+
+#: A size is often followed by the kind of memory before the word "flash" or
+#: "RAM" ("2MB SPI flash", "64KB internal SRAM"), so allow those in between.
+_MEMORY_QUALIFIERS = (
+    r'(?:(?:of|spi|qspi|nor|nand|serial|internal|external|embedded|'
+    r'on-chip|onboard|on-board)\s+)*'
+)
+
+
+def _memory_size(text: str, memory: str) -> int:
+    """Return the size in bytes of *memory* (a regex) in lower-case *text*.
+
+    Understands "512KB flash" and, when there is no such phrase, the datasheet
+    form "Flash: 512 KB". Returns 0 when neither is present.
+    """
+    size = _NUMBER + r'\s*([mk])(?:i?b)?'
+    label_end = r'(?:\s+memory)?(?:\s+size)?\s*[:=]'
+    match = (
+        # Not "512KB RAM: 128KB", where the first size belongs to what precedes.
+        re.search(size + r'\s*' + _MEMORY_QUALIFIERS + memory + f'(?!{label_end})', text)
+        or re.search(r'\b' + memory + label_end + r'\s*' + size + r'\b', text)
+    )
+    if not match:
+        return 0
+    return round(float(match.group(1)) * (1024 if match.group(2) == 'k' else 1024 * 1024))
+
+
 class EosHardwareAnalyzer:
     """Analyzes hardware design documents and extracts a HardwareProfile.
 
@@ -422,28 +451,14 @@ class EosHardwareAnalyzer:
                 ))
                 seen.add(ptype)
 
-        # Detect memory sizes. A size is often followed by the kind of memory
-        # before the word "flash" or "RAM" ("2MB SPI flash", "64KB internal
-        # SRAM"), so allow those qualifiers in between.
-        qualifiers = (
-            r'(?:(?:of|spi|qspi|nor|nand|serial|internal|external|embedded|'
-            r'on-chip|onboard|on-board)\s+)*'
-        )
-        flash_match = re.search(r'(\d+)\s*([mk])b?\s*' + qualifiers + r'flash', text)
-        if flash_match:
-            val = int(flash_match.group(1))
-            profile.flash_size = val * 1024 if flash_match.group(2) == 'k' else val * 1024 * 1024
-
+        profile.flash_size = _memory_size(text, "flash")
         # s?ram: "(?:sr)?ram" matched "ram" and "srram", never "sram".
-        ram_match = re.search(r'(\d+)\s*([mk])b?\s*' + qualifiers + r's?ram', text)
-        if ram_match:
-            val = int(ram_match.group(1))
-            profile.ram_size = val * 1024 if ram_match.group(2) == 'k' else val * 1024 * 1024
+        profile.ram_size = _memory_size(text, "s?ram")
 
         # Detect clock
-        clock_match = re.search(r'(\d+)\s*mhz', text)
+        clock_match = re.search(_NUMBER + r'\s*mhz', text)
         if clock_match:
-            profile.clock_hz = int(clock_match.group(1)) * 1_000_000
+            profile.clock_hz = round(float(clock_match.group(1)) * 1_000_000)
 
         return profile
 
