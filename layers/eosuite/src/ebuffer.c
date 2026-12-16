@@ -144,6 +144,7 @@ static void buffer_copy_clipboard(void) {
     snprintf(tmpfile, sizeof(tmpfile), "/tmp/ebuffer_clip.tmp");
 #endif
 
+    int copied = 0;
     FILE *f = fopen(tmpfile, "w");
     if (f) {
         fputs(buffers[slot], f);
@@ -158,7 +159,7 @@ static void buffer_copy_clipboard(void) {
             "cat '%s' | xclip -selection clipboard 2>/dev/null || "
             "cat '%s' | xsel --clipboard 2>/dev/null", tmpfile, tmpfile);
 #endif
-        system(cmd);
+        copied = system(cmd) == 0;
 
 #ifdef _WIN32
         snprintf(cmd, sizeof(cmd), "del /q \"%s\" 2>nul", tmpfile);
@@ -166,11 +167,12 @@ static void buffer_copy_clipboard(void) {
         snprintf(cmd, sizeof(cmd), "rm -f '%s'", tmpfile);
 #endif
         system(cmd);
-
-        term_set_color(COLOR_GREEN, COLOR_BLACK);
-        printf("  Copied to system clipboard!\n");
-        term_reset_color();
     }
+
+    term_set_color(copied ? COLOR_GREEN : COLOR_RED, COLOR_BLACK);
+    printf(copied ? "  Copied to system clipboard!\n"
+                  : "  Could not copy to the system clipboard!\n");
+    term_reset_color();
 
     SLEEP_MS(500);
 }
@@ -203,13 +205,22 @@ static void buffer_paste_clipboard(void) {
         "xsel --clipboard -o > '%s' 2>/dev/null", tmpfile, tmpfile);
 #endif
 
-    system(cmd);
+    int pasted = system(cmd) == 0;
 
-    FILE *f = fopen(tmpfile, "r");
-    if (f) {
+    FILE *f = pasted ? fopen(tmpfile, "r") : NULL;
+    if (!f) {
+        term_set_color(COLOR_RED, COLOR_BLACK);
+        printf("  The system clipboard is empty or cannot be read!\n");
+        term_reset_color();
+    } else {
         size_t n = fread(buffers[slot], 1, BUFFER_SIZE - 1, f);
         buffers[slot][n] = '\0';
         fclose(f);
+        /* Windows PowerShell's "-Encoding utf8" starts the file with a BOM. */
+        if (strncmp(buffers[slot], "\xEF\xBB\xBF", 3) == 0) {
+            n -= 3;
+            memmove(buffers[slot], buffers[slot] + 3, n + 1);
+        }
         buffer_used[slot] = (n > 0);
 
         term_set_color(COLOR_GREEN, COLOR_BLACK);
