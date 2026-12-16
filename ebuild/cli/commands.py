@@ -2762,6 +2762,12 @@ def test(
             raise SystemExit(1)
         name, argv, cwd = resolved
 
+    if name == "make test" and name_filter:
+        log.warning(
+            f"--filter {name_filter!r} has no effect: make has no way to select "
+            f"tests by name. Running all of them."
+        )
+
     argv = [*argv, *runner_args]
     log.step(f"Running tests with {name}...")
     log.info(" ".join(argv))
