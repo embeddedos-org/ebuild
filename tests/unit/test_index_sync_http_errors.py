@@ -24,7 +24,7 @@ ERRORS = [http.client.IncompleteRead(b"[{", 900), http.client.BadStatusLine("gar
 
 
 class _Response(io.BytesIO):
-    headers = {}
+    headers: dict = {}
 
 
 class _Broken(_Response):
