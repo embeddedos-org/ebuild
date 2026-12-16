@@ -12,7 +12,7 @@ static void trim_nl(char *s) {
 }
 
 static void play_file(const char *filepath) {
-    char cmd[MAX_PATH_LEN * 2];
+    char cmd[MAX_PATH_LEN * 5];
 
 #ifdef _WIN32
     /* Try ffplay (lightweight), then vlc, then Windows default */
@@ -60,7 +60,7 @@ static void play_single(void) {
 static void play_folder(void) {
     char folder[MAX_PATH_LEN];
     char input[MAX_INPUT_LEN];
-    char cmd[MAX_PATH_LEN * 2];
+    char cmd[MAX_PATH_LEN * 9];
 
     printf("\n  Enter folder path: ");
     fflush(stdout);
@@ -122,7 +122,7 @@ static void play_url(void) {
     trim_nl(url);
     if (strlen(url) == 0) return;
 
-    char cmd[MAX_PATH_LEN * 2];
+    char cmd[MAX_PATH_LEN * 4];
 
 #ifdef _WIN32
     snprintf(cmd, sizeof(cmd),
@@ -157,7 +157,7 @@ static void show_media_info(void) {
     trim_nl(filepath);
     if (strlen(filepath) == 0) return;
 
-    char cmd[MAX_PATH_LEN * 2];
+    char cmd[MAX_PATH_LEN * 3];
 
 #ifdef _WIN32
     snprintf(cmd, sizeof(cmd),

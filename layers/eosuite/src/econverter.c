@@ -13,7 +13,7 @@ static void trim_nl(char *s) {
 
 static void convert_image(void) {
     char input_file[MAX_PATH_LEN], output_file[MAX_PATH_LEN];
-    char input[MAX_INPUT_LEN], cmd[MAX_PATH_LEN * 3];
+    char input[MAX_INPUT_LEN], cmd[MAX_PATH_LEN * 6];
 
     printf("\n  Image Converter\n");
     printf("  Supported: PNG, JPG, BMP, GIF, TIFF, WebP, ICO\n\n");
@@ -84,7 +84,7 @@ static void convert_image(void) {
 
 static void convert_document(void) {
     char input_file[MAX_PATH_LEN], output_file[MAX_PATH_LEN];
-    char input[MAX_INPUT_LEN], cmd[MAX_PATH_LEN * 3];
+    char input[MAX_INPUT_LEN], cmd[MAX_PATH_LEN * 5];
 
     printf("\n  Document Converter\n");
     printf("  PDF <-> Word, Text, HTML, Markdown\n\n");
@@ -203,7 +203,7 @@ static void convert_audio_video(void) {
 
 static void convert_text_encoding(void) {
     char input_file[MAX_PATH_LEN];
-    char input[MAX_INPUT_LEN], cmd[MAX_PATH_LEN * 3];
+    char input[MAX_INPUT_LEN], cmd[MAX_PATH_LEN * 5];
 
     printf("\n  Text Encoding Converter\n\n");
 
