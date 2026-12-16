@@ -130,9 +130,8 @@ void run_hex_viewer(void) {
         if (strcmp(input, "q") == 0 || strcmp(input, "quit") == 0) break;
 
         if (strcmp(input, "n") == 0) {
-            offset += page_size;
-            if (offset >= file_size) offset = (file_size > page_size) ? file_size - page_size : 0;
-            if (offset < 0) offset = 0;
+            /* Already at the end: stay, so rows keep starting at a multiple of 16. */
+            if (offset + page_size < file_size) offset += page_size;
         } else if (strcmp(input, "p") == 0) {
             offset -= page_size;
             if (offset < 0) offset = 0;
