@@ -10,13 +10,15 @@ setlocal
 
 if "%1"=="--check" (
     echo Checking ebuild installation...
+    REM "if errorlevel" is read when the line runs. %%ERRORLEVEL%% in a block is
+    REM expanded before the block runs, so it misses the result of "where".
     where ebuild >nul 2>&1
-    if %ERRORLEVEL% equ 0 (
-        echo [OK] ebuild found
-        ebuild --version
-    ) else (
+    if errorlevel 1 (
         echo [FAIL] ebuild not found on PATH
+        exit /b 1
     )
+    echo [OK] ebuild found
+    ebuild --version
     exit /b
 )
 
@@ -26,7 +28,7 @@ REM Step 1: Find Python
 where python >nul 2>&1
 if %ERRORLEVEL% neq 0 (
     where python3 >nul 2>&1
-    if %ERRORLEVEL% neq 0 (
+    if errorlevel 1 (
         echo [ERROR] Python not found. Install Python 3.8+ from python.org
         exit /b 1
     )
