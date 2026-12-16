@@ -455,7 +455,8 @@ set(CMAKE_SIZE         ${{CROSS_COMPILE}}size)
 set(CPU_FLAGS "-march={march} -mcpu={cpu.core} -mabi=lp64")
 set(CMAKE_C_FLAGS_INIT   "${{CPU_FLAGS}} -ffreestanding -fno-pic -nostdlib")
 set(CMAKE_ASM_FLAGS_INIT "${{CPU_FLAGS}}")
-set(CMAKE_EXE_LINKER_FLAGS_INIT "-T ${{CMAKE_CURRENT_SOURCE_DIR}}/eos_generated.ld -nostdlib -static")
+# The linker script is generated next to this file.
+set(CMAKE_EXE_LINKER_FLAGS_INIT "-T \\"${{CMAKE_CURRENT_LIST_DIR}}/eos_generated.ld\\" -nostdlib -static")
 
 set(CMAKE_FIND_ROOT_PATH_MODE_PROGRAM NEVER)
 set(CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
