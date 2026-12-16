@@ -178,7 +178,7 @@ def test_cmake_commands_include_prefix_jobs_and_recipe_args(cache, fake_run):
     bdir, idir = str(cache.build_dir(recipe)), cache.install_dir(recipe)
     assert runner.cmds == [
         ["cmake", "-S", str(src), "-B", bdir, f"-DCMAKE_INSTALL_PREFIX={idir}",
-         "-DCMAKE_BUILD_TYPE=Release", "-DFOO=ON"],
+         "-DCMAKE_INSTALL_LIBDIR=lib", "-DCMAKE_BUILD_TYPE=Release", "-DFOO=ON"],
         ["cmake", "--build", bdir, "--parallel", "3", "--target", "lib"],
         ["cmake", "--install", bdir, "--strip"],
     ]
@@ -209,8 +209,8 @@ def test_meson_setup_compile_install(cache, fake_run):
 
     bdir, idir = str(cache.build_dir(recipe)), cache.install_dir(recipe)
     assert runner.cmds == [
-        ["meson", "setup", bdir, str(src), f"--prefix={idir}", "--buildtype=release",
-         "-Dtests=false"],
+        ["meson", "setup", bdir, str(src), f"--prefix={idir}", "--libdir=lib",
+         "--buildtype=release", "-Dtests=false"],
         ["meson", "compile", "-C", bdir, "-j4"],
         ["meson", "install", "-C", bdir],
     ]

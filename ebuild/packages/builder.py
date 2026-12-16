@@ -171,6 +171,9 @@ class PackageBuilder:
             "-S", str(src_dir),
             "-B", str(build_dir),
             f"-DCMAKE_INSTALL_PREFIX={install_dir}",
+            # Everything that consumes the install tree looks in lib/. Left to
+            # GNUInstallDirs this is lib64/ on 64-bit Fedora, RHEL and SUSE.
+            "-DCMAKE_INSTALL_LIBDIR=lib",
             "-DCMAKE_BUILD_TYPE=Release",
         ] + recipe.configure_args
 
@@ -255,6 +258,9 @@ class PackageBuilder:
             str(build_dir),
             str(src_dir),
             f"--prefix={install_dir}",
+            # Meson's default is the distribution's, such as
+            # lib/x86_64-linux-gnu on Debian.
+            "--libdir=lib",
             "--buildtype=release",
         ] + recipe.configure_args
 
