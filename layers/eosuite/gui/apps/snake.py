@@ -331,10 +331,16 @@ class SnakeGame(ttk.Frame):
     def _start_game(self):
         if self._game_over:
             self._reset_game()
+        # Start can be pressed during a game, which may also be paused: stop
+        # the running loop, and leave the food where it is.
+        if self._timer_id:
+            self.after_cancel(self._timer_id)
+            self._timer_id = None
         self.canvas.delete("overlay")
         self._running = True
         self._game_over = False
-        self._place_food()
+        if self._food is None:
+            self._place_food()
         self._draw()
         self._tick()
         self.canvas.focus_set()
