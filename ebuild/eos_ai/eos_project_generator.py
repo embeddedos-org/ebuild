@@ -1544,12 +1544,15 @@ eboot/
 
 
 def _format_size(size_bytes: int) -> str:
-    """Format a byte count as a human-readable string (e.g. 512 KB, 2 MB)."""
+    """Format a byte count in the largest unit that divides it exactly.
+
+    512 KB and 2 MB, but 1536 KB rather than a rounded-down 1 MB.
+    """
     if size_bytes == 0:
         return "—"
-    if size_bytes >= 1024 * 1024:
+    if size_bytes % (1024 * 1024) == 0:
         return f"{size_bytes // (1024 * 1024)} MB"
-    if size_bytes >= 1024:
+    if size_bytes % 1024 == 0:
         return f"{size_bytes // 1024} KB"
     return f"{size_bytes} B"
 
