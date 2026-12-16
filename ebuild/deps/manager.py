@@ -118,7 +118,7 @@ class DepsManager:
         """Resolve the cache directory from config or environment."""
         env = os.environ.get("EBUILD_REPOS_DIR")
         if env:
-            return Path(env)
+            return Path(env).expanduser()
 
         raw = self._config.get("cache_dir", str(EBUILD_REPOS_DIR))
         return Path(os.path.expanduser(raw))
@@ -225,7 +225,7 @@ class DepsManager:
         cli_path = self._cli_overrides.get(repo_name)
 
         if cli_path:
-            path = Path(cli_path).resolve()
+            path = Path(cli_path).expanduser().resolve()
 
             if path.is_dir():
                 return path
@@ -237,7 +237,7 @@ class DepsManager:
             env_value = os.environ.get(env_var)
 
             if env_value:
-                path = Path(env_value).resolve()
+                path = Path(env_value).expanduser().resolve()
 
                 if path.is_dir():
                     return path
@@ -247,7 +247,7 @@ class DepsManager:
         config_path = repo_cfg.get("path")
 
         if config_path:
-            path = Path(config_path).resolve()
+            path = Path(config_path).expanduser().resolve()
 
             if path.is_dir():
                 return path
