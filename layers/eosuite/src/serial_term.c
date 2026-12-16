@@ -5,6 +5,13 @@
 #include "eosuite.h"
 #include "platform.h"
 
+static void settings_rejected(const char *port, int baud) {
+    term_set_color(COLOR_RED, COLOR_BLACK);
+    printf("  Error: cannot set %s to %d baud\n", port, baud);
+    term_reset_color();
+    SLEEP_MS(2000);
+}
+
 #ifdef _WIN32
 
 static void list_com_ports(void) {
@@ -77,7 +84,11 @@ static void connect_serial(void) {
         dcb.Parity = ODDPARITY;
     else
         dcb.Parity = NOPARITY;
-    SetCommState(hSerial, &dcb);
+    if (!SetCommState(hSerial, &dcb)) {
+        settings_rejected(input, baud);
+        CloseHandle(hSerial);
+        return;
+    }
 
     COMMTIMEOUTS timeouts = {0};
     timeouts.ReadIntervalTimeout = 1;
@@ -151,6 +162,7 @@ static void list_com_ports(void) {
     }
 }
 
+/* The termios constant for a baud rate, or 0 (B0) when there is none. */
 static speed_t baud_to_speed(int baud) {
     switch (baud) {
         case 300:    return B300;
@@ -163,7 +175,7 @@ static speed_t baud_to_speed(int baud) {
         case 57600:  return B57600;
         case 115200: return B115200;
         case 230400: return B230400;
-        default:     return B9600;
+        default:     return 0;
     }
 }
 
@@ -205,6 +217,11 @@ static void connect_serial(void) {
     tcgetattr(fd, &tty);
 
     speed_t speed = baud_to_speed(baud);
+    if (speed == 0) {
+        settings_rejected(device, baud);
+        close(fd);
+        return;
+    }
     cfsetospeed(&tty, speed);
     cfsetispeed(&tty, speed);
 
@@ -228,7 +245,11 @@ static void connect_serial(void) {
     tty.c_cc[VMIN] = 0;
     tty.c_cc[VTIME] = 0;
 
-    tcsetattr(fd, TCSANOW, &tty);
+    if (tcsetattr(fd, TCSANOW, &tty) != 0) {
+        settings_rejected(device, baud);
+        close(fd);
+        return;
+    }
 
     CLEAR_SCREEN();
     term_set_color(COLOR_GREEN, COLOR_BLACK);
