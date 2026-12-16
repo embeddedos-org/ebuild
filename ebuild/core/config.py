@@ -235,12 +235,19 @@ def load_config(config_path: str | Path) -> ProjectConfig:
 
     if not config_path.exists():
         raise FileNotFoundError(f"Config file not found: {config_path}")
+    if config_path.is_dir():
+        raise ConfigError(f"{config_path} is a directory, not a config file.")
 
     try:
         with open(config_path, "r", encoding="utf-8") as f:
             raw = yaml.safe_load(f)
     except yaml.YAMLError as exc:
         raise ConfigError(_format_yaml_error(config_path, exc)) from exc
+    except UnicodeDecodeError as exc:
+        raise ConfigError(
+            f"{config_path} is not valid UTF-8 (byte {exc.start}). "
+            f"Save it as UTF-8."
+        ) from exc
 
     if not isinstance(raw, dict):
         raise ConfigError(
