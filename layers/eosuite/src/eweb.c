@@ -5,6 +5,7 @@
 /* eweb.c - eWeb: Lightweight terminal web browser */
 #include "eosuite.h"
 #include "platform.h"
+#include "file_util.h"
 #include <ctype.h>
 
 #ifdef _WIN32
@@ -334,14 +335,16 @@ void run_eweb(void) {
                     if (l > 0 && fname[l-1] == '\n') fname[l-1] = '\0';
                     if (strlen(fname) > 0) {
                         FILE *sf = fopen(fname, "w");
-                        if (sf) {
-                            fprintf(sf, "URL: %s\n\n%s", url, page_text);
-                            fclose(sf);
+                        if (sf) fprintf(sf, "URL: %s\n\n%s", url, page_text);
+                        if (sf && close_written(sf)) {
                             term_set_color(COLOR_GREEN, COLOR_BLACK);
                             printf("  Saved!\n");
-                            term_reset_color();
-                            SLEEP_MS(600);
+                        } else {
+                            term_set_color(COLOR_RED, COLOR_BLACK);
+                            printf("  Error saving!\n");
                         }
+                        term_reset_color();
+                        SLEEP_MS(600);
                     }
                 }
             } else if (strcmp(input, "h") == 0) {
