@@ -183,6 +183,8 @@ import shutil
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+from gui.readonly_text import editable
+
 
 class ECleaner(ttk.Frame):
     """System cleanup tool with scan and clean functionality."""
@@ -259,15 +261,13 @@ class ECleaner(ttk.Frame):
         self.total_label.pack(pady=8)
 
     def _log(self, text: str):
-        self.results_text.config(state=tk.NORMAL)
-        self.results_text.insert(tk.END, text + "\n")
-        self.results_text.see(tk.END)
-        self.results_text.config(state=tk.DISABLED)
+        with editable(self.results_text):
+            self.results_text.insert(tk.END, text + "\n")
+            self.results_text.see(tk.END)
 
     def _scan(self):
-        self.results_text.config(state=tk.NORMAL)
-        self.results_text.delete("1.0", tk.END)
-        self.results_text.config(state=tk.DISABLED)
+        with editable(self.results_text):
+            self.results_text.delete("1.0", tk.END)
         self._scan_results = {}
         total_size = 0
 

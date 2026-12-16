@@ -8,6 +8,8 @@ import os
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, scrolledtext
 
+from gui.readonly_text import editable
+
 
 class EPdf(ttk.Frame):
     """PDF viewer with text extraction and basic operations."""
@@ -73,16 +75,15 @@ class EPdf(ttk.Frame):
             self._current_page = 0
             self._show_page()
         else:
-            self.text_view.config(state=tk.NORMAL)
-            self.text_view.delete("1.0", tk.END)
-            self.text_view.insert("1.0",
-                                  "Could not extract text from PDF.\n\n"
-                                  "ePDF uses a built-in text extractor that works\n"
-                                  "with simple PDF files. For complex PDFs, install\n"
-                                  "the 'pypdf' package: pip install pypdf\n\n"
-                                  f"File: {path}\n"
-                                  f"Size: {os.path.getsize(path):,} bytes")
-            self.text_view.config(state=tk.DISABLED)
+            with editable(self.text_view):
+                self.text_view.delete("1.0", tk.END)
+                self.text_view.insert("1.0",
+                                      "Could not extract text from PDF.\n\n"
+                                      "ePDF uses a built-in text extractor that works\n"
+                                      "with simple PDF files. For complex PDFs, install\n"
+                                      "the 'pypdf' package: pip install pypdf\n\n"
+                                      f"File: {path}\n"
+                                      f"Size: {os.path.getsize(path):,} bytes")
 
     def _extract_text(self, path: str) -> str:
         # Try pypdf first (if available)
@@ -184,10 +185,9 @@ class EPdf(ttk.Frame):
     def _show_page(self):
         if not self._pages:
             return
-        self.text_view.config(state=tk.NORMAL)
-        self.text_view.delete("1.0", tk.END)
-        self.text_view.insert("1.0", self._pages[self._current_page])
-        self.text_view.config(state=tk.DISABLED)
+        with editable(self.text_view):
+            self.text_view.delete("1.0", tk.END)
+            self.text_view.insert("1.0", self._pages[self._current_page])
         self.page_label.config(
             text=f"Page {self._current_page + 1}/{len(self._pages)}")
 

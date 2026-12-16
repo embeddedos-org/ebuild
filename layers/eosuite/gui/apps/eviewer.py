@@ -7,6 +7,8 @@ EoSuite eViewer — Color-coded hex viewer with offset navigation.
 import tkinter as tk
 from tkinter import ttk, filedialog, scrolledtext
 
+from gui.readonly_text import editable
+
 
 class EViewer(ttk.Frame):
     BYTES_PER_ROW = 16
@@ -59,39 +61,38 @@ class EViewer(ttk.Frame):
                 self.info_label.config(text=f"Error: {e}")
 
     def _render(self):
-        self.hex_view.config(state=tk.NORMAL)
-        self.hex_view.delete("1.0", tk.END)
+        with editable(self.hex_view):
+            self.hex_view.delete("1.0", tk.END)
 
-        for offset in range(0, len(self._data), self.BYTES_PER_ROW):
-            chunk = self._data[offset:offset + self.BYTES_PER_ROW]
-            self.hex_view.insert(tk.END, f"{offset:08X}  ", "offset")
+            for offset in range(0, len(self._data), self.BYTES_PER_ROW):
+                chunk = self._data[offset:offset + self.BYTES_PER_ROW]
+                self.hex_view.insert(tk.END, f"{offset:08X}  ", "offset")
 
-            for i, byte in enumerate(chunk):
-                hex_str = f"{byte:02X} "
-                if byte == 0:
-                    tag = "null"
-                elif 0x20 <= byte <= 0x7E:
-                    tag = "printable"
-                elif byte > 0x7F:
-                    tag = "high"
-                else:
-                    tag = "control"
-                self.hex_view.insert(tk.END, hex_str, tag)
-                if i == 7:
-                    self.hex_view.insert(tk.END, " ", "separator")
+                for i, byte in enumerate(chunk):
+                    hex_str = f"{byte:02X} "
+                    if byte == 0:
+                        tag = "null"
+                    elif 0x20 <= byte <= 0x7E:
+                        tag = "printable"
+                    elif byte > 0x7F:
+                        tag = "high"
+                    else:
+                        tag = "control"
+                    self.hex_view.insert(tk.END, hex_str, tag)
+                    if i == 7:
+                        self.hex_view.insert(tk.END, " ", "separator")
 
-            remaining = self.BYTES_PER_ROW - len(chunk)
-            if remaining > 0:
-                pad = "   " * remaining
-                if len(chunk) <= 8:
-                    pad += " "
-                self.hex_view.insert(tk.END, pad)
+                remaining = self.BYTES_PER_ROW - len(chunk)
+                if remaining > 0:
+                    pad = "   " * remaining
+                    if len(chunk) <= 8:
+                        pad += " "
+                    self.hex_view.insert(tk.END, pad)
 
-            self.hex_view.insert(tk.END, " │ ", "separator")
-            ascii_str = "".join(chr(b) if 0x20 <= b <= 0x7E else "." for b in chunk)
-            self.hex_view.insert(tk.END, ascii_str + "\n", "ascii")
+                self.hex_view.insert(tk.END, " │ ", "separator")
+                ascii_str = "".join(chr(b) if 0x20 <= b <= 0x7E else "." for b in chunk)
+                self.hex_view.insert(tk.END, ascii_str + "\n", "ascii")
 
-        self.hex_view.config(state=tk.DISABLED)
 
     def _goto_offset(self, _event=None):
         try:

@@ -7,6 +7,8 @@ EoSuite Chess — Two-player chess board with legal move validation.
 import tkinter as tk
 from tkinter import ttk
 
+from gui.readonly_text import editable
+
 PIECES = {
     "K": "♔", "Q": "♕", "R": "♖", "B": "♗", "N": "♘", "P": "♙",
     "k": "♚", "q": "♛", "r": "♜", "b": "♝", "n": "♞", "p": "♟",
@@ -100,9 +102,8 @@ class Chess(ttk.Frame):
         self.turn_label.config(text="Turn: White")
         self.status_label.config(text="")
         self.captured_label.config(text="")
-        self.history_text.config(state=tk.NORMAL)
-        self.history_text.delete("1.0", tk.END)
-        self.history_text.config(state=tk.DISABLED)
+        with editable(self.history_text):
+            self.history_text.delete("1.0", tk.END)
         self._draw()
 
     def _is_white(self, piece):
@@ -241,14 +242,13 @@ class Chess(ttk.Frame):
             notation += f" x{PIECES.get(captured, captured)}"
         self._move_history.append(notation)
 
-        self.history_text.config(state=tk.NORMAL)
-        num = (len(self._move_history) + 1) // 2
-        if self._turn == "white":
-            self.history_text.insert(tk.END, f"{num}. {notation} ")
-        else:
-            self.history_text.insert(tk.END, f"{notation}\n")
-        self.history_text.see(tk.END)
-        self.history_text.config(state=tk.DISABLED)
+        with editable(self.history_text):
+            num = (len(self._move_history) + 1) // 2
+            if self._turn == "white":
+                self.history_text.insert(tk.END, f"{num}. {notation} ")
+            else:
+                self.history_text.insert(tk.END, f"{notation}\n")
+            self.history_text.see(tk.END)
 
         cap_w = " ".join(PIECES.get(p, p) for p in self._captured_white)
         cap_b = " ".join(PIECES.get(p, p) for p in self._captured_black)
