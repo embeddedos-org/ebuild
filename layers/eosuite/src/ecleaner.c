@@ -5,6 +5,7 @@
 /* ecleaner.c - eCleaner: Lightweight system cleanup tool */
 #include "eosuite.h"
 #include "platform.h"
+#include "menu.h"
 
 static void trim_nl(char *s) {
     size_t len = strlen(s);
@@ -334,7 +335,7 @@ void run_ecleaner(void) {
         printf("  ----------------------------------------\n");
         term_reset_color();
 
-        switch (atoi(input)) {
+        switch (menu_choice(input)) {
         case 1: clean_temp_files(); break;
         case 2: clean_recycle_bin(); break;
         case 3: clean_browser_cache(); break;

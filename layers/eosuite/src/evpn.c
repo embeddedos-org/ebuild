@@ -5,6 +5,7 @@
 /* evpn.c - eVPN: Lightweight VPN connection manager */
 #include "eosuite.h"
 #include "platform.h"
+#include "menu.h"
 
 static void trim_nl(char *s) {
     size_t len = strlen(s);
@@ -232,7 +233,7 @@ void run_evpn(void) {
         printf("  ----------------------------------------\n");
         term_reset_color();
 
-        switch (atoi(input)) {
+        switch (menu_choice(input)) {
         case 1: vpn_status(); break;
         case 2: vpn_connect_openvpn(); break;
         case 3: vpn_connect_wireguard(); break;
