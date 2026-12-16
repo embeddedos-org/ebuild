@@ -122,7 +122,13 @@ def _cmake_build(repo_dir: Path, build_dir: Path, extra_flags: str,
         for flag in extra_flags.split():
             cmd.append(flag)
 
-    result = subprocess.run(cmd, capture_output=True)
+    try:
+        result = subprocess.run(cmd, capture_output=True)
+    except FileNotFoundError:
+        # Not a failure of this repository: every other one would fail the
+        # same way, and an initramfs with no libraries is not a result.
+        log.error("cmake not found on PATH. Install CMake to build the EoS packages.")
+        raise SystemExit(1)
     if result.returncode != 0:
         log.error(f"  cmake configure failed: {result.stderr.decode(errors='replace')[:200]}")
         return False
