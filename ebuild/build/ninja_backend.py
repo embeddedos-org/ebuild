@@ -36,6 +36,10 @@ _PIC_FLAGS = {"-fPIC", "-fpic", "-fno-pic", "-fno-PIC"}
 _PIE_FLAGS = {"-fPIE", "-fpie", "-fno-pie", "-fno-PIE"}
 _POSITION_INDEPENDENCE_FLAGS = _PIC_FLAGS | _PIE_FLAGS
 
+# Source suffixes a GCC-compatible driver compiles as C++. Case matters:
+# "main.C" is C++ and "main.c" is C.
+_CXX_SUFFIXES = {".cc", ".cp", ".cxx", ".cpp", ".CPP", ".c++", ".C"}
+
 
 def _shared_flag() -> str:
     """The flag that makes the compiler driver emit a shared object.
@@ -223,6 +227,31 @@ class NinjaBackend:
             )
         return objects
 
+    def _links_cxx(self, target) -> bool:
+        """Whether linking *target* needs the C++ driver.
+
+        The C driver compiles a ``.cpp`` file correctly but does not link the
+        C++ runtime, so every target that used it failed with undefined
+        ``std::`` references. Static libraries are archives that carry no
+        runtime of their own, so one written in C++ imposes the same need on
+        whatever links it, directly or through another static library.
+        """
+        targets = {t.name: t for t in self.config.targets}
+        pending = [target]
+        seen = set()
+        while pending:
+            current = pending.pop()
+            if current.name in seen:
+                continue
+            seen.add(current.name)
+            if any(Path(src).suffix in _CXX_SUFFIXES for src in current.sources):
+                return True
+            for dep_name in current.depends:
+                dep = targets.get(dep_name)
+                if dep is not None and dep.target_type == "static_library":
+                    pending.append(dep)
+        return False
+
     def _write_ninja(self) -> None:
         """Write the build.ninja file."""
         ninja_path = self.build_dir / "build.ninja"
@@ -320,6 +349,9 @@ class NinjaBackend:
                 lines.append(
                     f"build {out}: link " f"{' '.join(link_inputs)}"
                 )
+                if self._links_cxx(target):
+                    # Rebinds the rule's $cc for this edge only.
+                    lines.append("  cc = $cxx")
                 if ldflags:
                     lines.append(f"  ldflags = {' '.join(ldflags)}")
                 if libs:
@@ -353,6 +385,8 @@ class NinjaBackend:
                                 libs.append(f"-l{lib}")
 
                     lines.append(f"build {out}: link_shared " f"{' '.join(obj_files)}")
+                    if self._links_cxx(target):
+                        lines.append("  cc = $cxx")
                     if ldflags:
                         lines.append(f"  ldflags = {' '.join(ldflags)}")
                     if libs:
