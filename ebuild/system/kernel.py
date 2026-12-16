@@ -52,9 +52,14 @@ class KernelBuilder:
         jobs: int = 4,
         targets: Optional[List[str]] = None,
     ) -> Path:
-        """Build the kernel image."""
+        """Build the kernel image.
+
+        Without *targets*, builds the image get_image_path() returns for
+        *arch*: "Image" is not a target on x86, and on arm it is a different
+        file from the zImage reported there.
+        """
         if targets is None:
-            targets = ["Image"]
+            targets = [self.get_image_path(arch).name]
 
         env = {"ARCH": arch}
         if cross_compile:
