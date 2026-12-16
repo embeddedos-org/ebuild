@@ -128,7 +128,9 @@ class EClock(ttk.Frame):
         self._after_id = self.after(1000, self._tick)
 
     def _update_times(self):
-        self.tree.delete(*self.tree.get_children())
+        # Rows are updated in place: deleting them all would drop the
+        # selection every second.
+        self.tree.delete(*[c for c in self.tree.get_children() if c not in self._cities])
         utc_now = datetime.datetime.utcnow()
         for city in self._cities:
             tz_label, offset = TIMEZONE_DB.get(city, ("?", 0))
@@ -136,9 +138,11 @@ class EClock(ttk.Frame):
             local = utc_now + delta
             time_str = local.strftime("%H:%M:%S")
             date_str = local.strftime("%a, %b %d")
-            self.tree.insert(
-                "", tk.END,
-                values=(city, tz_label, time_str, date_str))
+            values = (city, tz_label, time_str, date_str)
+            if self.tree.exists(city):
+                self.tree.item(city, values=values)
+            else:
+                self.tree.insert("", tk.END, iid=city, values=values)
 
     def _draw_analog_clock(self):
         canvas = self.clock_canvas
