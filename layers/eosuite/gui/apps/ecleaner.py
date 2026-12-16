@@ -336,6 +336,13 @@ class ECleaner(ttk.Frame):
             pass
         return total
 
+    def _remove_tree(self, path: str) -> int:
+        """Delete a folder as far as possible; return the bytes freed."""
+        size = self._scan_dir(path)
+        # Files in use stay behind, so measure what is left.
+        shutil.rmtree(path, ignore_errors=True)
+        return size - self._scan_dir(path)
+
     def _clean_dir(self, path: str) -> int:
         cleaned = 0
         try:
@@ -347,9 +354,7 @@ class ECleaner(ttk.Frame):
                         os.remove(fp)
                         cleaned += size
                     elif os.path.isdir(fp):
-                        size = self._scan_dir(fp)
-                        shutil.rmtree(fp, ignore_errors=True)
-                        cleaned += size
+                        cleaned += self._remove_tree(fp)
                 except OSError:
                     pass
         except OSError:
@@ -371,8 +376,7 @@ class ECleaner(ttk.Frame):
         for root, dirs, files in os.walk(start):
             if "__pycache__" in dirs:
                 cache_dir = os.path.join(root, "__pycache__")
-                cleaned += self._scan_dir(cache_dir)
-                shutil.rmtree(cache_dir, ignore_errors=True)
+                cleaned += self._remove_tree(cache_dir)
         return cleaned
 
     def _scan_logs(self) -> int:
@@ -401,8 +405,9 @@ class ECleaner(ttk.Frame):
                     if f.endswith(".log"):
                         fp = os.path.join(d, f)
                         try:
-                            cleaned += os.path.getsize(fp)
+                            size = os.path.getsize(fp)
                             os.remove(fp)
+                            cleaned += size
                         except OSError:
                             pass
             except OSError:
