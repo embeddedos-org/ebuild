@@ -131,11 +131,6 @@ class Tetris(ttk.Frame):
                 self._high_score = self._score
             self._update_labels()
             self._draw()
-            self.canvas.create_text(
-                (GRID_WIDTH * CELL_SIZE) // 2,
-                (GRID_HEIGHT * CELL_SIZE) // 2,
-                text="GAME OVER", font=("Segoe UI", 20, "bold"),
-                fill="#ff4444")
 
     def _valid_pos(self, shape, ox, oy):
         for r, row in enumerate(shape):
@@ -265,6 +260,12 @@ class Tetris(ttk.Frame):
                             self.canvas.create_rectangle(
                                 x1 + 1, y1 + 1, x2 - 1, y2 - 1,
                                 fill=color, outline="#444444")
+        if self._game_over:
+            self.canvas.create_text(
+                (GRID_WIDTH * CELL_SIZE) // 2,
+                (GRID_HEIGHT * CELL_SIZE) // 2,
+                text="GAME OVER", font=("Segoe UI", 20, "bold"),
+                fill="#ff4444")
 
     def _update_labels(self):
         self.score_label.config(text=f"Score: {self._score}")
