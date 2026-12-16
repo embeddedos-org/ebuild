@@ -19,6 +19,7 @@ import hashlib
 import http.client
 import os
 import re
+import shutil
 import tarfile
 import urllib.error
 import urllib.parse
@@ -113,8 +114,38 @@ class PackageFetcher:
                 archive_path.unlink(missing_ok=True)
                 raise
         extract_path = Path(extract_to)
-        self._extract(archive_path, extract_path)
+        try:
+            self._extract_fresh(archive_path, extract_path)
+        except OSError as e:
+            raise FetchError(
+                f"Failed to replace the source tree in {extract_path}: {e}"
+            ) from e
         return extract_path
+
+    def _extract_fresh(self, archive_path: Path, extract_to: Path) -> None:
+        """Extract so that no file of an earlier extraction survives.
+
+        Extracting over an existing tree kept files the new archive does not
+        have, and the objects an in-source ``make`` left behind: those are
+        newer than the archive's files, so make considered them up to date.
+
+        The archive is unpacked beside *extract_to* first, so an archive that
+        fails to extract leaves the existing tree alone. Only the top-level
+        entries the archive provides are replaced.
+        """
+        staging = extract_to.with_name(extract_to.name + ".new")
+        if staging.exists():
+            shutil.rmtree(staging)
+        try:
+            self._extract(archive_path, staging)
+            extract_to.mkdir(parents=True, exist_ok=True)
+            for entry in staging.iterdir():
+                target = extract_to / entry.name
+                if target.is_dir() and not target.is_symlink():
+                    shutil.rmtree(target)
+                os.replace(entry, target)
+        finally:
+            shutil.rmtree(staging, ignore_errors=True)
 
     def _download(self, recipe: PackageRecipe) -> Path:
         """Download the source archive if not already cached."""
