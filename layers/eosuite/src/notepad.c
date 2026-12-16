@@ -25,15 +25,18 @@ static void clear_buffer(void) {
 /* Whether load_file() can hold every byte of f: saving writes back only what
  * was loaded, so a file that does not fit must not be opened for editing. */
 static int file_fits(FILE *f) {
-    int c, column = 0, count = 0;
+    int c, previous = 0, column = 0, count = 0;
     while ((c = fgetc(f)) != EOF) {
         if (column == 0 && ++count > MAX_LINES) return 0;
         if (c == '\0') return 0;
+        /* load_file() ends a line at '\r', so it may only stand before '\n'. */
+        if (previous == '\r' && c != '\n') return 0;
+        previous = c;
         if (c == '\n') column = 0;
         else if (++column > MAX_LINE_LEN - 2) return 0;
     }
-    rewind(f);
-    return 1;
+    /* A pipe cannot be read a second time. */
+    return previous != '\r' && fseek(f, 0, SEEK_SET) == 0;
 }
 
 /* Returns 1 when loaded, 0 when it cannot be opened, -1 when it does not fit. */

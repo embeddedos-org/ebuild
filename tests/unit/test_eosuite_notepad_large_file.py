@@ -35,7 +35,10 @@ def open_and_save(notepad, tmp_path, content):
     b"a" * 400 + b"\nsecond\n",
     b"a" * 255 + b"\nsecond\n",
     b"text\0binary\nsecond\n",
-], ids=["1500-lines", "400-characters", "255-characters", "nul-byte"])
+    b"before\rafter\nsecond\n",
+    b"old\rmac\r",
+], ids=["1500-lines", "400-characters", "255-characters", "nul-byte",
+        "carriage-return", "old-mac-lines"])
 def test_a_file_that_does_not_fit_is_refused(notepad, tmp_path, content):
     out, saved = open_and_save(notepad, tmp_path, content)
     assert saved == content
@@ -47,10 +50,11 @@ def test_a_file_that_does_not_fit_is_refused(notepad, tmp_path, content):
     b"line\n" * 1000,
     b"a" * 254 + b"\nsecond\n",
     b"\n\nthird\n",
-], ids=["1000-lines", "254-characters", "empty-lines"])
+    b"dos\r\nlines\r\n",
+], ids=["1000-lines", "254-characters", "empty-lines", "dos-lines"])
 def test_a_file_that_fits_is_saved_unchanged(notepad, tmp_path, content):
     out, saved = open_and_save(notepad, tmp_path, content)
-    assert saved == content
+    assert saved == content.replace(b"\r\n", b"\n")
     assert "Loaded" in out and "Saved" in out
 
 
