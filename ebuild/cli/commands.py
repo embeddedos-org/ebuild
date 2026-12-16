@@ -2181,7 +2181,7 @@ def _load_profile_from_board_yaml(board_yaml_path: str) -> "HardwareProfile":
     )
 
     path = Path(board_yaml_path)
-    data = yaml.safe_load(path.read_text())
+    data = yaml.safe_load(path.read_text(encoding="utf-8"))
     board = data.get("board", data)
 
     profile = HardwareProfile(
