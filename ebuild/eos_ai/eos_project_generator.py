@@ -626,28 +626,28 @@ class EosProjectGenerator:
                 eos_out = output_path / "eos"
                 self._copy_eos(manifest, eos_out)
                 cmake = self._generate_eos_cmake(manifest, profile)
-                (eos_out / "CMakeLists.txt").write_text(cmake)
+                (eos_out / "CMakeLists.txt").write_text(cmake, encoding="utf-8")
                 config_h = self._generate_eos_config_h(manifest, profile)
                 config_dir = eos_out / "include" / "eos"
                 config_dir.mkdir(parents=True, exist_ok=True)
-                (config_dir / "eos_config.h").write_text(config_h)
+                (config_dir / "eos_config.h").write_text(config_h, encoding="utf-8")
                 readme = self._generate_eos_readme(manifest, profile)
-                (eos_out / "README.md").write_text(readme)
+                (eos_out / "README.md").write_text(readme, encoding="utf-8")
                 outputs["eos"] = eos_out
 
             if self.eboot_repo:
                 eboot_out = output_path / "eboot"
                 self._copy_eboot(manifest, eboot_out)
                 cmake = self._generate_eboot_cmake(manifest, profile)
-                (eboot_out / "CMakeLists.txt").write_text(cmake)
+                (eboot_out / "CMakeLists.txt").write_text(cmake, encoding="utf-8")
                 readme = self._generate_eboot_readme(manifest, profile)
-                (eboot_out / "README.md").write_text(readme)
+                (eboot_out / "README.md").write_text(readme, encoding="utf-8")
                 outputs["eboot"] = eboot_out
 
             # Top-level project README
             output_path.mkdir(parents=True, exist_ok=True)
             top_readme = self._generate_project_readme(manifest, profile, output)
-            (output_path / "README.md").write_text(top_readme)
+            (output_path / "README.md").write_text(top_readme, encoding="utf-8")
             outputs["readme"] = output_path / "README.md"
 
         return outputs
