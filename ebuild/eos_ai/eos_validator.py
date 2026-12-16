@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List
+from typing import Any, Dict, List, Optional
 
 import yaml
 
@@ -91,6 +91,26 @@ class EosConfigValidator:
         self._validate_boot(Path(path), result)
         return result
 
+    @staticmethod
+    def _section(parent: Dict[str, Any], key: str, file: str, result: ValidationResult) -> Dict[str, Any]:
+        """Return the mapping at *key*, or {} if it is empty or not a mapping."""
+        value = parent.get(key) or {}
+        if not isinstance(value, dict):
+            result.add_error(file, key, f"Must be a mapping, got {value!r}")
+            return {}
+        return value
+
+    @staticmethod
+    def _number(
+        parent: Dict[str, Any], key: str, file: str, fld: str, result: ValidationResult
+    ) -> Optional[float]:
+        """Return the number at *key* (0 if empty), or None after reporting another type."""
+        value = parent.get(key) or 0
+        if not isinstance(value, (int, float)):
+            result.add_error(file, fld, f"Must be a number, got {value!r}")
+            return None
+        return value
+
     def _validate_board(self, path: Path, result: ValidationResult):
         try:
             data = yaml.safe_load(path.read_text(encoding="utf-8"))
@@ -115,12 +135,12 @@ class EosConfigValidator:
             result.add_warning("board.yaml", "arch",
                                f"Unknown arch '{board['arch']}' — valid: {self.VALID_ARCHS}")
 
-        mem = board.get("memory") or {}
-        flash = mem.get("flash") or 0
-        ram = mem.get("ram") or 0
-        if flash <= 0:
+        mem = self._section(board, "memory", "board.yaml", result)
+        flash = self._number(mem, "flash", "board.yaml", "memory.flash", result)
+        ram = self._number(mem, "ram", "board.yaml", "memory.ram", result)
+        if flash is not None and flash <= 0:
             result.add_warning("board.yaml", "memory.flash", "Flash size not specified or zero")
-        if ram <= 0:
+        if ram is not None and ram <= 0:
             result.add_warning("board.yaml", "memory.ram", "RAM size not specified or zero")
 
     def _validate_boot(self, path: Path, result: ValidationResult):
@@ -142,23 +162,25 @@ class EosConfigValidator:
         if not boot.get("board"):
             result.add_error("boot.yaml", "board", "Board name is required")
 
-        flash_size = boot.get("flash_size") or 0
-        if flash_size <= 0:
+        flash_size = self._number(boot, "flash_size", "boot.yaml", "flash_size", result)
+        if flash_size is not None and flash_size <= 0:
             result.add_error("boot.yaml", "flash_size", "Flash size must be > 0")
 
-        layout = boot.get("layout") or {}
+        layout = self._section(boot, "layout", "boot.yaml", result)
         if not layout.get("slot_a"):
             result.add_error("boot.yaml", "layout.slot_a", "Slot A definition required")
         if not layout.get("slot_b"):
             result.add_warning("boot.yaml", "layout.slot_b", "Slot B not defined — no A/B update support")
 
-        policy = boot.get("policy") or {}
-        max_att = policy.get("max_boot_attempts") or 0
-        if max_att <= 0:
+        policy = self._section(boot, "policy", "boot.yaml", result)
+        max_att = self._number(
+            policy, "max_boot_attempts", "boot.yaml", "policy.max_boot_attempts", result
+        )
+        if max_att is not None and max_att <= 0:
             result.add_warning("boot.yaml", "policy.max_boot_attempts",
                                "max_boot_attempts should be > 0")
 
-        image = boot.get("image") or {}
+        image = self._section(boot, "image", "boot.yaml", result)
         hash_algo = image.get("hash_algo", "")
         if hash_algo and hash_algo not in self.VALID_HASH_ALGOS:
             result.add_warning("boot.yaml", "image.hash_algo",
