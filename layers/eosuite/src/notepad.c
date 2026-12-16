@@ -107,6 +107,17 @@ static void delete_line(int n) {
     modified = 1;
 }
 
+/* Returns 1, after saying so, when the buffer has changes that would be lost. */
+static int warn_unsaved(const char *hint) {
+    if (!modified) return 0;
+    printf("  Unsaved changes! Use %s.\n", hint);
+    printf("  Press any key...\n");
+    key_flush();
+    while (!key_available()) SLEEP_MS(50);
+    key_read();
+    return 1;
+}
+
 void run_notepad(void) {
     char input[MAX_INPUT_LEN];
     char path[MAX_PATH_LEN];
@@ -124,14 +135,7 @@ void run_notepad(void) {
         if (strlen(input) == 0) continue;
 
         if (strcmp(input, ":q") == 0) {
-            if (modified) {
-                printf("  Unsaved changes! Use :wq to save and quit, or :q! to force quit.\n");
-                printf("  Press any key...\n");
-                key_flush();
-                while (!key_available()) SLEEP_MS(50);
-                key_read();
-                continue;
-            }
+            if (warn_unsaved(":wq to save and quit, or :q! to force quit")) continue;
             break;
         }
 
@@ -186,7 +190,9 @@ void run_notepad(void) {
             continue;
         }
 
-        if (strcmp(input, ":o") == 0) {
+        if (strcmp(input, ":o") == 0 || strcmp(input, ":o!") == 0) {
+            if (input[2] != '!' &&
+                warn_unsaved(":w to save first, or :o! to discard them")) continue;
             printf("  Open file: ");
             fflush(stdout);
             if (!fgets(path, sizeof(path), stdin)) continue;
@@ -220,7 +226,9 @@ void run_notepad(void) {
             continue;
         }
 
-        if (strcmp(input, ":n") == 0) {
+        if (strcmp(input, ":n") == 0 || strcmp(input, ":n!") == 0) {
+            if (input[2] != '!' &&
+                warn_unsaved(":w to save first, or :n! to discard them")) continue;
             clear_buffer();
             continue;
         }
