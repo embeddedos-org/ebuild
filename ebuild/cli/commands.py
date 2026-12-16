@@ -3453,7 +3453,9 @@ def register(
         "target": target,
         "format": fmt,
         "calibration_hash": calib_hash,
-        "source_path": str(model_file),
+        # Forward slashes work on every OS; a registry written on Windows
+        # otherwise names a file no other system can find.
+        "source_path": model_file.as_posix(),
         "registered_at": _utc_now_iso(),
     }
     _save_models(models)

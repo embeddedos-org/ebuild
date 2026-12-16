@@ -85,7 +85,7 @@ class TestRegisterListPinRoundTrip:
             b"sample.bin\x00" + sample_hash.encode()
         ).hexdigest()
         assert entry["calibration_hash"] == expected_calib
-        assert entry["source_path"] == str(model)
+        assert entry["source_path"] == model.as_posix()
         assert entry["registered_at"].endswith("Z")
 
     def test_register_custom_name(self, project):
