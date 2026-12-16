@@ -7,5 +7,4 @@ checksum: sha256:9cf2e7db673ea27d967a54cdafe8f55a7ffe27c63a2070ff7424fadd559cad6
 build: make
 build_args:
   - CC=$(CROSS_COMPILE)gcc
-  - -j$(nproc)
 dependencies: []
