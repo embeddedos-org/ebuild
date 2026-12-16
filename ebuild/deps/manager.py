@@ -104,6 +104,10 @@ class DepsManager:
                 sort_keys=False,
             )
 
+    def _repo_config(self, repo_name: str) -> Dict[str, Any]:
+        """The live config entry for *repo_name*, created if it is missing."""
+        return self._config.setdefault("repos", {}).setdefault(repo_name, {})
+
     @property
     def config(self) -> Dict[str, Any]:
         """Return the current configuration."""
@@ -149,10 +153,7 @@ class DepsManager:
         Returns:
             The resolved local path of the repository.
         """
-        repo_cfg = self._config.setdefault("repos", {}).setdefault(
-            repo_name,
-            {},
-        )
+        repo_cfg = self._repo_config(repo_name)
 
         if url:
             repo_cfg["url"] = url
@@ -396,14 +397,7 @@ class DepsManager:
                 f"Path does not exist: {path}"
             )
 
-        repo_cfg = self._config.setdefault(
-            "repos",
-            {},
-        ).setdefault(
-            repo_name,
-            {},
-        )
-
+        repo_cfg = self._repo_config(repo_name)
         repo_cfg["path"] = str(path)
         self.save_config()
 
@@ -430,14 +424,7 @@ class DepsManager:
         url: str,
     ) -> None:
         """Change the git URL for a repository."""
-        repo_cfg = self._config.setdefault(
-            "repos",
-            {},
-        ).setdefault(
-            repo_name,
-            {},
-        )
-
+        repo_cfg = self._repo_config(repo_name)
         repo_cfg["url"] = url
         self.save_config()
 
@@ -447,14 +434,7 @@ class DepsManager:
         branch: str,
     ) -> None:
         """Change the branch/tag for a repository."""
-        repo_cfg = self._config.setdefault(
-            "repos",
-            {},
-        ).setdefault(
-            repo_name,
-            {},
-        )
-
+        repo_cfg = self._repo_config(repo_name)
         repo_cfg["branch"] = branch
         self.save_config()
 
@@ -562,42 +542,19 @@ class DepsManager:
     @staticmethod
     def _git_current_branch(repo_dir: Path) -> str:
         """Return the current git branch name."""
-        try:
-            result = subprocess.run(
-                [
-                    "git",
-                    "-C",
-                    str(repo_dir),
-                    "rev-parse",
-                    "--abbrev-ref",
-                    "HEAD",
-                ],
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-
-            return result.stdout.strip()
-
-        except (
-            subprocess.CalledProcessError,
-            FileNotFoundError,
-        ):
-            return "(unknown)"
+        return DepsManager._git_describe_head(repo_dir, "--abbrev-ref")
 
     @staticmethod
     def _git_head_commit(repo_dir: Path) -> str:
         """Return the abbreviated current git commit."""
+        return DepsManager._git_describe_head(repo_dir, "--short")
+
+    @staticmethod
+    def _git_describe_head(repo_dir: Path, style: str) -> str:
+        """Output of ``git rev-parse <style> HEAD``, or "(unknown)"."""
         try:
             result = subprocess.run(
-                [
-                    "git",
-                    "-C",
-                    str(repo_dir),
-                    "rev-parse",
-                    "--short",
-                    "HEAD",
-                ],
+                ["git", "-C", str(repo_dir), "rev-parse", style, "HEAD"],
                 capture_output=True,
                 text=True,
                 check=True,
