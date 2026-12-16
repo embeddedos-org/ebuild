@@ -40,28 +40,28 @@ static void convert_image(void) {
         snprintf(cmd, sizeof(cmd),
             "where magick >nul 2>nul && (magick convert \"%s\" -resize %s \"%s\") || "
             "where ffmpeg >nul 2>nul && (ffmpeg -i \"%s\" -vf scale=%s \"%s\" -y 2>nul) || "
-            "(echo   Install ImageMagick or FFmpeg for image conversion)",
+            "(echo   Install ImageMagick or FFmpeg for image conversion& exit /b 1)",
             input_file, resize, output_file,
             input_file, resize, output_file);
     else
         snprintf(cmd, sizeof(cmd),
             "where magick >nul 2>nul && (magick convert \"%s\" \"%s\") || "
             "where ffmpeg >nul 2>nul && (ffmpeg -i \"%s\" \"%s\" -y 2>nul) || "
-            "(echo   Install ImageMagick or FFmpeg for image conversion)",
+            "(echo   Install ImageMagick or FFmpeg for image conversion& exit /b 1)",
             input_file, output_file, input_file, output_file);
 #else
     if (strlen(resize) > 0)
         snprintf(cmd, sizeof(cmd),
             "command -v convert >/dev/null 2>&1 && convert '%s' -resize %s '%s' || "
             "command -v ffmpeg >/dev/null 2>&1 && ffmpeg -i '%s' -vf scale=%s '%s' -y 2>/dev/null || "
-            "echo '  Install ImageMagick or FFmpeg'",
+            "{ echo '  Install ImageMagick or FFmpeg'; false; }",
             input_file, resize, output_file,
             input_file, resize, output_file);
     else
         snprintf(cmd, sizeof(cmd),
             "command -v convert >/dev/null 2>&1 && convert '%s' '%s' || "
             "command -v ffmpeg >/dev/null 2>&1 && ffmpeg -i '%s' '%s' -y 2>/dev/null || "
-            "echo '  Install ImageMagick or FFmpeg'",
+            "{ echo '  Install ImageMagick or FFmpeg'; false; }",
             input_file, output_file, input_file, output_file);
 #endif
 
