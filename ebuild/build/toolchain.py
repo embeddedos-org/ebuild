@@ -108,7 +108,9 @@ def resolve_toolchain(toolchain_config) -> ResolvedToolchain:
     if toolchain_config is None:
         return ResolvedToolchain()
 
-    compiler = getattr(toolchain_config, "compiler", "gcc")
+    # A bare `compiler:` key loads as None and means the default, as it does
+    # when `target:` is set.
+    compiler = getattr(toolchain_config, "compiler", "gcc") or "gcc"
     arch = getattr(toolchain_config, "arch", "x86_64")
     prefix = getattr(toolchain_config, "prefix", None) or ""
     target = getattr(toolchain_config, "target", None)
