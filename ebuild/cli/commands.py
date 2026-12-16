@@ -3336,6 +3336,15 @@ def _load_models() -> Dict[str, Dict[str, Any]]:
     return data
 
 
+def _registered_model(log: Logger, name: str) -> Dict[str, Any]:
+    """The registry entry for *name*; reports an unknown name and exits 1."""
+    entry = _load_models().get(name)
+    if entry is None:
+        log.error(f"Model {name!r} is not registered.")
+        raise SystemExit(1)
+    return entry
+
+
 def _save_models(models: Dict[str, Dict[str, Any]]) -> None:
     import json
 
@@ -3491,10 +3500,7 @@ def model_list(log: Logger) -> None:
 @pass_logger
 def pin(log: Logger, name: str) -> None:
     """Print the pin string builds consume: <name>@sha256:<digest>."""
-    entry = _load_models().get(name)
-    if entry is None:
-        log.error(f"Model {name!r} is not registered.")
-        raise SystemExit(1)
+    entry = _registered_model(log, name)
     click.echo(f"{name}@sha256:{entry['digest']}")
 
 
@@ -3519,10 +3525,7 @@ def verify(log: Logger, name: str, calibration: Optional[str]) -> None:
     compared with the stored ``calibration_hash`` as well (the registry
     records the hash, not the path, so the caller supplies the data).
     """
-    entry = _load_models().get(name)
-    if entry is None:
-        log.error(f"Model {name!r} is not registered.")
-        raise SystemExit(1)
+    entry = _registered_model(log, name)
     source = Path(entry["source_path"])
     if not source.is_file():
         log.error(f"Registered artifact for {name!r} is missing: {source}")
@@ -3557,10 +3560,7 @@ def verify(log: Logger, name: str, calibration: Optional[str]) -> None:
 @pass_logger
 def show(log: Logger, name: str) -> None:
     """Show the full registry entry for a model."""
-    entry = _load_models().get(name)
-    if entry is None:
-        log.error(f"Model {name!r} is not registered.")
-        raise SystemExit(1)
+    entry = _registered_model(log, name)
     log.header(f"Model {name}")
     for key in (
         "name",
