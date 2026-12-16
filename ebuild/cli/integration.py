@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import gzip
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -338,6 +339,27 @@ def _find_kernel(arch: str) -> Optional[Path]:
         if kernels:
             return Path(kernels[0])
     return None
+
+
+def _runs_on(hardware: str, target: str) -> bool:
+    """Whether a model's *hardware* column names *target*.
+
+    The column is written for people ("RPi4 8GB (DEFAULT)", "i.MX8M, x86
+    edge") and targets are ebuild's identifiers (``raspi4``, ``x86_64``), so
+    both are reduced to letters and digits first. Either may be the more
+    specific: ``jetson`` selects "Jetson Nano", ``x86_64`` selects "x86".
+    """
+    def key(text: str) -> str:
+        return re.sub(r"[^a-z0-9]", "", text.lower()).replace("raspi", "rpi")
+
+    wanted = key(target)
+    if not wanted:
+        return False
+    for name in hardware.split(","):
+        board = key(re.sub(r"\s+(\d+GB|edge)\b.*", "", name.strip()))
+        if board in wanted or wanted in board:
+            return True
+    return False
 
 
 def _boot_qemu(arch: str, kernel: Path, initramfs: Path,
@@ -717,27 +739,30 @@ def register_commands(cli_group: click.Group) -> None:
             ("llama-3.2-8b-q4",     "Llama",     8000,6000, 5000, 4, "x86 edge, Orin"),
             ("qwen2.5-7b-q4",       "Qwen2.5",   7000,5500, 4500, 4, "x86 edge, Orin"),
         ]
+        # One selection for the table and the recommendation below, so the
+        # best fit is always one of the models the filters left.
+        selected = [
+            row for row in models_db
+            if (not tier or row[5] == tier_map[tier])
+            and (not ram or row[3] <= ram)
+            and (not target or _runs_on(row[6], target))
+        ]
+        if not selected:
+            log.warning("No model matches these filters.")
+            return
+
         print("")
         print("  %-25s %-8s %6s %6s %7s %-16s %s" % (
             "Model", "Family", "Params", "RAM", "Storage", "Tier", "Hardware"))
         print("  " + "-"*25 + " " + "-"*8 + " " + "-"*6 + " " + "-"*6 + " " +
               "-"*7 + " " + "-"*16 + " " + "-"*25)
-        for name, family, params, r, s, t, hw in models_db:
-            if tier and t != tier_map.get(tier, -1):
-                continue
-            if ram and r > ram:
-                continue
+        for name, family, params, r, s, t, hw in selected:
             print("  %-25s %-8s %5dM %4dMB %5dMB %-16s %s" % (
                 name, family, params, r, s, tier_names[t], hw))
 
         if ram:
-            # Find best fit
-            best = None
-            for name, family, params, r, s, t, hw in models_db:
-                if r <= ram:
-                    if not best or params > best[2]:
-                        best = (name, family, params, r, s, t, hw)
-            if best:
-                print("")
-                log.success("Best fit for %dMB RAM: %s (%dM params, %dMB RAM)" % (
-                    ram, best[0], best[2], best[3]))
+            # max() keeps the first of equals, i.e. the smaller-RAM entry.
+            best = max(selected, key=lambda row: row[2])
+            print("")
+            log.success("Best fit for %dMB RAM: %s (%dM params, %dMB RAM)" % (
+                ram, best[0], best[2], best[3]))
