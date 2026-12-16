@@ -25,6 +25,7 @@ Usage:
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -242,7 +243,7 @@ class LLMClient:
             req = urllib.request.Request(f"{url}/api/tags", method="GET")
             with urllib.request.urlopen(req, timeout=3) as resp:
                 return resp.status == 200
-        except (urllib.error.URLError, OSError, TimeoutError, ValueError):
+        except (urllib.error.URLError, http.client.HTTPException, OSError, ValueError):
             return False
 
     def is_available(self) -> bool:
