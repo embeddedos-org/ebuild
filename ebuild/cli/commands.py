@@ -50,6 +50,26 @@ from ebuild.packages.resolver import PackageResolver, ResolveError
 
 pass_logger = click.make_pass_decorator(Logger, ensure=True)
 
+# Options that mean the same thing on every command that takes them.
+_config_option = click.option(
+    "--config", "config_path",
+    default="build.yaml",
+    type=click.Path(exists=False),
+    help="Path to the build configuration file.",
+)
+_build_dir_option = click.option(
+    "--build-dir",
+    default="_build",
+    type=click.Path(),
+    help="Build output directory.",
+)
+_backend_option = click.option(
+    "--backend",
+    default=None,
+    type=click.Choice(["auto", "cmake", "make", "meson", "cargo", "ninja", "kbuild"]),
+    help="Force a specific build backend.",
+)
+
 # Canonical recipe search path discovery
 _find_recipe_dirs = find_recipe_dirs
 
@@ -989,24 +1009,9 @@ def cli(ctx: click.Context, verbose: bool) -> None:
 
 
 @cli.command()
-@click.option(
-    "--config", "config_path",
-    default="build.yaml",
-    type=click.Path(exists=False),
-    help="Path to the build configuration file.",
-)
-@click.option(
-    "--build-dir",
-    default="_build",
-    type=click.Path(),
-    help="Build output directory.",
-)
-@click.option(
-    "--backend",
-    default=None,
-    type=click.Choice(["auto", "cmake", "make", "meson", "cargo", "ninja", "kbuild"]),
-    help="Force a specific build backend.",
-)
+@_config_option
+@_build_dir_option
+@_backend_option
 @click.option(
     "--board",
     default=None,
@@ -1188,12 +1193,7 @@ def build(log: Logger, config_path: str, build_dir: str, backend: Optional[str],
     type=click.Path(exists=True),
     help="Hardware design file (.kicad_sch, .sch, .csv) for schematic analysis.",
 )
-@click.option(
-    "--build-dir",
-    default="_build",
-    type=click.Path(),
-    help="Build output directory.",
-)
+@_build_dir_option
 @click.option(
     "--skip-build",
     is_flag=True,
@@ -1294,24 +1294,9 @@ def clean(log: Logger, build_dir: str) -> None:
 
 
 @cli.command()
-@click.option(
-    "--config", "config_path",
-    default="build.yaml",
-    type=click.Path(exists=False),
-    help="Path to the build configuration file.",
-)
-@click.option(
-    "--build-dir",
-    default="_build",
-    type=click.Path(),
-    help="Build output directory.",
-)
-@click.option(
-    "--backend",
-    default=None,
-    type=click.Choice(["auto", "cmake", "make", "meson", "cargo", "ninja", "kbuild"]),
-    help="Force a specific build backend.",
-)
+@_config_option
+@_build_dir_option
+@_backend_option
 @click.option(
     "--board",
     default=None,
@@ -1370,12 +1355,7 @@ def configure(log: Logger, config_path: str, build_dir: str, backend: Optional[s
 
 
 @cli.command()
-@click.option(
-    "--config", "config_path",
-    default="build.yaml",
-    type=click.Path(exists=False),
-    help="Path to the build configuration file.",
-)
+@_config_option
 @click.pass_obj
 def info(log: Logger, config_path: str) -> None:
     """Show project info, targets, packages, and dependency graph."""
@@ -1432,18 +1412,8 @@ def info(log: Logger, config_path: str) -> None:
 
 
 @cli.command()
-@click.option(
-    "--config", "config_path",
-    default="build.yaml",
-    type=click.Path(exists=False),
-    help="Path to the build configuration file.",
-)
-@click.option(
-    "--build-dir",
-    default="_build",
-    type=click.Path(),
-    help="Build output directory.",
-)
+@_config_option
+@_build_dir_option
 @click.pass_obj
 def install(log: Logger, config_path: str, build_dir: str) -> None:
     """Resolve, fetch, and build all declared packages."""
@@ -1502,12 +1472,7 @@ def _no_recipe_message(name: str, registry) -> str:
 @cli.command("add")
 @click.argument("package_name")
 @click.option("--version", "pkg_version", default=None, help="Package version to add.")
-@click.option(
-    "--config", "config_path",
-    default="build.yaml",
-    type=click.Path(exists=False),
-    help="Path to the build configuration file.",
-)
+@_config_option
 @click.option(
     "--force", is_flag=True, default=False,
     help="Add a package with no recipe. It will not resolve until one exists.",
@@ -1570,18 +1535,8 @@ def add_package(log: Logger, package_name: str, pkg_version: Optional[str],
 
 
 @cli.command()
-@click.option(
-    "--config", "config_path",
-    default="build.yaml",
-    type=click.Path(exists=False),
-    help="Path to the build configuration file.",
-)
-@click.option(
-    "--build-dir",
-    default="_build",
-    type=click.Path(),
-    help="Build output directory.",
-)
+@_config_option
+@_build_dir_option
 @click.option(
     "--format", "img_format",
     default="tar",
@@ -1625,18 +1580,8 @@ def system(log: Logger, config_path: str, build_dir: str, img_format: str, size_
 
 
 @cli.command()
-@click.option(
-    "--config", "config_path",
-    default="build.yaml",
-    type=click.Path(exists=False),
-    help="Path to the build configuration file.",
-)
-@click.option(
-    "--build-dir",
-    default="_build",
-    type=click.Path(),
-    help="Build output directory.",
-)
+@_config_option
+@_build_dir_option
 @click.option(
     "--rtos",
     default="generic",
@@ -1768,12 +1713,7 @@ def flash(log: Logger, image: str, tool: str, target: str, address: str,
 
 
 @cli.command("list-packages")
-@click.option(
-    "--config", "config_path",
-    default="build.yaml",
-    type=click.Path(exists=False),
-    help="Path to the build configuration file.",
-)
+@_config_option
 @click.pass_obj
 def list_packages(log: Logger, config_path: str) -> None:
     """List available package recipes and project packages."""
@@ -1820,12 +1760,7 @@ def list_packages(log: Logger, config_path: str) -> None:
 @click.option("--json", "as_json", is_flag=True, default=False, help="Output results in JSON format.")
 @click.option("--build-system", "build_sys", default=None, help="Filter by build system (cmake, make, meson, etc.).")
 @click.option("--license", "lic_filter", default=None, help="Filter by license.")
-@click.option(
-    "--config", "config_path",
-    default="build.yaml",
-    type=click.Path(exists=False),
-    help="Path to the build configuration file.",
-)
+@_config_option
 @click.pass_obj
 def search_packages(
     log: Logger,
@@ -2668,19 +2603,8 @@ def generate_board(
 @cli.command(
     context_settings={"allow_extra_args": True, "ignore_unknown_options": True},
 )
-@click.option(
-    "--config",
-    "config_path",
-    default="build.yaml",
-    type=click.Path(),
-    help="Path to the build configuration file.",
-)
-@click.option(
-    "--build-dir",
-    default="_build",
-    type=click.Path(),
-    help="Build output directory.",
-)
+@_config_option
+@_build_dir_option
 @click.option(
     "--filter",
     "name_filter",
@@ -2806,10 +2730,8 @@ def test(
 
 
 @cli.command()
-@click.option("--config", "config_path", default="build.yaml",
-              type=click.Path(), help="Path to the build configuration file.")
-@click.option("--build-dir", default="_build", type=click.Path(),
-              help="Build output directory.")
+@_config_option
+@_build_dir_option
 @click.option("--output", "output_path", default=None, type=click.Path(),
               help="Destination .efw path. Defaults to <project>.efw.")
 @click.option("--load", "load_addr", default=None,
