@@ -14,7 +14,7 @@ static void trim_nl(char *s) {
 static void pdf_view(void) {
     char input[MAX_INPUT_LEN];
     char filepath[MAX_PATH_LEN];
-    char cmd[MAX_PATH_LEN * 3];
+    char cmd[MAX_PATH_LEN * 5];
 
     printf("\n  Enter PDF file path: ");
     fflush(stdout);
@@ -83,7 +83,7 @@ static void pdf_view(void) {
 static void pdf_info(void) {
     char input[MAX_INPUT_LEN];
     char filepath[MAX_PATH_LEN];
-    char cmd[MAX_PATH_LEN * 3];
+    char cmd[MAX_PATH_LEN * 8];
 
     printf("\n  Enter PDF file path: ");
     fflush(stdout);
@@ -135,7 +135,7 @@ static void pdf_sign(void) {
     char filepath[MAX_PATH_LEN];
     char output[MAX_PATH_LEN];
     char sig_text[MAX_INPUT_LEN];
-    char cmd[MAX_PATH_LEN * 4];
+    char cmd[MAX_PATH_LEN * 13];
 
     printf("\n  PDF Digital Signature\n");
     printf("  ========================================\n\n");
@@ -304,7 +304,7 @@ static void pdf_merge(void) {
     char input[MAX_INPUT_LEN];
     char files[MAX_PATH_LEN * 4];
     char output[MAX_PATH_LEN];
-    char cmd[MAX_PATH_LEN * 6];
+    char cmd[MAX_PATH_LEN * 20];
 
     printf("\n  Merge Multiple PDFs\n");
     printf("  ========================================\n\n");
@@ -349,7 +349,7 @@ static void pdf_merge(void) {
 static void pdf_split(void) {
     char input[MAX_INPUT_LEN];
     char filepath[MAX_PATH_LEN];
-    char cmd[MAX_PATH_LEN * 3];
+    char cmd[MAX_PATH_LEN * 9];
 
     printf("\n  Split PDF into Pages\n");
     printf("  ========================================\n\n");
@@ -420,7 +420,7 @@ static void pdf_split(void) {
 static void pdf_convert(void) {
     char input[MAX_INPUT_LEN];
     char filepath[MAX_PATH_LEN];
-    char cmd[MAX_PATH_LEN * 3];
+    char cmd[MAX_PATH_LEN * 8];
 
     printf("\n  PDF Conversion\n");
     printf("  ========================================\n\n");

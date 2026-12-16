@@ -40,7 +40,7 @@ static void ezip_list(void) {
     trim_nl(path);
     if (strlen(path) == 0) return;
 
-    char cmd[MAX_PATH_LEN * 2];
+    char cmd[MAX_PATH_LEN * 3];
     const char *ext = strrchr(path, '.');
     int use_7z = has_7z();
 
