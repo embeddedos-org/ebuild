@@ -17,8 +17,11 @@ import shutil
 import subprocess
 import threading
 import sys
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Tuple, TYPE_CHECKING
+from typing import (
+    Any, Callable, Dict, Iterator, List, Optional, Tuple, Type, TYPE_CHECKING, Union,
+)
 
 if TYPE_CHECKING:
     from ebuild.eos_ai.eos_hw_analyzer import HardwareProfile
@@ -722,6 +725,36 @@ def _format_missing_tool(exc: FileNotFoundError) -> str:
     return str(exc)
 
 
+#: How to word an expected failure: a format string, or a function of it.
+_ErrorFormats = Dict[Type[Exception], Union[str, Callable[[Any], str]]]
+
+_CONFIG_ERRORS: _ErrorFormats = dict.fromkeys(
+    [ConfigError, RecipeError], "Configuration error: {}")
+_PACKAGE_ERRORS: _ErrorFormats = dict.fromkeys(
+    [ResolveError, FetchError, BuildError], "Package error: {}")
+_COMMAND_ERRORS: _ErrorFormats = {
+    FileNotFoundError: _format_missing_tool,
+    subprocess.CalledProcessError: _format_subprocess_failure,
+    **_CONFIG_ERRORS,
+    ToolchainError: "Toolchain error: {}",
+}
+
+
+@contextmanager
+def _exit_on_error(log: Logger, formats: _ErrorFormats) -> Iterator[None]:
+    """Report the failures in *formats* and exit 1; let any other propagate.
+
+    An exception that is not listed is a defect in ebuild rather than a
+    problem with the project, and keeps its traceback.
+    """
+    try:
+        yield
+    except tuple(formats) as e:
+        wording = next(f for kind, f in formats.items() if isinstance(e, kind))
+        log.error(wording(e) if callable(wording) else wording.format(e))
+        raise SystemExit(1)
+
+
 # ═══════════════════════════════════════════════════════════════
 #  Pipeline helper — shared by `pipeline` and `build --board`
 # ═══════════════════════════════════════════════════════════════
@@ -1043,7 +1076,12 @@ def build(log: Logger, config_path: str, build_dir: str, backend: Optional[str],
 
     build_path = Path(build_dir)
 
-    try:
+    with _exit_on_error(log, {
+        **_COMMAND_ERRORS,
+        CycleError: "Dependency error: {}",
+        **_PACKAGE_ERRORS,
+        RuntimeError: "{}",
+    }):
         # Pipeline mode: --board triggers full analyze -> generate -> build
         if board:
             log.info("Board pipeline mode: " + board)
@@ -1152,28 +1190,6 @@ def build(log: Logger, config_path: str, build_dir: str, backend: Optional[str],
         log.success("Build completed successfully.")
         _build_summary(cfg, compiler, package_paths, log)
         _report_footprint(cfg, build_path, log)
-
-    except FileNotFoundError as e:
-        log.error(_format_missing_tool(e))
-        raise SystemExit(1)
-    except subprocess.CalledProcessError as e:
-        log.error(_format_subprocess_failure(e))
-        raise SystemExit(1)
-    except (ConfigError, RecipeError) as e:
-        log.error(f"Configuration error: {e}")
-        raise SystemExit(1)
-    except ToolchainError as e:
-        log.error(f"Toolchain error: {e}")
-        raise SystemExit(1)
-    except CycleError as e:
-        log.error(f"Dependency error: {e}")
-        raise SystemExit(1)
-    except (ResolveError, FetchError, BuildError) as e:
-        log.error(f"Package error: {e}")
-        raise SystemExit(1)
-    except RuntimeError as e:
-        log.error(str(e))
-        raise SystemExit(1)
 
 
 @cli.command()
@@ -1324,7 +1340,10 @@ def configure(log: Logger, config_path: str, build_dir: str, backend: Optional[s
     """Generate build files without building."""
     log.header("ebuild — Configure")
 
-    try:
+    with _exit_on_error(log, {
+        **_COMMAND_ERRORS,
+        **dict.fromkeys([CycleError, *_PACKAGE_ERRORS], "Error: {}"),
+    }):
         if board:
             _record_board_selection(board, log)
 
@@ -1352,22 +1371,6 @@ def configure(log: Logger, config_path: str, build_dir: str, backend: Optional[s
             log=log,
         )
 
-    except FileNotFoundError as e:
-        log.error(_format_missing_tool(e))
-        raise SystemExit(1)
-    except subprocess.CalledProcessError as e:
-        log.error(_format_subprocess_failure(e))
-        raise SystemExit(1)
-    except (ConfigError, RecipeError) as e:
-        log.error(f"Configuration error: {e}")
-        raise SystemExit(1)
-    except ToolchainError as e:
-        log.error(f"Toolchain error: {e}")
-        raise SystemExit(1)
-    except (CycleError, ResolveError, FetchError, BuildError) as e:
-        log.error(f"Error: {e}")
-        raise SystemExit(1)
-
 
 @cli.command()
 @click.option(
@@ -1381,7 +1384,11 @@ def info(log: Logger, config_path: str) -> None:
     """Show project info, targets, packages, and dependency graph."""
     log.header("ebuild — Project Info")
 
-    try:
+    with _exit_on_error(log, {
+        FileNotFoundError: "{}",
+        ConfigError: "Configuration error: {}",
+        CycleError: "Dependency error: {}",
+    }):
         cfg = load_config(config_path)
 
         log.info(f"Project : {cfg.name}")
@@ -1420,16 +1427,6 @@ def info(log: Logger, config_path: str) -> None:
         for i, name in enumerate(build_order, 1):
             log.step(f"{i}. {name}")
 
-    except FileNotFoundError as e:
-        log.error(str(e))
-        raise SystemExit(1)
-    except ConfigError as e:
-        log.error(f"Configuration error: {e}")
-        raise SystemExit(1)
-    except CycleError as e:
-        log.error(f"Dependency error: {e}")
-        raise SystemExit(1)
-
 
 @cli.command()
 @click.option(
@@ -1449,7 +1446,11 @@ def install(log: Logger, config_path: str, build_dir: str) -> None:
     """Resolve, fetch, and build all declared packages."""
     log.header("ebuild — Install Packages")
 
-    try:
+    with _exit_on_error(log, {
+        FileNotFoundError: "{}",
+        **_CONFIG_ERRORS,
+        **_PACKAGE_ERRORS,
+    }):
         cfg = load_config(config_path)
         log.info(f"Project: {cfg.name} v{cfg.version}")
 
@@ -1460,16 +1461,6 @@ def install(log: Logger, config_path: str, build_dir: str) -> None:
         build_path = _resolve_build_dir(build_dir, cfg)
         _install_packages(cfg, build_path, log, verbose=log.verbose)
         log.success("All packages installed successfully.")
-
-    except FileNotFoundError as e:
-        log.error(str(e))
-        raise SystemExit(1)
-    except (ConfigError, RecipeError) as e:
-        log.error(f"Configuration error: {e}")
-        raise SystemExit(1)
-    except (ResolveError, FetchError, BuildError) as e:
-        log.error(f"Package error: {e}")
-        raise SystemExit(1)
 
 
 def _no_recipe_message(name: str, registry) -> str:
