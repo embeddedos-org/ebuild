@@ -5,6 +5,7 @@
 /* evpn.c - eVPN: Lightweight VPN connection manager */
 #include "eosuite.h"
 #include "platform.h"
+#include "ssh_destination.h"
 
 static void trim_nl(char *s) {
     size_t len = strlen(s);
@@ -151,9 +152,18 @@ static void vpn_ssh_tunnel(void) {
     local_port = atoi(input);
     if (local_port <= 0) local_port = 1080;
 
+    char dest[sizeof(user) + sizeof(host)];
+    if (!ssh_destination(dest, sizeof(dest), user, host)) {
+        term_set_color(COLOR_RED, COLOR_BLACK);
+        printf("  Invalid host or user name.\n");
+        term_reset_color();
+        printf("  Press Enter...\n");
+        fgets(input, sizeof(input), stdin);
+        return;
+    }
+
     char cmd[MAX_PATH_LEN];
-    snprintf(cmd, sizeof(cmd),
-        "ssh -D %d -C -N %s@%s", local_port, user, host);
+    snprintf(cmd, sizeof(cmd), "ssh -D %d -C -N %s", local_port, dest);
 
     term_set_color(COLOR_GREEN, COLOR_BLACK);
     printf("\n  Starting SOCKS proxy on localhost:%d\n", local_port);

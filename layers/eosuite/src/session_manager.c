@@ -4,6 +4,7 @@
 
 #include "eosuite.h"
 #include "platform.h"
+#include "ssh_destination.h"
 
 typedef struct {
     char name[64];
@@ -266,10 +267,15 @@ static void connect_session(int idx) {
     char cmd[MAX_PATH_LEN * 2];
 
     if (strcmp(s->type, "ssh") == 0) {
-        if (strlen(s->username) > 0)
-            snprintf(cmd, sizeof(cmd), "ssh -p %d %s@%s", s->port, s->username, s->host);
-        else
-            snprintf(cmd, sizeof(cmd), "ssh -p %d %s", s->port, s->host);
+        char dest[MAX_PATH_LEN];
+        if (!ssh_destination(dest, sizeof(dest), s->username, s->host)) {
+            term_set_color(COLOR_RED, COLOR_BLACK);
+            printf("  Invalid host or user name in this session.\n");
+            term_reset_color();
+            SLEEP_MS(1500);
+            return;
+        }
+        snprintf(cmd, sizeof(cmd), "ssh -p %d %s", s->port, dest);
 
         term_set_color(COLOR_GREEN, COLOR_BLACK);
         printf("  Connecting: %s\n", cmd);
