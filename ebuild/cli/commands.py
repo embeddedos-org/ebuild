@@ -978,12 +978,28 @@ def _generate_image(board, build_dir, log):
     return image_path
 
 
+def _tolerate_unencodable_output() -> None:
+    """Stop a status glyph from aborting a command on a legacy code page.
+
+    Messages contain characters such as a check mark and arrows. Redirected
+    or piped stdout uses the locale encoding, which on a Western-European
+    Windows is cp1252: the first such message raised UnicodeEncodeError and
+    killed the command halfway. stderr already substitutes what it cannot
+    encode; this gives stdout the same property. The encoding itself is left
+    alone, because whatever reads the pipe expects the locale's.
+    """
+    reconfigure = getattr(sys.stdout, "reconfigure", None)
+    if reconfigure is not None and getattr(sys.stdout, "errors", "") == "strict":
+        reconfigure(errors="replace")
+
+
 @click.group()
 @click.version_option(version=__version__, prog_name="ebuild")
 @click.option("-v", "--verbose", is_flag=True, help="Enable verbose output.")
 @click.pass_context
 def cli(ctx: click.Context, verbose: bool) -> None:
     """ebuild — A unified embedded OS build system."""
+    _tolerate_unencodable_output()
     ctx.ensure_object(dict)
     ctx.obj = Logger(verbose=verbose)
 
