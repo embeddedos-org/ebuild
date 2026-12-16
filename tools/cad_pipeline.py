@@ -263,6 +263,12 @@ def gen_linker_script(board: BoardDef) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _dts_cells(value: int) -> str:
+    """Return *value* as the two 32-bit cells of a 64-bit device tree number."""
+    high, low = value >> 32, value & 0xFFFFFFFF
+    return f"{high:#x} {low:#010x}"
+
+
 def gen_device_tree(board: BoardDef) -> str:
     """Generate a Device Tree Source (.dts) from the board definition."""
     cpu = board.cpu
@@ -314,7 +320,7 @@ def gen_device_tree(board: BoardDef) -> str:
         lines += [
             f"    memory@{ram.base:x} {{",
             f"        device_type = \"memory\";",
-            f"        reg = <0x0 {ram.base:#010x} 0x0 {ram.size:#010x}>;",
+            f"        reg = <{_dts_cells(ram.base)} {_dts_cells(ram.size)}>;",
             f"    }};",
             f"",
         ]
@@ -337,7 +343,7 @@ def gen_device_tree(board: BoardDef) -> str:
         lines += [
             f"        {p.name}: {p.name.split('0')[0]}@{p.base:x} {{",
             f"            compatible = \"{p.compatible}\";",
-            f"            reg = <0x0 {p.base:#010x} 0x0 0x1000>;{irq_line}",
+            f"            reg = <{_dts_cells(p.base)} 0x0 0x1000>;{irq_line}",
             f"            status = \"okay\";",
             f"        }};",
             f"",
