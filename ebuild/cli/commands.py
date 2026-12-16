@@ -870,9 +870,12 @@ def _run_pack_image(build_dir, log):
         log.info("  Pack script is a bash script -- skipping on Windows.")
         log.info("  Run manually: bash " + str(pack_script) + " " + str(firmware))
     else:
+        # Absolute: the script runs with cwd=build_dir, and build_dir is
+        # usually the relative "_build", which would be looked up inside
+        # itself.
         try:
             subprocess.run(
-                ["bash", str(pack_script), str(firmware)],
+                ["bash", str(pack_script.resolve()), str(firmware.resolve())],
                 check=True,
                 cwd=str(build_dir),
             )
