@@ -20,25 +20,27 @@ class Color(Enum):
     GRAY = "\033[90m"
 
 
-def _supports_color() -> bool:
-    """Check if the terminal supports ANSI color codes."""
-    if not hasattr(sys.stdout, "isatty"):
+def _supports_color(stream) -> bool:
+    """Check if *stream* is a terminal, which supports ANSI color codes."""
+    if not hasattr(stream, "isatty"):
         return False
-    return sys.stdout.isatty()
+    return stream.isatty()
 
 
-_COLOR_ENABLED = _supports_color()
+# Decided per stream: either can be redirected while the other is a terminal.
+_COLOR_ENABLED = _supports_color(sys.stdout)
+_STDERR_COLOR_ENABLED = _supports_color(sys.stderr)
 
 
-def _fmt(text: str, color: Color) -> str:
-    if not _COLOR_ENABLED:
+def _fmt(text: str, color: Color, stderr: bool = False) -> str:
+    if not (_STDERR_COLOR_ENABLED if stderr else _COLOR_ENABLED):
         return text
     return f"{color.value}{text}{Color.RESET.value}"
 
 
 def enable_color(enabled: bool = True) -> None:
-    global _COLOR_ENABLED
-    _COLOR_ENABLED = enabled
+    global _COLOR_ENABLED, _STDERR_COLOR_ENABLED
+    _COLOR_ENABLED = _STDERR_COLOR_ENABLED = enabled
 
 
 class Logger:
@@ -56,11 +58,11 @@ class Logger:
         print(f"{prefix} {msg}")
 
     def warning(self, msg: str) -> None:
-        prefix = _fmt("[warn]", Color.YELLOW)
+        prefix = _fmt("[warn]", Color.YELLOW, stderr=True)
         print(f"{prefix} {msg}", file=sys.stderr)
 
     def error(self, msg: str) -> None:
-        prefix = _fmt("[error]", Color.RED)
+        prefix = _fmt("[error]", Color.RED, stderr=True)
         print(f"{prefix} {msg}", file=sys.stderr)
 
     def debug(self, msg: str) -> None:
