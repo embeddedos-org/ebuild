@@ -12,10 +12,15 @@ static void trim_nl(char *s) {
     if (len > 1 && s[len - 2] == '\r') s[len - 2] = '\0';
 }
 
+#if defined(_WIN32) && !defined(INSTALLED_7Z)
+/* The 7-Zip installer does not add this folder to PATH. */
+#define INSTALLED_7Z "C:\\Program Files\\7-Zip\\7z.exe"
+#endif
+
 static int has_7z(void) {
 #ifdef _WIN32
     return system("where 7z >nul 2>nul") == 0 ||
-           system("where \"C:\\Program Files\\7-Zip\\7z.exe\" >nul 2>nul") == 0;
+           GetFileAttributesA(INSTALLED_7Z) != INVALID_FILE_ATTRIBUTES;
 #else
     return system("command -v 7z > /dev/null 2>&1") == 0;
 #endif
@@ -24,7 +29,9 @@ static int has_7z(void) {
 static const char* get_7z_cmd(void) {
 #ifdef _WIN32
     if (system("where 7z >nul 2>nul") == 0) return "7z";
-    return "\"C:\\Program Files\\7-Zip\\7z.exe\"";
+    /* "call" because cmd.exe strips the first and last quote of a command
+     * that starts with one, which would split the path at its space. */
+    return "call \"" INSTALLED_7Z "\"";
 #else
     return "7z";
 #endif
