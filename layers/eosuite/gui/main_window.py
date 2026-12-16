@@ -90,8 +90,8 @@ class MainWindow:
         menubar.add_cascade(label="Sessions", menu=m_sess)
 
         m_view = tk.Menu(menubar, tearoff=0)
-        m_view.add_command(label="Toggle Sidebar", command=self.toggle_view)
-        m_view.add_command(label="Toggle Toolbar", command=self.toggle_toolbar, accelerator="Ctrl+B")
+        m_view.add_command(label="Toggle Sidebar", command=self.toggle_view, accelerator="Ctrl+B")
+        m_view.add_command(label="Toggle Toolbar", command=self.toggle_toolbar, accelerator="Ctrl+Shift+T")
         m_view.add_command(label="Toggle Theme", command=self.toggle_theme)
         m_view.add_separator()
         m_view.add_command(label="⬜ Single View", command=lambda: self.split_mgr.layout_single())
@@ -490,6 +490,7 @@ class MainWindow:
         messagebox.showinfo("Keyboard Shortcuts",
                             "Ctrl+N / Ctrl+T — New local terminal\n"
                             "Ctrl+Shift+S — New SSH session\nCtrl+B — Toggle sidebar\n"
+                            "Ctrl+Shift+T — Toggle toolbar\n"
                             "Ctrl+W — Close current tab\nF11 — Toggle fullscreen\nAlt+F4 — Exit")
 
     def run(self):
