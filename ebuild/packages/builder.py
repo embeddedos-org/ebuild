@@ -64,6 +64,15 @@ class PackageBuilder:
         if self.cache.is_built(recipe):
             return self.cache.install_dir(recipe)
 
+        # A build tree configured with other arguments keeps them: CMake caches
+        # every -D it was given, and meson ignores new options on a configured
+        # tree. Files the new build does not install would stay as well.
+        try:
+            self.cache.discard_build(recipe)
+        except OSError as e:
+            raise BuildError(
+                f"Cannot remove the previous build of '{recipe.name}': {e}"
+            ) from e
         self.cache.ensure_dirs(recipe)
 
         src_dir = self._find_source_root(recipe)
