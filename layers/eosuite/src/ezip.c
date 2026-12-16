@@ -154,6 +154,29 @@ static void ezip_extract(void) {
     fgets(input, sizeof(input), stdin);
 }
 
+#ifdef _WIN32
+/*
+ * Turn space-separated paths, quoted where they contain spaces, into the
+ * comma-separated list of literals that a PowerShell -Path argument needs.
+ */
+static void powershell_path_list(const char *paths, char *out, size_t size) {
+    size_t n = 0;
+    while (*paths && n + 5 < size) {
+        if (*paths == ' ') { paths++; continue; }
+        int quoted = 0;
+        if (n > 0) out[n++] = ',';
+        out[n++] = '\'';
+        for (; *paths && (quoted || *paths != ' ') && n + 3 < size; paths++) {
+            if (*paths == '"') { quoted = !quoted; continue; }
+            if (*paths == '\'') out[n++] = '\'';
+            out[n++] = *paths;
+        }
+        out[n++] = '\'';
+    }
+    out[n] = '\0';
+}
+#endif
+
 static void ezip_compress(void) {
     char input[MAX_INPUT_LEN];
     char output[MAX_PATH_LEN];
@@ -187,7 +210,7 @@ static void ezip_compress(void) {
     trim_nl(sources);
     if (strlen(sources) == 0) return;
 
-    char cmd[MAX_PATH_LEN * 4];
+    char cmd[MAX_PATH_LEN * 8];
     int use_7z = has_7z();
 
     switch (format) {
@@ -195,10 +218,13 @@ static void ezip_compress(void) {
         if (use_7z)
             snprintf(cmd, sizeof(cmd), "%s a -tzip \"%s\" %s", get_7z_cmd(), full_output, sources);
 #ifdef _WIN32
-        else
+        else {
+            char list[MAX_PATH_LEN * 6];
+            powershell_path_list(sources, list, sizeof(list));
             snprintf(cmd, sizeof(cmd),
                 "powershell -NoProfile -Command \"Compress-Archive -Path %s -DestinationPath '%s' -Force\"",
-                sources, full_output);
+                list, full_output);
+        }
 #else
         else
             snprintf(cmd, sizeof(cmd), "zip -r '%s' %s", full_output, sources);
