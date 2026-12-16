@@ -5,6 +5,7 @@
 /* echat.c - eChat: Lightweight IP-based chat over TCP sockets */
 #include "eosuite.h"
 #include "platform.h"
+#include "trim_nl.h"
 
 #ifdef _WIN32
 
@@ -42,11 +43,6 @@ static void wsa_init(void) {
 #define CHAT_PORT    9876
 #define CHAT_BUFSIZE 1024
 
-static void trim_chat_nl(char *s) {
-    size_t len = strlen(s);
-    if (len > 0 && s[len-1] == '\n') s[len-1] = '\0';
-}
-
 static void set_nonblocking(sock_t s) {
     u_long mode = 1;
     ioctlsocket(s, FIONBIO, &mode);
@@ -78,7 +74,7 @@ static void chat_server(int port) {
         if (_kbhit()) {
             printf("  [you] "); fflush(stdout);
             if (!fgets(msg,sizeof(msg),stdin)) break;
-            trim_chat_nl(msg);
+            trim_nl(msg);
             if (strcmp(msg,"quit")==0) { send(client,"** left **",10,0); break; }
             send(client, msg, (int)strlen(msg), 0);
         }
@@ -113,7 +109,7 @@ static void chat_client(const char *host, int port) {
         if (_kbhit()) {
             printf("  [you] "); fflush(stdout);
             if (!fgets(msg,sizeof(msg),stdin)) break;
-            trim_chat_nl(msg);
+            trim_nl(msg);
             if (strcmp(msg,"quit")==0) break;
             send(s, msg, (int)strlen(msg), 0);
         }
@@ -141,7 +137,7 @@ void run_echat(void) {
         if (fgets(input,sizeof(input),stdin)==NULL) return;
         switch(atoi(input)) {
         case 1: { int port=9876; printf("  Port [9876]: "); fflush(stdout); if(fgets(input,sizeof(input),stdin)&&strlen(input)>1){int p=atoi(input);if(p>0&&p<65536)port=p;} CLEAR_SCREEN(); chat_server(port); break; }
-        case 2: { char host[128]; int port=9876; printf("  Host: "); fflush(stdout); if(!fgets(host,sizeof(host),stdin)) continue; trim_chat_nl(host); if(!strlen(host)) continue; printf("  Port [9876]: "); fflush(stdout); if(fgets(input,sizeof(input),stdin)&&strlen(input)>1){int p=atoi(input);if(p>0&&p<65536)port=p;} CLEAR_SCREEN(); chat_client(host,port); break; }
+        case 2: { char host[128]; int port=9876; printf("  Host: "); fflush(stdout); if(!fgets(host,sizeof(host),stdin)) continue; trim_nl(host); if(!strlen(host)) continue; printf("  Port [9876]: "); fflush(stdout); if(fgets(input,sizeof(input),stdin)&&strlen(input)>1){int p=atoi(input);if(p>0&&p<65536)port=p;} CLEAR_SCREEN(); chat_client(host,port); break; }
         case 0: return;
         }
     }
@@ -164,8 +160,6 @@ typedef int sock_t;
 #define CHAT_PORT    9876
 #define CHAT_BUFSIZE 1024
 
-static void trim_chat_nl(char *s) { size_t l=strlen(s); if(l>0&&s[l-1]=='\n') s[l-1]='\0'; }
-
 static void chat_server(int port) {
     char input[MAX_INPUT_LEN];
     sock_t server = socket(AF_INET, SOCK_STREAM, 0);
@@ -185,7 +179,7 @@ static void chat_server(int port) {
         int n=read(client,buf,CHAT_BUFSIZE-1);
         if(n>0){buf[n]='\0';term_set_color(COLOR_CYAN,COLOR_BLACK);printf("  [peer] %s\n",buf);term_reset_color();fflush(stdout);}
         else if(n==0){printf("  Disconnected.\n");break;}
-        if(key_available()){printf("  [you] ");fflush(stdout);if(!fgets(msg,sizeof(msg),stdin))break;trim_chat_nl(msg);if(strcmp(msg,"quit")==0){send(client,"** left **",10,0);break;}send(client,msg,(int)strlen(msg),0);}
+        if(key_available()){printf("  [you] ");fflush(stdout);if(!fgets(msg,sizeof(msg),stdin))break;trim_nl(msg);if(strcmp(msg,"quit")==0){send(client,"** left **",10,0);break;}send(client,msg,(int)strlen(msg),0);}
         SLEEP_MS(50);
     }
     close(client);close(server);
@@ -203,7 +197,7 @@ static void chat_client(const char *host, int port) {
     printf("  Connected!\n\n");
     int flags=fcntl(s,F_GETFL,0);fcntl(s,F_SETFL,flags|O_NONBLOCK);
     char buf[CHAT_BUFSIZE],msg[CHAT_BUFSIZE];
-    while(1){int n=read(s,buf,CHAT_BUFSIZE-1);if(n>0){buf[n]='\0';term_set_color(COLOR_CYAN,COLOR_BLACK);printf("  [peer] %s\n",buf);term_reset_color();fflush(stdout);}else if(n==0){printf("  Disconnected.\n");break;}if(key_available()){printf("  [you] ");fflush(stdout);if(!fgets(msg,sizeof(msg),stdin))break;trim_chat_nl(msg);if(strcmp(msg,"quit")==0)break;send(s,msg,(int)strlen(msg),0);}SLEEP_MS(50);}
+    while(1){int n=read(s,buf,CHAT_BUFSIZE-1);if(n>0){buf[n]='\0';term_set_color(COLOR_CYAN,COLOR_BLACK);printf("  [peer] %s\n",buf);term_reset_color();fflush(stdout);}else if(n==0){printf("  Disconnected.\n");break;}if(key_available()){printf("  [you] ");fflush(stdout);if(!fgets(msg,sizeof(msg),stdin))break;trim_nl(msg);if(strcmp(msg,"quit")==0)break;send(s,msg,(int)strlen(msg),0);}SLEEP_MS(50);}
     close(s);printf("\n  Chat ended. Press Enter...\n");fgets(input,sizeof(input),stdin);
 }
 
@@ -211,7 +205,7 @@ void run_echat(void) {
     char input[MAX_INPUT_LEN];
     while(1){CLEAR_SCREEN();term_set_color(COLOR_CYAN,COLOR_BLACK);printf("  +========================================+\n");printf("  |      eChat - IP Chat Application       |\n");printf("  +========================================+\n");term_reset_color();printf("\n  Peer-to-peer TCP chat.\n\n");printf("   1. Host\n   2. Connect\n   0. Back\n\n  Select: ");fflush(stdout);
     if(!fgets(input,sizeof(input),stdin))return;
-    switch(atoi(input)){case 1:{int port=9876;printf("  Port [9876]: ");fflush(stdout);if(fgets(input,sizeof(input),stdin)&&strlen(input)>1){int p=atoi(input);if(p>0&&p<65536)port=p;}CLEAR_SCREEN();chat_server(port);break;}case 2:{char host[128];int port=9876;printf("  Host: ");fflush(stdout);if(!fgets(host,sizeof(host),stdin))continue;trim_chat_nl(host);if(!strlen(host))continue;printf("  Port [9876]: ");fflush(stdout);if(fgets(input,sizeof(input),stdin)&&strlen(input)>1){int p=atoi(input);if(p>0&&p<65536)port=p;}CLEAR_SCREEN();chat_client(host,port);break;}case 0:return;}}
+    switch(atoi(input)){case 1:{int port=9876;printf("  Port [9876]: ");fflush(stdout);if(fgets(input,sizeof(input),stdin)&&strlen(input)>1){int p=atoi(input);if(p>0&&p<65536)port=p;}CLEAR_SCREEN();chat_server(port);break;}case 2:{char host[128];int port=9876;printf("  Host: ");fflush(stdout);if(!fgets(host,sizeof(host),stdin))continue;trim_nl(host);if(!strlen(host))continue;printf("  Port [9876]: ");fflush(stdout);if(fgets(input,sizeof(input),stdin)&&strlen(input)>1){int p=atoi(input);if(p>0&&p<65536)port=p;}CLEAR_SCREEN();chat_client(host,port);break;}case 0:return;}}
 }
 
 #endif /* _WIN32 */

@@ -5,6 +5,7 @@
 /* ebuffer.c - eBuffer: Lightweight clipboard & text buffer manager */
 #include "eosuite.h"
 #include "platform.h"
+#include "trim_nl.h"
 
 #define BUFFER_SLOTS    10
 #define BUFFER_SIZE     4096
@@ -12,11 +13,6 @@
 static char buffers[BUFFER_SLOTS][BUFFER_SIZE];
 static char buffer_names[BUFFER_SLOTS][64];
 static int  buffer_used[BUFFER_SLOTS];
-
-static void trim_nl(char *s) {
-    size_t len = strlen(s);
-    if (len > 0 && s[len - 1] == '\n') s[len - 1] = '\0';
-}
 
 static void buffer_init(void) {
     static int inited = 0;
