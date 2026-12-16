@@ -2771,7 +2771,15 @@ def test(
         # distinguish "every test passed" from "there were no tests". The
         # output is echoed below so the terminal reads as it did before.
         result = subprocess.run(argv, cwd=str(cwd), capture_output=True, text=True)
-    except FileNotFoundError:
+    except (FileNotFoundError, NotADirectoryError):
+        # A missing working directory raises the same error as a missing
+        # program on POSIX, and NotADirectoryError on Windows.
+        if not cwd.is_dir():
+            log.error(
+                f"{name} runs in {cwd}, which does not exist. Build the "
+                f"project first, or name its build directory with --build-dir."
+            )
+            raise SystemExit(1)
         log.error(
             f"{name} is not installed or not on PATH, so the tests cannot be "
             f"run here."
