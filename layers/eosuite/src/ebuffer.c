@@ -78,16 +78,25 @@ static void buffer_store(void) {
     printf("  Enter text (type END on a new line to finish):\n");
     buffers[slot][0] = '\0';
     char line[512];
+    int at_line_start = 1, full = 0;
     while (fgets(line, sizeof(line), stdin)) {
+        /* A line longer than this array arrives in pieces, and only the last
+         * piece ends in a newline. */
+        int line_ends = strchr(line, '\n') != NULL || feof(stdin);
         trim_nl(line);
-        if (strcmp(line, "END") == 0) break;
-        if (strlen(buffers[slot]) + strlen(line) + 2 < BUFFER_SIZE) {
-            strcat(buffers[slot], line);
-            strcat(buffers[slot], "\n");
-        }
+        if (at_line_start && strcmp(line, "END") == 0) break;
+        at_line_start = line_ends;
+        if (strlen(buffers[slot]) + strlen(line) + 2 >= BUFFER_SIZE) full = 1;
+        if (full) continue;
+        strcat(buffers[slot], line);
+        if (line_ends) strcat(buffers[slot], "\n");
     }
     buffer_used[slot] = (strlen(buffers[slot]) > 0);
 
+    if (full) {
+        term_set_color(COLOR_RED, COLOR_BLACK);
+        printf("  The slot is full. The rest of the text was not stored.\n");
+    }
     term_set_color(COLOR_GREEN, COLOR_BLACK);
     printf("  Stored %d bytes to slot %d.\n", (int)strlen(buffers[slot]), slot + 1);
     term_reset_color();
@@ -285,12 +294,17 @@ static void buffer_load_file(void) {
     if (f) {
         size_t n = fread(buffers[slot], 1, BUFFER_SIZE - 1, f);
         buffers[slot][n] = '\0';
+        int cut = fgetc(f) != EOF;
         fclose(f);
         buffer_used[slot] = (n > 0);
         snprintf(buffer_names[slot], sizeof(buffer_names[slot]), "%s", filename);
 
         term_set_color(COLOR_GREEN, COLOR_BLACK);
         printf("  Loaded %d bytes.\n", (int)n);
+        if (cut) {
+            term_set_color(COLOR_RED, COLOR_BLACK);
+            printf("  The slot is full. The rest of the file was not loaded.\n");
+        }
         term_reset_color();
     } else {
         term_set_color(COLOR_RED, COLOR_BLACK);
