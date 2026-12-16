@@ -176,11 +176,34 @@ def parse_kicad_pcb(path: str) -> BoardDef:
 
     return board
 
+# ── Target toolchains ─────────────────────────────────────────────────────────
+
+@dataclass(frozen=True)
+class Toolchain:
+    prefix: str         # cross tool prefix
+    output_format: str  # ld OUTPUT_FORMAT
+    output_arch: str    # ld OUTPUT_ARCH
+
+AARCH64 = Toolchain("aarch64-linux-gnu-", "elf64-littleaarch64", "aarch64")
+ARM32 = Toolchain("arm-none-eabi-", "elf32-littlearm", "arm")
+
+
+def toolchain_for(cpu: CpuDef) -> Toolchain:
+    """Return the GNU toolchain that builds for *cpu*."""
+    arch = cpu.arch.lower()
+    if arch in ("aarch64", "arm64") or arch.startswith(("armv8-a", "armv9-a")):
+        return AARCH64
+    if arch.startswith(("arm", "thumb")):
+        return ARM32
+    raise ValueError(f"No toolchain is known for CPU arch '{cpu.arch}'")
+
+
 # ── Generators ────────────────────────────────────────────────────────────────
 
 def gen_linker_script(board: BoardDef) -> str:
     """Generate a GNU LD linker script from the board memory map."""
     cpu = board.cpu
+    toolchain = toolchain_for(cpu)
 
     # Find key regions
     def find(name_substr):
@@ -205,8 +228,8 @@ def gen_linker_script(board: BoardDef) -> str:
         f" * DO NOT EDIT — regenerate from {board.title}.kicad_pcb",
         f" */",
         f"",
-        f"OUTPUT_FORMAT(\"elf64-littleaarch64\")",
-        f"OUTPUT_ARCH(aarch64)",
+        f"OUTPUT_FORMAT(\"{toolchain.output_format}\")",
+        f"OUTPUT_ARCH({toolchain.output_arch})",
         f"ENTRY({cpu.boot_symbol})",
         f"",
         f"MEMORY {{",
@@ -353,6 +376,7 @@ def gen_device_tree(board: BoardDef) -> str:
 def gen_recipe_yaml(board: BoardDef) -> str:
     """Generate an ebuild recipe YAML that drives the full build pipeline."""
     cpu = board.cpu
+    cross_compile = toolchain_for(cpu).prefix
     lines = [
         f"# EoS ebuild Recipe — auto-generated from {board.title}.kicad_pcb",
         f"# DO NOT EDIT — regenerate with: ebuild cad_pipeline.py <board.kicad_pcb> <outdir>",
@@ -368,7 +392,7 @@ def gen_recipe_yaml(board: BoardDef) -> str:
         f"  endian: {cpu.endian}",
         f"  fpu: {cpu.fpu}",
         f"  freq_mhz: {cpu.freq_mhz}",
-        f"  cross_compile: aarch64-linux-gnu-",
+        f"  cross_compile: {cross_compile}",
         f"",
         f"layers:",
         f"  - name: ebuild",
@@ -381,7 +405,7 @@ def gen_recipe_yaml(board: BoardDef) -> str:
         f"    depends: [ebuild]",
         f"    cmake_args:",
         f"      - -DBOARD=qemu_arm64",
-        f"      - -DCROSS_COMPILE=aarch64-linux-gnu-",
+        f"      - -DCROSS_COMPILE={cross_compile}",
         f"",
         f"  - name: eos-kernel",
         f"    repo: eos",
@@ -390,7 +414,7 @@ def gen_recipe_yaml(board: BoardDef) -> str:
         f"    cmake_args:",
         f"      - -DTARGET_ARCH={cpu.arch}",
         f"      - -DTARGET_CPU={cpu.core}",
-        f"      - -DCROSS_COMPILE=aarch64-linux-gnu-",
+        f"      - -DCROSS_COMPILE={cross_compile}",
         f"",
         f"  - name: middleware",
         f"    repos: [eAI, eNI, eosllm, eDB]",
@@ -428,11 +452,18 @@ def gen_recipe_yaml(board: BoardDef) -> str:
 def gen_cmake_toolchain(board: BoardDef) -> str:
     """Generate a CMake toolchain file for cross-compilation."""
     cpu = board.cpu
-    march = "armv8-a"
-    if "cortex-a72" in cpu.core:
-        march = "armv8-a+crc"
-    elif "cortex-m4" in cpu.core:
-        march = "armv7e-m+fp"
+    toolchain = toolchain_for(cpu)
+    if toolchain is AARCH64:
+        march = "armv8-a+crc" if "cortex-a72" in cpu.core else "armv8-a"
+        cpu_flags = f"-march={march} -mcpu={cpu.core} -mabi=lp64"
+    else:
+        # lp64 is an AArch64 ABI. -mcpu implies the architecture, and the
+        # Cortex-M cores run only Thumb code.
+        cpu_flags = f"-mcpu={cpu.core}"
+        if "cortex-m4" in cpu.core:
+            cpu_flags = f"-march=armv7e-m+fp {cpu_flags}"
+        if "cortex-m" in cpu.core:
+            cpu_flags += " -mthumb"
 
     return f"""# EoS Generated CMake Toolchain
 # Board:  {board.title} rev {board.revision}
@@ -443,7 +474,7 @@ def gen_cmake_toolchain(board: BoardDef) -> str:
 set(CMAKE_SYSTEM_NAME Generic)
 set(CMAKE_SYSTEM_PROCESSOR {cpu.arch})
 
-set(CROSS_COMPILE "aarch64-linux-gnu-")
+set(CROSS_COMPILE "{toolchain.prefix}")
 set(CMAKE_C_COMPILER   ${{CROSS_COMPILE}}gcc)
 set(CMAKE_CXX_COMPILER ${{CROSS_COMPILE}}g++)
 set(CMAKE_ASM_COMPILER ${{CROSS_COMPILE}}as)
@@ -452,7 +483,7 @@ set(CMAKE_OBJCOPY      ${{CROSS_COMPILE}}objcopy)
 set(CMAKE_OBJDUMP      ${{CROSS_COMPILE}}objdump)
 set(CMAKE_SIZE         ${{CROSS_COMPILE}}size)
 
-set(CPU_FLAGS "-march={march} -mcpu={cpu.core} -mabi=lp64")
+set(CPU_FLAGS "{cpu_flags}")
 set(CMAKE_C_FLAGS_INIT   "${{CPU_FLAGS}} -ffreestanding -fno-pic -nostdlib")
 set(CMAKE_ASM_FLAGS_INIT "${{CPU_FLAGS}}")
 set(CMAKE_EXE_LINKER_FLAGS_INIT "-T ${{CMAKE_CURRENT_SOURCE_DIR}}/eos_generated.ld -nostdlib -static")
