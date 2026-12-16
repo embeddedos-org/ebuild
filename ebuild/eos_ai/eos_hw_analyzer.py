@@ -119,6 +119,45 @@ class HardwareProfile:
         }
 
 
+def _word(body: str) -> "re.Pattern[str]":
+    """Compile *body* to match only where no other letter touches it."""
+    return re.compile(rf"(?<![a-z])(?:{body})(?![a-z])")
+
+
+#: Signal names that schematics join to a bus name: CANRX, SPICLK, ETHRXD0.
+_SIGNAL = (
+    r"rx|tx|rxd|txd|rxdv|rxer|txen|crs|crsdv|col|mdc|mdio|clk|refclk|rxclk|txclk|mclk"
+    r"|sclk|sck|mosi|miso|cs|nss|ss|fs|sd|in|out|en|int|irq|rst|reset"
+)
+
+#: Peripheral keywords that also occur inside ordinary words ("cable",
+#: "maximum", "scan", "method", "broadcast", "roadmap", "spindle", "shortcut",
+#: "Motorola"). These need a pattern; the prefixes and suffixes are the ones
+#: chip vendors use (FDCAN, QSPI, SDADC, DMAMUX). A short prefix is open-ended
+#: where no ordinary word ends that way (VSPI, SDMA, VDAC). Every other keyword is
+#: matched as a plain substring.
+_AMBIGUOUS_KEYWORDS = {
+    "can": _word(r"(?:fd|bx|flex|multi|d|m|t)?can(?:s|fd|h|l|bus|open|" + _SIGNAL + r")?"),
+    "ble": _word(r"bles?"),
+    "imu": _word(r"imus?"),
+    "eth": _word(r"eth(?:mac|phy|" + _SIGNAL + r")?"),
+    "spi": _word(r"(?:quad|octo|dual|[a-z]{0,3})spi(?:s|m|flash|" + _SIGNAL + r")?"),
+    "csi": _word(r"(?:mipi)?csi(?:" + _SIGNAL + r")?"),
+    "sai": _word(r"sai(?:s|" + _SIGNAL + r")?"),
+    "adc": _word(r"[a-z]{0,3}adc(?:s|" + _SIGNAL + r")?"),
+    "dac": _word(r"[a-z]{0,3}dac(?:s|" + _SIGNAL + r")?"),
+    "dma": _word(r"[a-z]{0,3}dma(?:s|mux)?"),
+    "rtc": _word(r"rtc(?:s|" + _SIGNAL + r")?"),
+    "motor": re.compile(r"motor(?!ola)"),
+}
+
+
+def _has_keyword(keyword: str, text: str) -> bool:
+    """True if lower-case *text* names the peripheral *keyword* stands for."""
+    pattern = _AMBIGUOUS_KEYWORDS.get(keyword)
+    return pattern.search(text) is not None if pattern else keyword in text
+
+
 class EosHardwareAnalyzer:
     """Analyzes hardware design documents and extracts a HardwareProfile.
 
@@ -416,7 +455,7 @@ class EosHardwareAnalyzer:
         # Detect peripherals
         seen = set()
         for keyword, ptype in self.PERIPHERAL_KEYWORDS.items():
-            if keyword in text and ptype not in seen:
+            if _has_keyword(keyword, text) and ptype not in seen:
                 profile.peripherals.append(PeripheralInfo(
                     name=ptype.upper(), peripheral_type=ptype
                 ))
@@ -485,7 +524,7 @@ class EosHardwareAnalyzer:
             if not db_results:
                 combined_lower = combined.lower()
                 for keyword, ptype in self.PERIPHERAL_KEYWORDS.items():
-                    if keyword in combined_lower:
+                    if _has_keyword(keyword, combined_lower):
                         if not any(p.peripheral_type == ptype for p in profile.peripherals):
                             profile.peripherals.append(PeripheralInfo(
                                 name=f"{ref}_{ptype}", peripheral_type=ptype
@@ -542,7 +581,7 @@ class EosHardwareAnalyzer:
             # Fallback: keyword match on component value/lib_id
             combined = f"{comp.value} {comp.lib_id} {comp.footprint}".lower()
             for keyword, ptype in self.PERIPHERAL_KEYWORDS.items():
-                if keyword in combined and ptype not in seen_types:
+                if _has_keyword(keyword, combined) and ptype not in seen_types:
                     profile.peripherals.append(PeripheralInfo(
                         name=f"{comp.reference}_{ptype}", peripheral_type=ptype
                     ))
@@ -621,7 +660,7 @@ class EosHardwareAnalyzer:
 
             combined = f"{comp.value} {comp.deviceset} {comp.library}".lower()
             for keyword, ptype in self.PERIPHERAL_KEYWORDS.items():
-                if keyword in combined and ptype not in seen_types:
+                if _has_keyword(keyword, combined) and ptype not in seen_types:
                     profile.peripherals.append(PeripheralInfo(
                         name=f"{comp.name}_{ptype}", peripheral_type=ptype
                     ))
@@ -631,7 +670,7 @@ class EosHardwareAnalyzer:
         for net in result.nets:
             net_lower = net.name.lower()
             for keyword, ptype in self.PERIPHERAL_KEYWORDS.items():
-                if keyword in net_lower and ptype not in seen_types:
+                if _has_keyword(keyword, net_lower) and ptype not in seen_types:
                     profile.peripherals.append(PeripheralInfo(
                         name=net.name, peripheral_type=ptype
                     ))
@@ -670,7 +709,7 @@ class EosHardwareAnalyzer:
         seen_types = {p.peripheral_type for p in profile.peripherals}
 
         for keyword, ptype in self.PERIPHERAL_KEYWORDS.items():
-            if keyword in response_lower and ptype not in seen_types:
+            if _has_keyword(keyword, response_lower) and ptype not in seen_types:
                 profile.peripherals.append(PeripheralInfo(
                     name=f"llm_{ptype}", peripheral_type=ptype
                 ))
