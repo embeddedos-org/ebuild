@@ -480,17 +480,21 @@ class KiCadParser:
              "SPI_MOSI": ["U1.PA7", "U3.MOSI"]}
         """
         connections: Dict[str, List[str]] = {}
+        can = r"(?i)(?<![a-z])(?:fd)?can(?:.*[^a-z])?"
         peripheral_net_patterns = [
-            (r"(?i)sda|i2c.*sda", "I2C_SDA"),
-            # "scl" is a substring of an SPI "SCLK"; leave that to SPI_SCK.
-            (r"(?i)scl(?!k)|i2c.*scl", "I2C_SCL"),
+            # The name must end at "sda"/"scl": SDATA is serial audio or video
+            # data, SCLK is an SPI clock and SCLR a shift-register clear.
+            (r"(?i)sda(?![a-z])", "I2C_SDA"),
+            (r"(?i)scl(?![a-z])|i2c.*scl", "I2C_SCL"),
             (r"(?i)mosi|spi.*mosi", "SPI_MOSI"),
             (r"(?i)miso|spi.*miso", "SPI_MISO"),
             (r"(?i)sck|sclk|spi.*clk", "SPI_SCK"),
             (r"(?i)(?:uart|usart).*tx", "UART_TX"),
             (r"(?i)(?:uart|usart).*rx", "UART_RX"),
-            (r"(?i)can.*h", "CAN_H"),
-            (r"(?i)can.*l", "CAN_L"),
+            # "can" must start a word (not SCAN_CLK), and the H or L must be
+            # one of its own (CANH, CAN1_H, not CAN_SHIELD).
+            (can + r"(?:h|hi|high)(?![a-z])", "CAN_H"),
+            (can + r"(?:l|lo|low)(?![a-z])", "CAN_L"),
         ]
 
         for net in result.nets:
