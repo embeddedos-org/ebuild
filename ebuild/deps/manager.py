@@ -78,12 +78,14 @@ class DepsManager:
             # set_url(), set_branch() and link() mutate nested dictionaries
             # in place, and an aliased default would leak one instance's
             # edits into DEFAULT_CONFIG for the rest of the process.
+            # A key with nothing after it loads as None and counts as
+            # missing: the file is documented as one to edit by hand.
             for key, val in DEFAULT_CONFIG.items():
-                if key not in data:
+                if data.get(key) is None:
                     data[key] = copy.deepcopy(val)
                 elif key == "repos" and isinstance(val, dict):
                     for repo_name, repo_value in val.items():
-                        if repo_name not in data["repos"]:
+                        if data["repos"].get(repo_name) is None:
                             data["repos"][repo_name] = copy.deepcopy(repo_value)
 
             return data
