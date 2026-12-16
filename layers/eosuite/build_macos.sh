@@ -14,7 +14,8 @@ echo "================================================"
 echo ""
 
 # Check Python
-PYTHON=$(command -v python3 || command -v python)
+# "|| true": with "set -e" a failed lookup would end the script before the message.
+PYTHON=$(command -v python3 || command -v python || true)
 if [ -z "$PYTHON" ]; then
     echo "ERROR: Python 3 not found. Install from https://python.org"
     exit 1
@@ -23,7 +24,7 @@ echo "[1/5] Python: $($PYTHON --version)"
 
 # Install dependencies
 echo "[2/5] Installing dependencies..."
-$PYTHON -m pip install --quiet --user pyinstaller pypdf Pillow python-docx 2>/dev/null
+$PYTHON -m pip install --quiet --user pyinstaller pypdf Pillow python-docx
 
 # Clean previous builds
 echo "[3/5] Cleaning previous builds..."
