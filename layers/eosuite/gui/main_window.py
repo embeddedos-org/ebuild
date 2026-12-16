@@ -367,7 +367,19 @@ class MainWindow:
 
     def exit_app(self):
         if messagebox.askokcancel("Exit", "Close EoSuite?"):
+            self._close_tabs_for_exit()
             self.root.destroy()
+
+    def _close_tabs_for_exit(self):
+        """Let every tab stop the processes it started."""
+        for notebook in [self.notebook] + self.split_mgr.notebooks:
+            for tab_id in notebook.tabs():
+                widget = notebook.nametowidget(tab_id)
+                if hasattr(widget, "on_close"):
+                    try:
+                        widget.on_close()
+                    except Exception:
+                        pass  # one tab must not keep the application open
 
     def _close_current_tab(self):
         current = self.notebook.select()
