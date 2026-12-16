@@ -136,3 +136,8 @@ class ETimer(ttk.Frame):
         s = int(secs % 60)
         ms = int((secs % 1) * 1000)
         return f"{h:02d}:{m:02d}:{s:02d}.{ms:03d}"
+
+    def on_close(self):
+        # Closing the tab only hides it; a running clock would tick on.
+        self._sw_running = False
+        self._cd_running = False
