@@ -4,6 +4,7 @@
 
 #include "eosuite.h"
 #include "platform.h"
+#include "file_util.h"
 
 #define MAX_LINES 1000
 #define MAX_LINE_LEN 256
@@ -47,7 +48,7 @@ static int save_file(const char *path) {
     for (int i = 0; i < line_count; i++) {
         fprintf(f, "%s\n", lines[i]);
     }
-    fclose(f);
+    if (!close_written(f)) return 0;
 
     strncpy(current_file, path, MAX_PATH_LEN - 1);
     current_file[MAX_PATH_LEN - 1] = '\0';

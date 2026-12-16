@@ -5,6 +5,7 @@
 /* epaint.c - ePaint: Lightweight terminal ASCII art drawing tool */
 #include "eosuite.h"
 #include "platform.h"
+#include "file_util.h"
 
 #define CANVAS_W 60
 #define CANVAS_H 20
@@ -238,7 +239,16 @@ static void paint_save(void) {
     if (strlen(filename) == 0) { term_hide_cursor(); return; }
 
     FILE *f = fopen(filename, "w");
-    if (!f) {
+
+    int y, x;
+    for (y = 0; f && y < CANVAS_H; y++) {
+        int last = -1;
+        for (x = CANVAS_W - 1; x >= 0; x--)
+            if (canvas[y][x] != ' ') { last = x; break; }
+        for (x = 0; x <= last; x++) fputc(canvas[y][x], f);
+        fputc('\n', f);
+    }
+    if (!f || !close_written(f)) {
         term_set_cursor(9 + CANVAS_H, 2);
         term_set_color(COLOR_RED, COLOR_BLACK);
         printf("  Error saving!");
@@ -247,16 +257,6 @@ static void paint_save(void) {
         term_hide_cursor();
         return;
     }
-
-    int y, x;
-    for (y = 0; y < CANVAS_H; y++) {
-        int last = -1;
-        for (x = CANVAS_W - 1; x >= 0; x--)
-            if (canvas[y][x] != ' ') { last = x; break; }
-        for (x = 0; x <= last; x++) fputc(canvas[y][x], f);
-        fputc('\n', f);
-    }
-    fclose(f);
 
     term_set_cursor(9 + CANVAS_H, 2);
     term_set_color(COLOR_GREEN, COLOR_BLACK);

@@ -5,6 +5,7 @@
 /* ebuffer.c - eBuffer: Lightweight clipboard & text buffer manager */
 #include "eosuite.h"
 #include "platform.h"
+#include "file_util.h"
 
 #define BUFFER_SLOTS    10
 #define BUFFER_SIZE     4096
@@ -249,9 +250,8 @@ static void buffer_save_file(void) {
     if (strlen(filename) == 0) return;
 
     FILE *f = fopen(filename, "w");
-    if (f) {
-        fputs(buffers[slot], f);
-        fclose(f);
+    if (f) fputs(buffers[slot], f);
+    if (f && close_written(f)) {
         term_set_color(COLOR_GREEN, COLOR_BLACK);
         printf("  Saved to: %s\n", filename);
         term_reset_color();

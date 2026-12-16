@@ -4,6 +4,7 @@
 
 #include "eosuite.h"
 #include "platform.h"
+#include "file_util.h"
 
 typedef struct {
     char name[64];
@@ -90,22 +91,21 @@ static void load_sessions(void) {
     fclose(f);
 }
 
-static void save_sessions(void) {
+static int save_sessions(void) {
     FILE *f = fopen(config_file, "w");
-    if (!f) {
-        term_set_color(COLOR_RED, COLOR_BLACK);
-        printf("  Error: cannot save sessions.\n");
-        term_reset_color();
-        return;
-    }
 
-    for (int i = 0; i < session_count; i++) {
+    for (int i = 0; f && i < session_count; i++) {
         Session *s = &sessions[i];
         fprintf(f, "%s|%s|%s|%d|%s|%s|%d\n",
                 s->name, s->type, s->host, s->port,
                 s->username, s->device, s->baud);
     }
-    fclose(f);
+    if (f && close_written(f)) return 1;
+
+    term_set_color(COLOR_RED, COLOR_BLACK);
+    printf("  Error: cannot save sessions.\n");
+    term_reset_color();
+    return 0;
 }
 
 static void list_sessions_display(void) {
@@ -213,10 +213,11 @@ static void add_session(void) {
     }
 
     session_count++;
-    save_sessions();
-    term_set_color(COLOR_GREEN, COLOR_BLACK);
-    printf("  Session '%s' saved.\n", s->name);
-    term_reset_color();
+    if (save_sessions()) {
+        term_set_color(COLOR_GREEN, COLOR_BLACK);
+        printf("  Session '%s' saved.\n", s->name);
+        term_reset_color();
+    }
     SLEEP_MS(1000);
 }
 
@@ -253,11 +254,11 @@ static void delete_session(void) {
         sessions[i] = sessions[i + 1];
     }
     session_count--;
-    save_sessions();
-
-    term_set_color(COLOR_YELLOW, COLOR_BLACK);
-    printf("  Deleted session '%s'.\n", name);
-    term_reset_color();
+    if (save_sessions()) {
+        term_set_color(COLOR_YELLOW, COLOR_BLACK);
+        printf("  Deleted session '%s'.\n", name);
+        term_reset_color();
+    }
     SLEEP_MS(1000);
 }
 
