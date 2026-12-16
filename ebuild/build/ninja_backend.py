@@ -15,7 +15,7 @@ import sys
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from ebuild.build.layout import executable_output_path
 from ebuild.core.config import ConfigError
@@ -87,10 +87,19 @@ class NinjaBackend:
         self.build_dir = build_dir
         self.toolchain = toolchain
         self.package_paths = package_paths or {}
+        # Static libraries linked into a shared library; set by generate().
+        self._pic_archives: Set[str] = set()
 
     def generate(self) -> None:
         """Generate build.ninja and compile_commands.json."""
         self.build_dir.mkdir(parents=True, exist_ok=True)
+        static_libs = self._static_libraries()
+        self._pic_archives = {
+            name
+            for target in self.config.targets
+            if target.target_type == "shared_library"
+            for name in self._static_dependencies(target, static_libs)
+        }
         self._write_ninja()
         self._write_compile_commands()
 
@@ -120,7 +129,9 @@ class NinjaBackend:
         Combines toolchain flags, target-specific flags, include paths,
         defines, and package include directories into a single list. Shared
         library sources default to position-independent code unless the target
-        or toolchain explicitly selects a PIC policy.
+        or toolchain explicitly selects a PIC policy, and so do those of a
+        static library that a shared library links: its objects end up inside
+        the shared object.
 
         Args:
             target: A TargetConfig with cflags, includes, defines, and uses.
@@ -140,7 +151,10 @@ class NinjaBackend:
                 for inc_dir in pkg.include_dirs:
                     cflags.append(f"-I{inc_dir}")
 
-        if target.target_type == "shared_library":
+        if (
+            target.target_type == "shared_library"
+            or target.name in self._pic_archives
+        ):
             effective_flag = None
             for flag in reversed(cflags):
                 if flag in _POSITION_INDEPENDENCE_FLAGS:
@@ -223,6 +237,47 @@ class NinjaBackend:
             )
         return objects
 
+    def _static_libraries(self) -> Dict[str, Any]:
+        """The static_library targets by name."""
+        return {
+            t.name: t for t in self.config.targets
+            if t.target_type == "static_library"
+        }
+
+    @staticmethod
+    def _static_dependencies(target, static_libs: Dict[str, Any]) -> List[str]:
+        """Names of the static libraries *target* must link, in link order.
+
+        An archive does not contain the archives it depends on, so a library
+        reached only through another one has to be on the command line too.
+        The linker reads archives left to right and takes only what is
+        unresolved so far, so each library comes before the ones it needs;
+        unrelated libraries keep their ``depends`` order.
+
+        A name listed more than once in the target's own ``depends`` keeps
+        its repeats at the end, which is how two archives that need each
+        other are linked.
+        """
+        finished: List[str] = []
+        seen = {target.name}
+
+        def visit(name: str) -> None:
+            if name in seen or name not in static_libs:
+                return
+            seen.add(name)
+            for dep_name in reversed(static_libs[name].depends):
+                visit(dep_name)
+            finished.append(name)
+
+        for name in reversed(list(dict.fromkeys(target.depends))):
+            visit(name)
+
+        repeats = [
+            name for i, name in enumerate(target.depends)
+            if name in static_libs and name in target.depends[:i]
+        ]
+        return finished[::-1] + repeats
+
     def _write_ninja(self) -> None:
         """Write the build.ninja file."""
         ninja_path = self.build_dir / "build.ninja"
@@ -278,10 +333,21 @@ class NinjaBackend:
         static_lib_counts = Counter(
             t.name for t in self.config.targets if t.target_type == "static_library"
         )
+        static_libs = self._static_libraries()
 
         for target in self.config.targets:
             cflags = self._resolve_target_cflags(target)
             cflags_line = f"  cflags = {' '.join(cflags)}" if cflags else None
+
+            # Internal library dependencies. Only linked outputs use them: an
+            # archive is built from its own objects alone.
+            dep_archives = []
+            if target.target_type != "static_library":
+                for dep_name in self._static_dependencies(target, static_libs):
+                    dep_archives.extend(
+                        [escape_ninja_path(self.build_dir / f"lib{dep_name}.a")]
+                        * static_lib_counts[dep_name]
+                    )
 
             obj_files = []
             for src, obj_path in zip(target.sources, self._target_object_paths(target)):
@@ -297,7 +363,6 @@ class NinjaBackend:
             if target.target_type in ("executable", "test"):
                 ldflags = toolchain_ldflags + list(target.ldflags)
                 libs = []
-                dep_archives = []
                 for pkg_name in target.uses:
                     pkg = self.package_paths.get(pkg_name)
                     if pkg:
@@ -305,14 +370,6 @@ class NinjaBackend:
                             ldflags.append(f"-L{lib_dir}")
                         for lib in pkg.libraries:
                             libs.append(f"-l{lib}")
-
-                # Add internal library dependencies (static_library targets)
-                for dep_name in target.depends:
-                    count = static_lib_counts.get(dep_name, 0)
-                    if count:
-                        dep_archives.extend(
-                            [escape_ninja_path(self.build_dir / f"lib{dep_name}.a")] * count
-                        )
 
                 link_inputs = obj_files + dep_archives
                 out = escape_ninja_path(
@@ -352,7 +409,8 @@ class NinjaBackend:
                             for lib in pkg.libraries:
                                 libs.append(f"-l{lib}")
 
-                    lines.append(f"build {out}: link_shared " f"{' '.join(obj_files)}")
+                    link_inputs = obj_files + dep_archives
+                    lines.append(f"build {out}: link_shared " f"{' '.join(link_inputs)}")
                     if ldflags:
                         lines.append(f"  ldflags = {' '.join(ldflags)}")
                     if libs:
