@@ -95,6 +95,14 @@ def sanitize_package_name(name: str) -> str:
     return cleaned
 
 
+def _replace_text(path: Path, text: str) -> None:
+    """Write *text* to *path* so that readers see the old file or the new one."""
+    temp = path.with_suffix(".tmp")
+    with open(temp, "w", encoding="utf-8") as f:
+        f.write(text)
+    temp.replace(path)
+
+
 class IndexSyncManager:
     """Coordinates remote index fetching, integrity validation, and local caching."""
 
@@ -250,33 +258,9 @@ class IndexSyncManager:
                 )
             raise IndexSyncError(f"Failed to fetch remote package index and no cache is available: {e}") from e
 
-        # 2. Parse and validate JSON index
-        try:
-            data = json.loads(raw_bytes.decode("utf-8"))
-        except (json.JSONDecodeError, UnicodeDecodeError) as err:
-            raise IndexSyncError(f"Corrupted or invalid JSON index from {target_url}: {err}") from err
+        valid_entries = self._parse_index(raw_bytes, target_url)
 
-        if not isinstance(data, list):
-            raise IndexSyncError("Invalid index schema: expected top-level JSON array")
-
-        # 3. Filter, sanitize, and deduplicate entries in memory BEFORE caching to disk
-        valid_entries: List[Dict[str, Any]] = []
-        seen_names: set[str] = set()
-        for entry in data:
-            if not isinstance(entry, dict) or "name" not in entry:
-                continue
-            try:
-                pkg_name = sanitize_package_name(str(entry["name"]))
-                if pkg_name in seen_names:
-                    logger.warning("Discarding duplicate package entry in index: %s", pkg_name)
-                    continue
-                seen_names.add(pkg_name)
-                valid_entries.append(entry)
-            except ValueError as ve:
-                logger.warning("Skipping unsafe package entry: %s", ve)
-                continue
-
-        # 4. If index contains no usable entries, treat as delivery fault: keep existing cache untouched
+        # If index contains no usable entries, treat as delivery fault: keep existing cache untouched
         if not valid_entries:
             cached_count = (
                 len(list(self.recipes_dir.glob("*.yaml")) + list(self.recipes_dir.glob("*.yml")))
@@ -285,57 +269,91 @@ class IndexSyncManager:
             )
             msg = f"Remote package index contained no usable entries; keeping {cached_count} cached recipes"
             logger.warning(msg)
-            cached_meta_sha = None
-            if self.meta_json.is_file():
-                try:
-                    with open(self.meta_json, "r", encoding="utf-8") as mf:
-                        cached_meta_sha = json.load(mf).get("sha256")
-                except Exception:
-                    pass
-            cached_entries = self.load_cached_entries()
             return SyncResult(
-                package_count=len(cached_entries),
+                package_count=len(self.load_cached_entries()),
                 message=msg,
                 is_fallback=True,
-                sha256=cached_meta_sha,
+                sha256=cached_meta.get("sha256"),
                 pruned=0,
             )
 
-        # Write cached packages.json atomically with sanitized entries only
-        temp_json = self.packages_json.with_suffix(".tmp")
-        with open(temp_json, "w", encoding="utf-8") as f:
-            json.dump(valid_entries, f, indent=2)
-        temp_json.replace(self.packages_json)
+        index_sha256 = self._store_index(valid_entries, raw_bytes, target_url)
+        written = self._store_recipes(valid_entries)
+        pruned_count = self._prune_recipes(set(valid_entries), written)
 
-        # 5. Record SHA-256 digest of the downloaded index for integrity visibility
+        return SyncResult(
+            len(written),
+            f"Successfully synchronized {len(written)} packages from remote index",
+            is_fallback=False,
+            sha256=index_sha256,
+            pruned=pruned_count,
+        )
+
+    @staticmethod
+    def _parse_index(raw_bytes: bytes, url: str) -> Dict[str, Dict[str, Any]]:
+        """Decode a downloaded index into its usable entries, by package name.
+
+        Entries are filtered, sanitized and deduplicated here, in memory,
+        before anything is cached to disk. The first entry for a name wins.
+
+        Raises:
+            IndexSyncError: If the download is not a JSON array.
+        """
+        try:
+            data = json.loads(raw_bytes.decode("utf-8"))
+        except (json.JSONDecodeError, UnicodeDecodeError) as err:
+            raise IndexSyncError(f"Corrupted or invalid JSON index from {url}: {err}") from err
+
+        if not isinstance(data, list):
+            raise IndexSyncError("Invalid index schema: expected top-level JSON array")
+
+        entries: Dict[str, Dict[str, Any]] = {}
+        for entry in data:
+            if not isinstance(entry, dict) or "name" not in entry:
+                continue
+            try:
+                pkg_name = sanitize_package_name(str(entry["name"]))
+            except ValueError as ve:
+                logger.warning("Skipping unsafe package entry: %s", ve)
+                continue
+            if pkg_name in entries:
+                logger.warning("Discarding duplicate package entry in index: %s", pkg_name)
+                continue
+            entries[pkg_name] = entry
+        return entries
+
+    def _store_index(
+        self, entries: Dict[str, Dict[str, Any]], raw_bytes: bytes, url: str
+    ) -> str:
+        """Cache packages.json, its digest and its metadata.
+
+        Returns:
+            SHA-256 digest of the downloaded index, for integrity visibility.
+        """
+        _replace_text(self.packages_json, json.dumps(list(entries.values()), indent=2))
+
         index_sha256 = hashlib.sha256(raw_bytes).hexdigest()
         sha_file = self.packages_json.with_name(self.packages_json.name + ".sha256")
-        temp_sha = sha_file.with_suffix(".tmp")
-        with open(temp_sha, "w", encoding="utf-8") as sf:
-            sf.write(f"{index_sha256}  packages.json\n")
-        temp_sha.replace(sha_file)
+        _replace_text(sha_file, f"{index_sha256}  packages.json\n")
 
-        # Write index metadata (origin URL, digest, sync time)
         meta_data = {
-            "url": target_url,
+            "url": url,
             "sha256": index_sha256,
             "synced_at": time.time(),
         }
-        temp_meta = self.meta_json.with_suffix(".tmp")
-        with open(temp_meta, "w", encoding="utf-8") as mf:
-            json.dump(meta_data, mf, indent=2)
-        temp_meta.replace(self.meta_json)
+        _replace_text(self.meta_json, json.dumps(meta_data, indent=2))
 
         logger.info("Remote index SHA-256 digest: %s", index_sha256)
+        return index_sha256
 
-        # 6. Process and cache full recipe YAML definitions
-        synced_count = 0
-        written_yaml_stems: set[str] = set()
-        for entry in valid_entries:
-            pkg_name = sanitize_package_name(str(entry["name"]))
-            recipe_filename = f"{pkg_name}.yaml"
-            recipe_path = self.recipes_dir / recipe_filename
+    def _store_recipes(self, entries: Dict[str, Dict[str, Any]]) -> set[str]:
+        """Write a recipe file for each entry that provides a download URL.
 
+        Returns:
+            Names of the packages whose recipe was written.
+        """
+        written: set[str] = set()
+        for pkg_name, entry in entries.items():
             # A JSON null version is present, so a .get() default would not
             # apply and str(None) would register the package as "None".
             raw_version = entry.get("version")
@@ -358,37 +376,34 @@ class IndexSyncManager:
             if recipe_dict["url"]:
                 try:
                     recipe = parse_recipe(recipe_dict)
-                    with open(recipe_path, "w", encoding="utf-8") as rf:
+                    with open(self.recipes_dir / f"{pkg_name}.yaml", "w", encoding="utf-8") as rf:
                         yaml.safe_dump(recipe.to_dict(), rf, sort_keys=False)
-                    synced_count += 1
-                    written_yaml_stems.add(pkg_name)
+                    written.add(pkg_name)
                 except (RecipeError, ValueError) as re_err:
                     logger.warning("Skipping invalid recipe entry %s: %s", pkg_name, re_err)
-                    continue
+        return written
 
-        # Prune stale cached recipes not present in the newly synchronized index
+    def _prune_recipes(self, names: set[str], written: set[str]) -> int:
+        """Delete cached recipes of packages no longer in the index.
+
+        A package that is still listed keeps its ``.yaml``. It keeps a
+        ``.yml`` only if this sync did not write a ``.yaml`` to replace it.
+
+        Returns:
+            Number of files deleted.
+        """
+        if not self.recipes_dir.is_dir():
+            return 0
+
+        keep = {f"{name}.yaml" for name in names}
+        keep.update(f"{name}.yml" for name in names - written)
         pruned_count = 0
-        if self.recipes_dir.is_dir():
-            keep = {f"{sanitize_package_name(str(e['name']))}.yaml" for e in valid_entries}
-            keep.update(
-                f"{sanitize_package_name(str(e['name']))}.yml"
-                for e in valid_entries
-                if sanitize_package_name(str(e['name'])) not in written_yaml_stems
-            )
-            for existing_file in list(self.recipes_dir.glob("*.yaml")) + list(self.recipes_dir.glob("*.yml")):
-                if existing_file.name not in keep:
-                    try:
-                        existing_file.unlink()
-                        pruned_count += 1
-                        logger.debug("Pruned stale cached recipe: %s", existing_file.name)
-                    except OSError as oe:
-                        logger.warning("Failed to prune stale recipe %s: %s", existing_file.name, oe)
-
-        return SyncResult(
-            synced_count,
-            f"Successfully synchronized {synced_count} packages from remote index",
-            is_fallback=False,
-            sha256=index_sha256,
-            pruned=pruned_count,
-        )
-
+        for existing_file in list(self.recipes_dir.glob("*.yaml")) + list(self.recipes_dir.glob("*.yml")):
+            if existing_file.name not in keep:
+                try:
+                    existing_file.unlink()
+                    pruned_count += 1
+                    logger.debug("Pruned stale cached recipe: %s", existing_file.name)
+                except OSError as oe:
+                    logger.warning("Failed to prune stale recipe %s: %s", existing_file.name, oe)
+        return pruned_count
