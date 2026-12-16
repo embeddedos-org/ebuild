@@ -12,7 +12,7 @@ import stat
 from pathlib import Path, PurePosixPath
 from typing import Any, Dict, List, Mapping, Optional, Sequence, Tuple
 
-from jsonschema import Draft7Validator, FormatChecker, RefResolver
+from jsonschema import Draft7Validator, FormatChecker, RefResolver, SchemaError
 
 from ebuild.eos_ai.hardware_contract import (
     BUNDLE_SCHEMA_URI,
@@ -213,7 +213,12 @@ class HardwareReceiptVerifier:
                 )
                 if value.get("$id") != expected_id:
                     raise ValueError(f"{name} has unexpected $id")
-                Draft7Validator.check_schema(value)
+                try:
+                    Draft7Validator.check_schema(value)
+                except SchemaError as exc:  # not a ValueError
+                    raise ValueError(
+                        f"{name} is not a valid JSON Schema: {exc.message}"
+                    ) from exc
                 schemas[name] = value
             allowed_schema_ids = {schema["$id"] for schema in schemas.values()}
             for schema_name, schema in schemas.items():
