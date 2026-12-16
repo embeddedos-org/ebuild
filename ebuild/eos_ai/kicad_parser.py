@@ -20,6 +20,7 @@ Usage:
 
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -299,6 +300,61 @@ def _get_at(node: List) -> Tuple[float, float]:
     return (0.0, 0.0)
 
 
+def _library_pins(tree: List) -> Dict[str, List[Tuple[int, KiCadPin]]]:
+    """Map each ``lib_symbols`` entry to its pins as ``(unit, pin)``.
+
+    The sub-symbols are named ``<name>_<unit>_<body style>``; unit 0 is shared
+    by every unit. Pin positions are in library coordinates, where y points up.
+    """
+    library: Dict[str, List[Tuple[int, KiCadPin]]] = {}
+    for symbol in _find_nodes(_find_node(tree, "lib_symbols") or [], "symbol"):
+        if len(symbol) < 2:
+            continue
+        pins = library.setdefault(str(symbol[1]), [])
+        for body in _find_nodes(symbol, "symbol"):
+            name_parts = str(body[1]).rsplit("_", 2) if len(body) >= 2 else []
+            unit = int(name_parts[1]) if len(name_parts) == 3 and name_parts[1].isdigit() else 0
+            for node in _find_nodes(body, "pin"):
+                number = _find_node(node, "number") or []
+                name = _find_node(node, "name") or []
+                if len(number) < 2:
+                    continue
+                text = str(name[1]) if len(name) >= 2 else ""
+                pins.append((unit, KiCadPin(
+                    number=str(number[1]),
+                    name="" if text == "~" else text,  # "~" is KiCad's empty name
+                    pin_type=str(node[1]) if len(node) >= 2 else "",
+                    position=_get_at(node),
+                )))
+    return library
+
+
+def _place_pin(symbol: List, pin: Tuple[float, float]) -> Tuple[float, float]:
+    """Convert a library pin position to sheet coordinates for a placed symbol.
+
+    Sheet y points down. A symbol is rotated counter-clockwise by the angle in
+    its ``at`` node and then, if it has a ``mirror`` node, flipped about that
+    axis of the sheet.
+    """
+    at = _find_node(symbol, "at") or []
+    try:
+        angle = math.radians(float(at[3])) if len(at) >= 4 else 0.0
+    except (ValueError, TypeError):
+        angle = 0.0
+    x, y = pin[0], -pin[1]
+    x, y = (
+        x * math.cos(angle) + y * math.sin(angle),
+        y * math.cos(angle) - x * math.sin(angle),
+    )
+    mirror = _find_node(symbol, "mirror") or []
+    if "x" in mirror[1:]:
+        y = -y
+    if "y" in mirror[1:]:
+        x = -x
+    origin = _get_at(symbol)
+    return (round(origin[0] + x, 4), round(origin[1] + y, 4))
+
+
 class KiCadParser:
     """Parser for KiCad 6/7/8 schematic files (.kicad_sch).
 
@@ -365,6 +421,8 @@ class KiCadParser:
 
     def _extract_symbols(self, tree: List, result: KiCadParseResult) -> None:
         """Extract component symbols from the schematic tree."""
+        library = _library_pins(tree)
+
         for item in tree:
             if not isinstance(item, list) or len(item) < 2:
                 continue
@@ -402,17 +460,53 @@ class KiCadParser:
                     if pname not in ("Reference", "Value", "Footprint"):
                         comp.properties[pname] = pval
 
-            # Extract pins
-            for pin_node in _find_nodes(item, "pin"):
-                if len(pin_node) >= 3:
-                    pin = KiCadPin(
-                        number=str(pin_node[1]) if len(pin_node) > 1 else "",
-                        name=str(pin_node[2]) if len(pin_node) > 2 else "",
-                        position=_get_at(pin_node),
-                    )
-                    comp.pins.append(pin)
+            comp.pins = self._extract_pins(item, lib_id, library)
 
             result.components.append(comp)
+
+    def _extract_pins(
+        self,
+        symbol: List,
+        lib_id: str,
+        library: Dict[str, List[Tuple[int, KiCadPin]]],
+    ) -> List[KiCadPin]:
+        """Return the pins of a placed symbol.
+
+        A placed symbol only lists ``(pin "<number>" (uuid ...))``. The name,
+        type and position come from its ``lib_symbols`` entry.
+        """
+        lib_name = _find_node(symbol, "lib_name") or []
+        unit_node = _find_node(symbol, "unit") or []
+        unit = str(unit_node[1]) if len(unit_node) >= 2 else "1"
+        defined = library.get(str(lib_name[1]) if len(lib_name) >= 2 else lib_id, [])
+
+        pins = []
+        for pin_node in _find_nodes(symbol, "pin"):
+            if len(pin_node) < 2:
+                continue
+            number = str(pin_node[1])
+            matches = [(u, p) for u, p in defined if p.number == number]
+            if not matches:
+                named = len(pin_node) >= 3 and not isinstance(pin_node[2], list)
+                pins.append(KiCadPin(
+                    number=number,
+                    name=str(pin_node[2]) if named else "",
+                    position=_get_at(pin_node),
+                ))
+                continue
+
+            alternate = _find_node(pin_node, "alternate") or []
+            for pin_unit, lib_pin in matches:
+                # A pin of another unit belongs to that unit's placed symbol.
+                if pin_unit == 0 or str(pin_unit) == unit:
+                    pins.append(KiCadPin(
+                        number=number,
+                        name=str(alternate[1]) if len(alternate) >= 2 else lib_pin.name,
+                        pin_type=lib_pin.pin_type,
+                        position=_place_pin(symbol, lib_pin.position),
+                    ))
+                    break
+        return pins
 
     def _extract_wires(self, tree: List, result: KiCadParseResult) -> None:
         """Extract wire segments."""
