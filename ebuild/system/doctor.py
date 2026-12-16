@@ -18,6 +18,7 @@ diagnostic tool starts doing damage.
 
 from __future__ import annotations
 
+import importlib.util
 import platform
 import re
 import shutil
@@ -72,13 +73,25 @@ def _tool_check(name: str, exe: str, fix: str, required: bool = True,
     return Check(name, OK, f"{version} ({path})" if version else path)
 
 
+def _ninja_check() -> Check:
+    """Ninja, found the two ways ebuild.build.dispatch.ninja_command() looks.
+
+    The ``ninja`` wheel is a dependency of ebuild, so a machine with no ninja
+    on PATH normally still builds, through ``python -m ninja``.
+    """
+    if shutil.which("ninja") or importlib.util.find_spec("ninja") is None:
+        return _tool_check("ninja", "ninja",
+                           "install ninja-build, or `pip install ninja`")
+    version = _version_of(sys.executable, "-m", "ninja", "--version")
+    return Check("ninja", OK, f"{version} (Python package)".strip())
+
+
 def host_checks() -> List[Check]:
     """Everything needed to build for the host."""
     return [
         Check("python", OK,
               f"{platform.python_version()} ({sys.executable})"),
-        _tool_check("ninja", "ninja",
-                    "install ninja-build, or `pip install ninja`"),
+        _ninja_check(),
         _tool_check("cmake", "cmake",
                     "install cmake (only needed for CMake-backed projects)",
                     required=False),
