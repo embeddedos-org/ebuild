@@ -2324,7 +2324,7 @@ def new(log: Logger, project_name: str, template_name: str, board_name: str,
 
     log.success(f"\nProject created: {project_dir}")
     log.info("\nNext steps:")
-    log.info(f"  cd {project_name}")
+    log.info(f"  cd {project_dir}")
     log.info("  ebuild build")
 
 

@@ -245,7 +245,8 @@ def register_commands(cli_group: click.Group) -> None:
                    template_name=INIT_TEMPLATES[template], board_name=target,
                    output_dir=output_dir)
         if target in SIM_TARGETS:
-            click.echo(f"  then: cd {project_name} && ebuild sim")
+            project_dir = Path(output_dir or ".") / project_name
+            click.echo(f"  then: cd {project_dir} && ebuild sim")
 
     @cli_group.command("sim")
     @click.option("--platform", "platform", default=None,
