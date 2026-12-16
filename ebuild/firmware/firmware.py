@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 from ebuild.cli.logger import Logger
 
@@ -58,80 +58,68 @@ class FirmwareBuilder:
         else:
             return self._build_generic(source_dir, toolchain)
 
+    def _output_dir(self, name: str) -> Path:
+        """Create and return the output directory for one kind of build."""
+        output_dir = self.firmware_dir / name
+        output_dir.mkdir(parents=True, exist_ok=True)
+        return output_dir
+
+    @staticmethod
+    def _run(cmd: List[str], step: str) -> None:
+        """Run a build command; *step* names it in the error."""
+        result = subprocess.run(cmd, capture_output=True)
+        if result.returncode != 0:
+            raise FirmwareError(f"{step} failed: {result.stderr.decode()}")
+
+    def _build_cmake(
+        self, name: str, label: str, source_dir: Path, toolchain: str, define: str
+    ) -> Path:
+        """Configure and build a CMake project; return its build directory."""
+        output_dir = self._output_dir(name)
+        self._run(
+            [
+                "cmake", "-B", str(output_dir), "-S", str(source_dir),
+                f"-DCMAKE_C_COMPILER={toolchain}gcc",
+                define,
+            ],
+            f"{label} cmake",
+        )
+        self._run(["cmake", "--build", str(output_dir)], f"{label} build")
+        return output_dir
+
     def _build_zephyr(
         self,
         source_dir: Path,
         board: str,
         extra_args: Optional[Dict[str, str]] = None,
     ) -> Path:
-        output_dir = self.firmware_dir / "zephyr"
-        output_dir.mkdir(parents=True, exist_ok=True)
+        output_dir = self._output_dir("zephyr")
 
         cmd = ["west", "build", "-b", board, str(source_dir), "-d", str(output_dir)]
         if extra_args:
             for key, val in extra_args.items():
                 cmd.extend([f"-D{key}={val}"])
 
-        result = subprocess.run(cmd, capture_output=True)
-        if result.returncode != 0:
-            raise FirmwareError(f"Zephyr build failed: {result.stderr.decode()}")
-
+        self._run(cmd, "Zephyr build")
         return output_dir / "zephyr" / "zephyr.bin"
 
     def _build_freertos(
         self, source_dir: Path, board: str, toolchain: str
     ) -> Path:
-        output_dir = self.firmware_dir / "freertos"
-        output_dir.mkdir(parents=True, exist_ok=True)
-
-        cmd = [
-            "cmake", "-B", str(output_dir), "-S", str(source_dir),
-            f"-DCMAKE_C_COMPILER={toolchain}gcc",
-            f"-DBOARD={board}",
-        ]
-        result = subprocess.run(cmd, capture_output=True)
-        if result.returncode != 0:
-            raise FirmwareError(f"FreeRTOS cmake failed: {result.stderr.decode()}")
-
-        result = subprocess.run(
-            ["cmake", "--build", str(output_dir)], capture_output=True
-        )
-        if result.returncode != 0:
-            raise FirmwareError(f"FreeRTOS build failed: {result.stderr.decode()}")
-
-        return output_dir
+        return self._build_cmake(
+            "freertos", "FreeRTOS", source_dir, toolchain, f"-DBOARD={board}")
 
     def _build_nuttx(
         self, source_dir: Path, board: str, toolchain: str
     ) -> Path:
-        output_dir = self.firmware_dir / "nuttx"
-        output_dir.mkdir(parents=True, exist_ok=True)
-
-        cmd = ["make", "-C", str(source_dir), f"BOARD={board}",
-               f"CROSSDEV={toolchain}", f"O={output_dir}"]
-        result = subprocess.run(cmd, capture_output=True)
-        if result.returncode != 0:
-            raise FirmwareError(f"NuttX build failed: {result.stderr.decode()}")
-
+        output_dir = self._output_dir("nuttx")
+        self._run(
+            ["make", "-C", str(source_dir), f"BOARD={board}",
+             f"CROSSDEV={toolchain}", f"O={output_dir}"],
+            "NuttX build",
+        )
         return output_dir / "nuttx.bin"
 
     def _build_generic(self, source_dir: Path, toolchain: str) -> Path:
-        output_dir = self.firmware_dir / "generic"
-        output_dir.mkdir(parents=True, exist_ok=True)
-
-        cmd = [
-            "cmake", "-B", str(output_dir), "-S", str(source_dir),
-            f"-DCMAKE_C_COMPILER={toolchain}gcc",
-            "-DCMAKE_BUILD_TYPE=Release",
-        ]
-        result = subprocess.run(cmd, capture_output=True)
-        if result.returncode != 0:
-            raise FirmwareError(f"Generic cmake failed: {result.stderr.decode()}")
-
-        result = subprocess.run(
-            ["cmake", "--build", str(output_dir)], capture_output=True
-        )
-        if result.returncode != 0:
-            raise FirmwareError(f"Generic build failed: {result.stderr.decode()}")
-
-        return output_dir
+        return self._build_cmake(
+            "generic", "Generic", source_dir, toolchain, "-DCMAKE_BUILD_TYPE=Release")
