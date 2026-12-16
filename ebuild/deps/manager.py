@@ -553,11 +553,53 @@ class DepsManager:
             text=True,
         )
 
+        if checkout.returncode != 0 and DepsManager._fetch_missing_ref(
+            repo_dir, branch
+        ):
+            checkout = subprocess.run(
+                ["git", "-C", str(repo_dir), "checkout", branch],
+                capture_output=True,
+                text=True,
+            )
+
         if checkout.returncode != 0:
             raise RuntimeError(
                 f"Failed to checkout {branch}: "
                 f"{checkout.stderr.strip()}"
             )
+
+    @staticmethod
+    def _fetch_missing_ref(repo_dir: Path, ref: str) -> bool:
+        """Fetch a branch or tag the clone was not set up to track.
+
+        setup() clones with ``--depth 1``, which also limits the clone to the
+        one branch it was given, so ``fetch --all`` never brings in another.
+
+        Returns:
+            True if *ref* is now available to check out.
+        """
+
+        def git(*args: str) -> subprocess.CompletedProcess:
+            return subprocess.run(
+                ["git", "-C", str(repo_dir), *args],
+                capture_output=True,
+                text=True,
+            )
+
+        shallow = git("rev-parse", "--is-shallow-repository").stdout.strip()
+        fetch = ["fetch"]
+        if shallow == "true":
+            fetch += ["--depth", "1"]
+
+        tracking = f"refs/remotes/origin/{ref}"
+        if git(*fetch, "origin", f"+refs/heads/{ref}:{tracking}").returncode == 0:
+            # Track it from now on: checkout creates the local branch from
+            # it, and `ebuild repos update` can pull it.
+            git("remote", "set-branches", "--add", "origin", ref)
+            return True
+        return (
+            git(*fetch, "origin", f"refs/tags/{ref}:refs/tags/{ref}").returncode == 0
+        )
 
     @staticmethod
     def _git_current_branch(repo_dir: Path) -> str:
