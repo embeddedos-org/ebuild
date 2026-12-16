@@ -20,8 +20,9 @@ static int  history_count = 0;
 static int  history_pos   = -1;
 
 static void history_push(const char *url) {
-    if (history_count > 0 && strcmp(history[history_count - 1], url) == 0)
+    if (history_pos >= 0 && strcmp(history[history_pos], url) == 0)
         return;
+    history_count = history_pos + 1;   /* a new page replaces those gone back from */
     if (history_count < EWEB_HISTORY_MAX) {
         strncpy(history[history_count], url, EWEB_MAX_URL - 1);
         history_count++;
@@ -32,6 +33,15 @@ static void history_push(const char *url) {
         strncpy(history[EWEB_HISTORY_MAX - 1], url, EWEB_MAX_URL - 1);
     }
     history_pos = history_count - 1;
+}
+
+/* Put https:// in front of an address typed without a scheme. */
+static void complete_url(char *url) {
+    char tmp[EWEB_MAX_URL];
+    if (url[0] == '\0' || strncmp(url, "http://", 7) == 0 ||
+        strncmp(url, "https://", 8) == 0) return;
+    snprintf(tmp, sizeof(tmp), "https://%s", url);
+    strcpy(url, tmp);
 }
 
 static void strip_html(const char *html, char *out, size_t out_size) {
@@ -219,10 +229,10 @@ void run_eweb(void) {
     raw_html[0] = '\0';
     page_text[0] = '\0';
 
-    int page_loaded = 0;
+    int page_loaded;
 
     while (1) {
-        if (!page_loaded) {
+        if (url[0] == '\0') {
             CLEAR_SCREEN();
             term_set_color(COLOR_CYAN, COLOR_BLACK);
             printf("  +========================================+\n");
@@ -259,11 +269,7 @@ void run_eweb(void) {
             }
 
             if (strlen(url) == 0) continue;
-            if (strncmp(url, "http://", 7) != 0 && strncmp(url, "https://", 8) != 0) {
-                char tmp[EWEB_MAX_URL];
-                snprintf(tmp, sizeof(tmp), "https://%s", url);
-                strcpy(url, tmp);
-            }
+            complete_url(url);
         }
 
         CLEAR_SCREEN();
@@ -279,7 +285,6 @@ void run_eweb(void) {
             term_reset_color();
             printf("  Press Enter...\n");
             fgets(input, sizeof(input), stdin);
-            page_loaded = 0;
             url[0] = '\0';
             continue;
         }
@@ -295,7 +300,7 @@ void run_eweb(void) {
             printf("\n> ");
             fflush(stdout);
 
-            if (fgets(input, sizeof(input), stdin) == NULL) { page_loaded = 0; break; }
+            if (fgets(input, sizeof(input), stdin) == NULL) { url[0] = '\0'; break; }
             { size_t l = strlen(input); if (l > 0 && input[l-1] == '\n') input[l-1] = '\0'; }
 
             if (strcmp(input, "q") == 0) {
@@ -312,11 +317,7 @@ void run_eweb(void) {
                 if (fgets(url, sizeof(url), stdin)) {
                     size_t l = strlen(url);
                     if (l > 0 && url[l-1] == '\n') url[l-1] = '\0';
-                    if (strncmp(url, "http", 4) != 0) {
-                        char tmp[EWEB_MAX_URL];
-                        snprintf(tmp, sizeof(tmp), "https://%s", url);
-                        strcpy(url, tmp);
-                    }
+                    complete_url(url);
                 }
                 page_loaded = 0;
             } else if (strcmp(input, "b") == 0) {
@@ -349,11 +350,7 @@ void run_eweb(void) {
                 url[0] = '\0';
             } else if (strlen(input) > 3 && strchr(input, '.')) {
                 strncpy(url, input, EWEB_MAX_URL - 1);
-                if (strncmp(url, "http", 4) != 0) {
-                    char tmp[EWEB_MAX_URL];
-                    snprintf(tmp, sizeof(tmp), "https://%s", url);
-                    strcpy(url, tmp);
-                }
+                complete_url(url);
                 page_loaded = 0;
             }
         }
