@@ -22,6 +22,16 @@ class BuildError(Exception):
     """Raised when a package build fails."""
 
 
+def _path_flag(option: str, path: Path) -> str:
+    """*option* and *path* as one word of CFLAGS or LDFLAGS.
+
+    Those variables are pasted into a command line, so a path with a space
+    has to carry its own quotes.
+    """
+    flag = f"{option}{path}"
+    return f'"{flag}"' if " " in flag else flag
+
+
 class PackageBuilder:
     """Builds packages from source using their declared build system.
 
@@ -105,8 +115,12 @@ class PackageBuilder:
             existing_pkg = env.get("PKG_CONFIG_PATH", "")
             env["PKG_CONFIG_PATH"] = sep.join(filter(None, pkg_dirs + [existing_pkg]))
 
-            cflags_extra = " ".join(f"-I{d / 'include'}" for d in dep_install_dirs)
-            ldflags_extra = " ".join(f"-L{d / 'lib'}" for d in dep_install_dirs)
+            cflags_extra = " ".join(
+                _path_flag("-I", d / "include") for d in dep_install_dirs
+            )
+            ldflags_extra = " ".join(
+                _path_flag("-L", d / "lib") for d in dep_install_dirs
+            )
             env["CFLAGS"] = f"{env.get('CFLAGS', '')} {cflags_extra}".strip()
             env["LDFLAGS"] = f"{env.get('LDFLAGS', '')} {ldflags_extra}".strip()
 
