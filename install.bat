@@ -37,10 +37,17 @@ if %ERRORLEVEL% neq 0 (
 
 REM Step 2: pip install
 echo Installing Python package...
-%PYTHON% -m pip install -e "%~dp0" --quiet 2>nul
+REM %~dp0 ends in a backslash, and \" is an escaped quote to the program that
+REM is started: pip got one argument holding the path, a quote and --quiet.
+REM The trailing dot keeps the closing quote a quote.
+%PYTHON% -m pip install -e "%~dp0." --quiet 2>nul
 if %ERRORLEVEL% neq 0 (
     echo [WARN] pip install -e failed, trying without editable...
-    %PYTHON% -m pip install "%~dp0" --quiet 2>nul
+    %PYTHON% -m pip install "%~dp0." --quiet
+    if errorlevel 1 (
+        echo [ERROR] Python package failed to install
+        exit /b 1
+    )
 )
 echo [OK] Python package installed
 
