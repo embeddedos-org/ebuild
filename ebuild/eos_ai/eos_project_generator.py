@@ -838,8 +838,17 @@ class EosProjectGenerator:
             keep_files = set(manifest.eos_files)
             if manifest.eos_product:
                 keep_files.add(f"products/{manifest.eos_product}.h")
+            # The rest mirrors _copy_eos, so both modes keep the same files.
+            if manifest.eos_toolchain:
+                keep_files.update(
+                    f"toolchains/{name}"
+                    for name in (manifest.eos_toolchain, "src/toolchain.c",
+                                 "include/eos/toolchain.h", "CMakeLists.txt")
+                )
+            keep_dirs.update(f"examples/{name}" for name in manifest.eos_examples)
+            keep_dirs.update(manifest.eos_extras)
         else:
-            keep_dirs = set(manifest.eboot_dirs)
+            keep_dirs = set(manifest.eboot_dirs) | set(manifest.eboot_extras)
             keep_files = set(manifest.eboot_files)
 
         # Always keep root-level build files
