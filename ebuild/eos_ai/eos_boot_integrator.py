@@ -154,7 +154,10 @@ class EosBootIntegrator:
         ]
 
         path = self.output_dir / "pack_image.sh"
-        path.write_text("\n".join(lines))
+        # bash reads a CRLF shebang as "/bin/bash\r", so keep "\n" on Windows
+        # too. write_text(newline=...) needs Python 3.10.
+        with open(path, "w", encoding="utf-8", newline="\n") as f:
+            f.write("\n".join(lines))
         return path
 
     def _generate_cmake_defs(self, boot: Dict[str, Any]) -> Path:
