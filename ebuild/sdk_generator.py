@@ -22,6 +22,7 @@ MCU_TO_EBOOT_BOARD = {
         "bcm2711": "rpi4",
         "riscv64_virt": "riscv64_virt",
         "esp32": "esp32",
+        "x86_64": "x86_64_efi",
         "x86_64_efi": "x86_64_efi",
         "imx8m": "imx8m",
         "am64x": "am64x",
