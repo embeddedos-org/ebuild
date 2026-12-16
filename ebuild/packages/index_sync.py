@@ -132,7 +132,7 @@ class IndexSyncManager:
             if isinstance(data, list):
                 return data
             logger.warning("Cached index at %s is not a list", self.packages_json)
-        except (json.JSONDecodeError, OSError) as e:
+        except (json.JSONDecodeError, UnicodeDecodeError, OSError) as e:
             logger.warning("Failed to load cached index: %s", e)
         return []
 
