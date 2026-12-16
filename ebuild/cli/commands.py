@@ -497,7 +497,24 @@ def _record_board_selection(board: str, log: Logger) -> None:
         log.error(f"{_EOS_PROJECT_CONFIG} is not valid YAML: {e}")
         raise SystemExit(1)
 
-    system = data.setdefault("system", {})
+    if not isinstance(data, dict):
+        log.error(
+            f"{_EOS_PROJECT_CONFIG} must be a YAML mapping, "
+            f"got {type(data).__name__}."
+        )
+        raise SystemExit(1)
+
+    # A bare "system:" parses as None; there is nothing in it to preserve.
+    if data.get("system") is None:
+        data["system"] = {}
+    system = data["system"]
+    if not isinstance(system, dict):
+        log.error(
+            f"'system' in {_EOS_PROJECT_CONFIG} must be a mapping, "
+            f"got {type(system).__name__}."
+        )
+        raise SystemExit(1)
+
     previous = system.get("board")
     system["board"] = board
     path.write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
