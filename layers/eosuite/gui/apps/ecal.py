@@ -228,6 +228,12 @@ class ECal(ttk.Frame):
                 else:
                     btn.grid(row=r, column=c, sticky="nsew", padx=2, pady=2)
 
+    def _sci_insert_value(self, expr, value):
+        """Append a value, as a factor when it directly follows a number."""
+        if expr and (expr[-1].isdigit() or expr[-1] in ".)"):
+            expr += "*"
+        self.sci_expression.set(expr + str(value))
+
     def _sci_press(self, key):
         expr = self.sci_expression.get()
         deg = self.sci_angle_mode.get() == "Degrees"
@@ -248,7 +254,7 @@ class ECal(ttk.Frame):
             self.sci_mem_label.config(text="")
             return
         if key == "MR":
-            self.sci_expression.set(expr + str(self.sci_memory))
+            self._sci_insert_value(expr, self.sci_memory)
             return
         if key == "M+":
             try:
@@ -362,14 +368,11 @@ class ECal(ttk.Frame):
             return
 
         if key == "π":
-            self.sci_expression.set(expr + str(math.pi))
+            self._sci_insert_value(expr, math.pi)
             return
 
         if key == "e":
-            if expr and (expr[-1].isdigit() or expr[-1] == "."):
-                self.sci_expression.set(expr + "*" + str(math.e))
-            else:
-                self.sci_expression.set(expr + str(math.e))
+            self._sci_insert_value(expr, math.e)
             return
 
         if key == "!":
