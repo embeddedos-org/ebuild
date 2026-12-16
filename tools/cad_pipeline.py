@@ -22,7 +22,7 @@ import sys
 import os
 import json
 from dataclasses import dataclass, field
-from typing import List
+from typing import List, Optional
 
 # ── Data models ───────────────────────────────────────────────────────────────
 
@@ -106,6 +106,18 @@ def _sexpr_body(content: str, head: str) -> List[str]:
     return bodies
 
 
+def _attr_str(body: str, key: str) -> Optional[str]:
+    """Return the value of ``(key "value")`` in *body*, or None."""
+    m = re.search(rf'\({key}\s+"([^"]+)"\)', body)
+    return m.group(1) if m else None
+
+
+def _attr_int(body: str, key: str) -> Optional[int]:
+    """Return the value of ``(key 123)`` in *body*, or None."""
+    m = re.search(rf'\({key}\s+(-?\d+)\)', body)
+    return int(m.group(1)) if m else None
+
+
 def parse_kicad_pcb(path: str) -> BoardDef:
     """Parse a KiCad PCB file and extract EoS-specific annotations."""
     board = BoardDef()
@@ -114,15 +126,9 @@ def parse_kicad_pcb(path: str) -> BoardDef:
         content = f.read()
 
     # Title block
-    m = re.search(r'\(title\s+"([^"]+)"\)', content)
-    if m:
-        board.title = m.group(1)
-    m = re.search(r'\(rev\s+"([^"]+)"\)', content)
-    if m:
-        board.revision = m.group(1)
-    m = re.search(r'\(company\s+"([^"]+)"\)', content)
-    if m:
-        board.company = m.group(1)
+    board.title = _attr_str(content, "title") or board.title
+    board.revision = _attr_str(content, "rev") or board.revision
+    board.company = _attr_str(content, "company") or board.company
 
     # Memory map: (eos_mmap "NAME" "0xBASE" "0xSIZE" "FLAGS")
     for m in re.finditer(
@@ -140,58 +146,49 @@ def parse_kicad_pcb(path: str) -> BoardDef:
     cpu_bodies = _sexpr_body(content, "eos_cpu")
     if cpu_bodies:
         cb = cpu_bodies[0]
-        def _attr(key):
-            mm = re.search(rf'\({key}\s+"([^"]+)"\)', cb)
-            return mm.group(1) if mm else None
-        def _attr_int(key):
-            mm = re.search(rf'\({key}\s+(\d+)\)', cb)
-            return int(mm.group(1)) if mm else None
-
         board.cpu = CpuDef(
-            arch=_attr("arch") or "aarch64",
-            core=_attr("core") or "cortex-a57",
-            freq_mhz=_attr_int("freq_mhz") or 1000,
-            endian=_attr("endian") or "little",
-            fpu=_attr("fpu") or "neon-fp-armv8",
-            stack_size=int(_attr("stack_size") or "0x10000", 16),
-            entry_symbol=_attr("entry_symbol") or "eos_kernel_entry",
-            boot_symbol=_attr("boot_symbol") or "_start",
+            arch=_attr_str(cb, "arch") or "aarch64",
+            core=_attr_str(cb, "core") or "cortex-a57",
+            freq_mhz=_attr_int(cb, "freq_mhz") or 1000,
+            endian=_attr_str(cb, "endian") or "little",
+            fpu=_attr_str(cb, "fpu") or "neon-fp-armv8",
+            stack_size=int(_attr_str(cb, "stack_size") or "0x10000", 16),
+            entry_symbol=_attr_str(cb, "entry_symbol") or "eos_kernel_entry",
+            boot_symbol=_attr_str(cb, "boot_symbol") or "_start",
         )
 
     # Peripherals: (eos_peripheral (name "...") (compatible "...") (base "...") (irq N))
     for pb in _sexpr_body(content, "eos_peripheral"):
-        def _p(key):
-            mm = re.search(rf'\({key}\s+"([^"]+)"\)', pb)
-            return mm.group(1) if mm else None
-        def _pi(key):
-            mm = re.search(rf'\({key}\s+(-?\d+)\)', pb)
-            return int(mm.group(1)) if mm else -1
-
+        irq = _attr_int(pb, "irq")
         board.peripherals.append(Peripheral(
-            name=_p("name") or "unknown",
-            compatible=_p("compatible") or "unknown",
-            base=int(_p("base") or "0x0", 16),
-            irq=_pi("irq"),
+            name=_attr_str(pb, "name") or "unknown",
+            compatible=_attr_str(pb, "compatible") or "unknown",
+            base=int(_attr_str(pb, "base") or "0x0", 16),
+            irq=-1 if irq is None else irq,
         ))
 
     return board
 
 # ── Generators ────────────────────────────────────────────────────────────────
 
+def _find_region(board: BoardDef, name_substr: str) -> Optional[MemoryRegion]:
+    """Return the first region with *name_substr* in its name, ignoring case."""
+    for r in board.memory:
+        if name_substr.upper() in r.name.upper():
+            return r
+    return None
+
+
+def _find_ram(board: BoardDef) -> Optional[MemoryRegion]:
+    return _find_region(board, "RAM_LPDDR4") or _find_region(board, "RAM")
+
+
 def gen_linker_script(board: BoardDef) -> str:
     """Generate a GNU LD linker script from the board memory map."""
     cpu = board.cpu
 
-    # Find key regions
-    def find(name_substr):
-        for r in board.memory:
-            if name_substr.upper() in r.name.upper():
-                return r
-        return None
-
-    flash  = find("FLASH")
-    ram    = find("RAM_LPDDR4") or find("RAM")
-    heap   = find("HEAP")
+    flash  = _find_region(board, "FLASH")
+    ram    = _find_ram(board)
     stack_size = cpu.stack_size
 
     if not flash or not ram:
@@ -267,13 +264,7 @@ def gen_device_tree(board: BoardDef) -> str:
     """Generate a Device Tree Source (.dts) from the board definition."""
     cpu = board.cpu
 
-    def find(name_substr):
-        for r in board.memory:
-            if name_substr.upper() in r.name.upper():
-                return r
-        return None
-
-    ram = find("RAM_LPDDR4") or find("RAM")
+    ram = _find_ram(board)
 
     lines = [
         f"/dts-v1/;",
