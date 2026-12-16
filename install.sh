@@ -26,6 +26,7 @@ if [ "$1" = "--check" ]; then
         ebuild --version
     else
         err "ebuild not found on PATH"
+        exit 1
     fi
     exit 0
 fi
