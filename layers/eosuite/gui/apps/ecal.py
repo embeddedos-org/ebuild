@@ -92,7 +92,7 @@ class ECal(ttk.Frame):
                 btn = ttk.Button(btn_frame, text=text, command=cmd, style=style)
                 btn.grid(row=r, column=c, sticky="nsew", padx=2, pady=2)
 
-        tab.bind_all("<Key>", self._basic_key_handler)
+        tab.bind_all("<Key>", self._basic_key_handler, add="+")
 
     def _basic_press(self, key):
         expr = self.basic_expression.get()
@@ -153,7 +153,20 @@ class ECal(ttk.Frame):
         else:
             self.basic_expression.set(expr + key)
 
+    def _takes_key(self, event):
+        """Whether a key, seen by bind_all from anywhere, is meant for this tab."""
+        if not self.winfo_viewable():
+            return False
+        widget = event.widget
+        if isinstance(widget, str):  # a widget tkinter did not create
+            return True
+        text_input = widget.winfo_class() in (
+            "Text", "Entry", "TEntry", "Spinbox", "TSpinbox", "TCombobox")
+        return not (text_input and widget.winfo_viewable())
+
     def _basic_key_handler(self, event):
+        if not self._takes_key(event):
+            return
         if self.notebook.index(self.notebook.select()) != 0:
             return
         key = event.char
