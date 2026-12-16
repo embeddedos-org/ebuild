@@ -359,7 +359,8 @@ def gen_recipe_yaml(board: BoardDef) -> str:
         f"",
         f"recipe:",
         f"  name: eos-{board.title.lower().replace(' ', '-')}",
-        f"  version: {board.revision}",
+        # Quoted: YAML reads a bare 1.10 as the number 1.1 and a date as a date.
+        f"  version: {json.dumps(board.revision, ensure_ascii=False)}",
         f"  description: \"{board.title} — EoS full-stack build\"",
         f"",
         f"target:",
