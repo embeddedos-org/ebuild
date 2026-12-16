@@ -726,6 +726,38 @@ def _format_missing_tool(exc: FileNotFoundError) -> str:
 #  Pipeline helper — shared by `pipeline` and `build --board`
 # ═══════════════════════════════════════════════════════════════
 
+def _log_profile(profile: "HardwareProfile", log: Logger) -> None:
+    """Report what a hardware analysis detected."""
+    log.info(f"MCU: {profile.mcu or '(unknown)'} ({profile.core})")
+    log.info(f"Arch: {profile.arch or '(unknown)'}")
+    log.info(f"Peripherals: {len(profile.peripherals)} detected")
+
+
+def _log_outputs(outputs: Dict[str, Path], log: Logger) -> None:
+    """List generated files by name."""
+    for name, path in outputs.items():
+        log.success(f"  {name}: {path}")
+
+
+def _generate_hardware_configs(
+    profile: "HardwareProfile", output_dir: str, log: Logger
+) -> None:
+    """Write and validate the board/boot/build configs and the eboot files."""
+    from ebuild.eos_ai.eos_boot_integrator import EosBootIntegrator
+    from ebuild.eos_ai.eos_config_generator import EosConfigGenerator
+    from ebuild.eos_ai.eos_validator import EosConfigValidator
+
+    outputs = EosConfigGenerator(output_dir).generate_all(profile)
+    _log_outputs(outputs, log)
+
+    log.step("Validating generated configs...")
+    log.info(EosConfigValidator().validate_all(output_dir).summary())
+
+    log.step("Generating eboot integration files...")
+    integrator = EosBootIntegrator(output_dir)
+    _log_outputs(integrator.generate_from_boot_yaml(str(outputs["boot"])), log)
+
+
 def _run_pipeline_steps(
     board: str,
     hardware: Optional[str],
@@ -778,15 +810,13 @@ def _run_pipeline_steps(
     log.step("[2/6] Generating configs...")
     config_gen = EosConfigGenerator(str(configs_dir))
     config_outputs = config_gen.generate_all(profile)
-    for name, path in config_outputs.items():
-        log.success("  " + name + ": " + str(path))
+    _log_outputs(config_outputs, log)
 
     # Step 3: Generate eboot integration (flash layout, linker, pack script, cmake defs)
     log.step("[3/6] Generating eboot integration files...")
     integrator = EosBootIntegrator(str(configs_dir))
     boot_outputs = integrator.generate_from_boot_yaml(str(config_outputs["boot"]))
-    for name, path in boot_outputs.items():
-        log.success("  " + name + ": " + str(path))
+    _log_outputs(boot_outputs, log)
 
     # Step 4: Generate SDK (toolchain.cmake, environment-setup, eboot target config)
     # Drive the SDK from the detected profile, not just the board name — otherwise
@@ -1953,9 +1983,6 @@ def analyze(log: Logger, input_text: Optional[str], input_file: Optional[str],
 
     try:
         from ebuild.eos_ai.eos_hw_analyzer import EosHardwareAnalyzer
-        from ebuild.eos_ai.eos_config_generator import EosConfigGenerator
-        from ebuild.eos_ai.eos_validator import EosConfigValidator
-        from ebuild.eos_ai.eos_boot_integrator import EosBootIntegrator
 
         interpreter = EosHardwareAnalyzer(eos_schemas_path=eos_schemas)
 
@@ -1970,9 +1997,7 @@ def analyze(log: Logger, input_text: Optional[str], input_file: Optional[str],
             log.error("Provide hardware description text or --file <path>")
             raise SystemExit(1)
 
-        log.info(f"MCU: {profile.mcu or '(unknown)'} ({profile.core})")
-        log.info(f"Arch: {profile.arch or '(unknown)'}")
-        log.info(f"Peripherals: {len(profile.peripherals)} detected")
+        _log_profile(profile, log)
         for p in profile.peripherals:
             extra = ""
             if p.config.get("i2c_addr"):
@@ -2000,22 +2025,7 @@ def analyze(log: Logger, input_text: Optional[str], input_file: Optional[str],
                 log.warning("  No LLM available. Install Ollama or set OPENAI_API_KEY.")
 
         log.step("Generating configs...")
-        generator = EosConfigGenerator(output_dir)
-        outputs = generator.generate_all(profile)
-
-        for name, path in outputs.items():
-            log.success(f"  {name}: {path}")
-
-        log.step("Validating generated configs...")
-        validator = EosConfigValidator()
-        result = validator.validate_all(output_dir)
-        log.info(result.summary())
-
-        log.step("Generating eboot integration files...")
-        integrator = EosBootIntegrator(output_dir)
-        boot_outputs = integrator.generate_from_boot_yaml(str(outputs["boot"]))
-        for name, path in boot_outputs.items():
-            log.success(f"  {name}: {path}")
+        _generate_hardware_configs(profile, output_dir, log)
 
         prompt = interpreter.generate_prompt(profile)
         prompt_path = Path(output_dir) / "llm_prompt.txt"
@@ -2119,9 +2129,7 @@ def generate_project(
             log.error("Provide hardware description via --text, --file, or --config.")
             raise SystemExit(1)
 
-        log.info(f"MCU: {profile.mcu or '(unknown)'} ({profile.core})")
-        log.info(f"Arch: {profile.arch or '(unknown)'}")
-        log.info(f"Peripherals: {len(profile.peripherals)} detected")
+        _log_profile(profile, log)
 
         # Step 2: Create generator and auto-clone repos if needed
         generator = EosProjectGenerator(
@@ -2161,8 +2169,7 @@ def generate_project(
             branch=branch,
         )
 
-        for name, path in outputs.items():
-            log.success(f"  {name}: {path}")
+        _log_outputs(outputs, log)
 
         log.success("Project generation complete.")
 
@@ -2353,8 +2360,7 @@ def generate_boot(log: Logger, boot_yaml: str, output_dir: str) -> None:
         integrator = EosBootIntegrator(output_dir)
         outputs = integrator.generate_from_boot_yaml(boot_yaml)
 
-        for name, path in outputs.items():
-            log.success(f"  {name}: {path}")
+        _log_outputs(outputs, log)
 
         log.success("eboot configs generated successfully.")
 
@@ -2598,9 +2604,6 @@ def generate_board(
 
     try:
         from ebuild.eos_ai.eos_hw_analyzer import EosHardwareAnalyzer
-        from ebuild.eos_ai.eos_config_generator import EosConfigGenerator
-        from ebuild.eos_ai.eos_validator import EosConfigValidator
-        from ebuild.eos_ai.eos_boot_integrator import EosBootIntegrator
 
         analyzer = EosHardwareAnalyzer(eos_schemas_path=eos_schemas)
 
@@ -2629,32 +2632,12 @@ def generate_board(
         if mcu and profile.mcu != mcu:
             profile.mcu = mcu
 
-        log.info(f"MCU: {profile.mcu or '(unknown)'} ({profile.core})")
-        log.info(f"Arch: {profile.arch or '(unknown)'}")
-        log.info(f"Peripherals: {len(profile.peripherals)} detected")
+        _log_profile(profile, log)
         for p in profile.peripherals:
             log.info(f"  - {p.peripheral_type}: {p.name}")
 
-        # Generate configs
         log.step("Generating board/boot/build configs...")
-        gen = EosConfigGenerator(output_dir)
-        outputs = gen.generate_all(profile)
-
-        for name, path in outputs.items():
-            log.success(f"  {name}: {path}")
-
-        # Validate
-        log.step("Validating generated configs...")
-        validator = EosConfigValidator()
-        val_result = validator.validate_all(output_dir)
-        log.info(val_result.summary())
-
-        # Generate eboot integration files
-        log.step("Generating eboot integration files...")
-        integrator = EosBootIntegrator(output_dir)
-        boot_outputs = integrator.generate_from_boot_yaml(str(outputs["boot"]))
-        for name, path in boot_outputs.items():
-            log.success(f"  {name}: {path}")
+        _generate_hardware_configs(profile, output_dir, log)
 
         log.success("Board config generation complete.")
 
