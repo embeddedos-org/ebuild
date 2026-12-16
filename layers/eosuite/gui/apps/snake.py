@@ -340,7 +340,8 @@ class SnakeGame(ttk.Frame):
         self.canvas.focus_set()
 
     def _toggle_pause(self):
-        if self._game_over:
+        # No food means no game has been started yet.
+        if self._game_over or self._food is None:
             return
         self._running = not self._running
         if self._running:
