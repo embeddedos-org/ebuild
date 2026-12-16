@@ -18,8 +18,9 @@ import re
 import time
 import urllib.error
 import urllib.request
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Dict, List, NamedTuple, Optional
+from typing import Any, Dict, Iterator, List, NamedTuple, Optional
 
 import yaml
 
@@ -45,6 +46,41 @@ _SAFE_NAME_RE = re.compile(r"^[a-zA-Z0-9_-]+$")
 
 class IndexSyncError(Exception):
     """Raised when index synchronization fails and cannot fallback."""
+
+
+class _HttpsOnlyRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Refuses to follow a redirect to anything but https://.
+
+    By default urllib follows a redirect from https:// to http://. Nothing
+    pins the index, so whoever can alter one plain-HTTP reply chooses the URL
+    and checksum of every package. Every hop is checked, not only the last:
+    the one in the clear decides where the rest of the chain leads, and can
+    end it at an https:// address.
+    """
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not newurl.lower().startswith("https://"):
+            fp.close()
+            raise IndexSyncError(
+                f"Index URL '{req.full_url}' redirects to insecure "
+                f"'{newurl}': only HTTPS URLs are permitted."
+            )
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+@contextmanager
+def _https_redirects_only() -> Iterator[None]:
+    """Make urlopen() use the handler above, then restore what it used."""
+    # urllib has no public way to read the installed opener back. None is its
+    # initial value and makes urlopen() build the default one again.
+    previous = getattr(urllib.request, "_opener", None)
+    urllib.request.install_opener(
+        urllib.request.build_opener(_HttpsOnlyRedirectHandler)
+    )
+    try:
+        yield
+    finally:
+        urllib.request.install_opener(previous)
 
 
 class SyncResult(NamedTuple):
@@ -217,7 +253,9 @@ class IndexSyncManager:
                 target_url,
                 headers={"User-Agent": "ebuild-package-manager/3.0"},
             )
-            with urllib.request.urlopen(req, timeout=timeout) as response:
+            with _https_redirects_only(), urllib.request.urlopen(
+                req, timeout=timeout
+            ) as response:
                 content_length = response.headers.get("Content-Length")
                 if content_length:
                     try:
