@@ -146,6 +146,13 @@ def parse_kicad_pcb(path: str) -> BoardDef:
         def _attr_int(key):
             mm = re.search(rf'\({key}\s+(\d+)\)', cb)
             return int(mm.group(1)) if mm else None
+        def _attr_size(key):
+            # Quoted or bare, hex with 0x or decimal.
+            mm = re.search(rf'\({key}\s+"?(0[xX][0-9A-Fa-f]+|\d+)"?\)', cb)
+            if not mm:
+                return None
+            text = mm.group(1)
+            return int(text, 16 if text[:2].lower() == "0x" else 10)
 
         board.cpu = CpuDef(
             arch=_attr("arch") or "aarch64",
@@ -153,7 +160,7 @@ def parse_kicad_pcb(path: str) -> BoardDef:
             freq_mhz=_attr_int("freq_mhz") or 1000,
             endian=_attr("endian") or "little",
             fpu=_attr("fpu") or "neon-fp-armv8",
-            stack_size=int(_attr("stack_size") or "0x10000", 16),
+            stack_size=_attr_size("stack_size") or 0x10000,
             entry_symbol=_attr("entry_symbol") or "eos_kernel_entry",
             boot_symbol=_attr("boot_symbol") or "_start",
         )
