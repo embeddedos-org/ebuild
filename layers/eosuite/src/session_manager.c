@@ -142,6 +142,17 @@ static void list_sessions_display(void) {
     }
 }
 
+/* '|' separates the fields of a line in the session file. */
+static int has_separator(const Session *s) {
+    if (!strchr(s->name, '|') && !strchr(s->host, '|') &&
+        !strchr(s->username, '|') && !strchr(s->device, '|')) return 0;
+    term_set_color(COLOR_RED, COLOR_BLACK);
+    printf("  A session cannot contain '|'.\n");
+    term_reset_color();
+    SLEEP_MS(1500);
+    return 1;
+}
+
 static void add_session(void) {
     if (session_count >= MAX_SESSIONS) {
         term_set_color(COLOR_RED, COLOR_BLACK);
@@ -212,6 +223,7 @@ static void add_session(void) {
         return;
     }
 
+    if (has_separator(s)) return;
     session_count++;
     save_sessions();
     term_set_color(COLOR_GREEN, COLOR_BLACK);
