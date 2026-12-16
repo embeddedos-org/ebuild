@@ -48,6 +48,7 @@ static int precedence(char op) {
         case '+': case '-': return 1;
         case '*': case '/': case '%': return 2;
         case '^': return 3;
+        case '~': return 4;
         default: return 0;
     }
 }
@@ -64,6 +65,7 @@ static double apply_op(char op, double a, double b) {
         case '/': return (b != 0.0) ? a / b : 0.0;
         case '%': return (b != 0.0) ? fmod(a, b) : 0.0;
         case '^': return pow(a, b);
+        case '~': return a * b;    /* sign of a group: -(x) is -1 ~ (x) */
         default: return 0.0;
     }
 }
@@ -106,8 +108,7 @@ static int evaluate(const char *expr, double *result) {
             continue;
         }
 
-        if (expect_operand && (*p == '-' || *p == '+') &&
-            (p == expr || *(p-1) == '(' || strchr("+-*/%^", *(p-1)))) {
+        if (expect_operand && (*p == '-' || *p == '+')) {
             int neg = (*p == '-') ? 1 : 0;
             p++;
             while (isspace((unsigned char)*p)) p++;
@@ -121,6 +122,12 @@ static int evaluate(const char *expr, double *result) {
                 double v = strtod(p, &end);
                 val_push(&vals, neg ? -v : v);
                 p = end;
+            } else if (*p == '(') {
+                if (neg) {
+                    val_push(&vals, -1.0);
+                    op_push(&ops, '~');
+                }
+                continue;
             } else {
                 return 0;
             }
