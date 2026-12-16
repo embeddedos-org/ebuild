@@ -116,6 +116,19 @@ class ProjectConfig:
         return [t.name for t in self.targets]
 
 
+def _require_string_name(name: Any, kind: str) -> None:
+    """Reject a name YAML did not parse as text, such as ``name: 1`` or a list.
+
+    Names are sorted, joined, looked up and used in file names. A missing one
+    is left to the caller, which has its own message for it.
+    """
+    if name is not None and not isinstance(name, str):
+        raise ConfigError(
+            f"{kind} name must be a string, got {name!r}. "
+            f"Quote it if it is meant as text."
+        )
+
+
 def _parse_target(raw: Any) -> TargetConfig:
     """Parse a single target dictionary into a TargetConfig."""
     if not isinstance(raw, dict):
@@ -125,6 +138,7 @@ def _parse_target(raw: Any) -> TargetConfig:
         )
 
     target_name = raw.get("name", "")
+    _require_string_name(target_name, "Target")
 
     for field_name in (
         "sources",
@@ -266,7 +280,12 @@ def load_config(config_path: str | Path) -> ProjectConfig:
         )
 
     # --- backend (optional) ---
-    backend = raw.get("backend", "auto")
+    backend = raw.get("backend")
+    if backend is None:
+        # Absent, or a bare "backend:" key, which parses as None.
+        backend = "auto"
+    if not isinstance(backend, str):
+        raise ConfigError(f"'backend' must be a string, got {backend!r}.")
     backend_config = raw.get("backend_config", {})
 
     if not isinstance(backend_config, dict):
@@ -355,6 +374,7 @@ def load_config(config_path: str | Path) -> ProjectConfig:
                 )
             pkg_name = pkg.get("name", "")
             pkg_version = pkg.get("version")
+            _require_string_name(pkg_name, "Package")
             if not pkg_name:
                 raise ConfigError("Package definition must have a 'name' field.")
             if pkg_version is not None and not isinstance(pkg_version, str):
