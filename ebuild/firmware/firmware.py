@@ -9,6 +9,7 @@ to produce firmware binaries for embedded targets.
 
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 from typing import Dict, Optional
@@ -107,8 +108,10 @@ class FirmwareBuilder:
         output_dir = self.firmware_dir / "nuttx"
         output_dir.mkdir(parents=True, exist_ok=True)
 
+        # Absolute: make runs with -C <source>, so a relative O= would name a
+        # directory inside the source tree, not the one returned below.
         cmd = ["make", "-C", str(source_dir), f"BOARD={board}",
-               f"CROSSDEV={toolchain}", f"O={output_dir}"]
+               f"CROSSDEV={toolchain}", f"O={os.path.abspath(output_dir)}"]
         result = subprocess.run(cmd, capture_output=True)
         if result.returncode != 0:
             raise FirmwareError(f"NuttX build failed: {result.stderr.decode()}")
