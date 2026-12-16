@@ -20,7 +20,7 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import click
 import yaml
@@ -70,8 +70,8 @@ def _project_board(project_dir: Path) -> Optional[str]:
     return str(board) if board else None
 
 
-def _application(project_dir: Path, config_name: str) -> Dict[str, List[Path]]:
-    """Sources and include dirs of the first executable target in build.yaml."""
+def _application(project_dir: Path, config_name: str) -> Dict[str, List[Any]]:
+    """Sources, include dirs and defines of the first executable target."""
     cfg_path = project_dir / config_name
     if not cfg_path.is_file():
         raise SimError(f"{cfg_path} not found. Run `ebuild sim` in a project "
@@ -87,7 +87,8 @@ def _application(project_dir: Path, config_name: str) -> Dict[str, List[Path]]:
                 raise SimError(f"build.yaml lists sources that do not exist: {missing}")
             if not sources:
                 raise SimError("the executable target in build.yaml has no sources")
-            return {"sources": sources, "includes": includes}
+            return {"sources": sources, "includes": includes,
+                    "defines": list(target.get("defines") or [])}
     raise SimError(f"{cfg_path} has no target of type 'executable' to simulate")
 
 
@@ -121,7 +122,7 @@ def _require_tool(name: str, hint: str) -> str:
     return path
 
 
-def build_sim_image(eos_root: Path, spec: Dict, app: Dict[str, List[Path]],
+def build_sim_image(eos_root: Path, spec: Dict, app: Dict[str, List[Any]],
                     out_dir: Path, cc: str, log: Logger) -> Path:
     """Compile eos + the application for the sim target; return the ELF path."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -129,11 +130,17 @@ def build_sim_image(eos_root: Path, spec: Dict, app: Dict[str, List[Path]],
     obj_dir.mkdir(exist_ok=True)
     includes = [f"-I{eos_root / d}" for d in spec["includes"]]
     includes += [f"-I{d}" for d in app["includes"]]
-    sources = [eos_root / s for s in spec["sources"]] + list(app["sources"])
+    # The target's defines reach its own sources only, as in `ebuild build`;
+    # the kernel is configured by the sim target.
+    app_defines = [f"-D{d}" for d in app.get("defines", [])]
+    sources: List[Tuple[Path, List[str]]] = [
+        (eos_root / s, []) for s in spec["sources"]
+    ]
+    sources += [(s, app_defines) for s in app["sources"]]
     objects: List[str] = []
-    for index, src in enumerate(sources):
+    for index, (src, defines) in enumerate(sources):
         obj = obj_dir / f"{index:02d}_{src.name}.o"
-        cmd = [cc, *spec["cflags"], *includes, "-c", str(src), "-o", str(obj)]
+        cmd = [cc, *spec["cflags"], *defines, *includes, "-c", str(src), "-o", str(obj)]
         log.debug(" ".join(cmd))
         result = subprocess.run(cmd, capture_output=True, text=True)
         if result.returncode != 0:
