@@ -11,6 +11,8 @@ import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+from gui.readonly_text import editable
+
 
 class ETunnel(ttk.Frame):
     def __init__(self, parent, app):
@@ -181,10 +183,9 @@ class ETunnel(ttk.Frame):
         self._log("All tunnels stopped")
 
     def _log(self, text):
-        self.log_text.config(state=tk.NORMAL)
-        self.log_text.insert(tk.END, text + "\n")
-        self.log_text.see(tk.END)
-        self.log_text.config(state=tk.DISABLED)
+        with editable(self.log_text):
+            self.log_text.insert(tk.END, text + "\n")
+            self.log_text.see(tk.END)
 
     def on_close(self):
         self._stop_all()

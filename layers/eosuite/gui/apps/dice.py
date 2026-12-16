@@ -8,6 +8,8 @@ import random
 import tkinter as tk
 from tkinter import ttk
 
+from gui.readonly_text import editable
+
 
 DICE_FACES = {
     1: "⚀", 2: "⚁", 3: "⚂", 4: "⚃", 5: "⚄", 6: "⚅",
@@ -99,12 +101,11 @@ class DiceRoller(ttk.Frame):
                  f"Sum: {self._sum_total}  |  "
                  f"Average: {avg:.1f}")
 
-        self.history_text.config(state=tk.NORMAL)
-        self.history_text.insert(
-            "1.0",
-            f"Roll #{self._total_rolls}: {n}d{sides} = "
-            f"{results} = {total}\n")
-        self.history_text.config(state=tk.DISABLED)
+        with editable(self.history_text):
+            self.history_text.insert(
+                "1.0",
+                f"Roll #{self._total_rolls}: {n}d{sides} = "
+                f"{results} = {total}\n")
 
     def _draw_dice(self, results, sides):
         canvas = self.result_canvas
@@ -135,9 +136,8 @@ class DiceRoller(ttk.Frame):
         self._history.clear()
         self._total_rolls = 0
         self._sum_total = 0
-        self.history_text.config(state=tk.NORMAL)
-        self.history_text.delete("1.0", tk.END)
-        self.history_text.config(state=tk.DISABLED)
+        with editable(self.history_text):
+            self.history_text.delete("1.0", tk.END)
         self.total_label.config(text="")
         self.stats_label.config(text="No rolls yet")
         self.result_canvas.delete("all")

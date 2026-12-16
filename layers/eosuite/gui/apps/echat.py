@@ -8,6 +8,8 @@ import datetime
 import tkinter as tk
 from tkinter import ttk, scrolledtext
 
+from gui.readonly_text import editable
+
 
 class EChat(ttk.Frame):
     """Simple chat interface with message display and input."""
@@ -73,21 +75,19 @@ class EChat(ttk.Frame):
                                  "Connect to a server for network chat.")
 
     def _add_message(self, username: str, message: str):
-        self.chat_display.config(state=tk.NORMAL)
-        timestamp = datetime.datetime.now().strftime("%H:%M:%S")
-        self.chat_display.insert(tk.END, f"[{timestamp}] ", "timestamp")
-        self.chat_display.insert(tk.END, f"{username}: ", "username")
-        self.chat_display.insert(tk.END, f"{message}\n")
-        self.chat_display.see(tk.END)
-        self.chat_display.config(state=tk.DISABLED)
+        with editable(self.chat_display):
+            timestamp = datetime.datetime.now().strftime("%H:%M:%S")
+            self.chat_display.insert(tk.END, f"[{timestamp}] ", "timestamp")
+            self.chat_display.insert(tk.END, f"{username}: ", "username")
+            self.chat_display.insert(tk.END, f"{message}\n")
+            self.chat_display.see(tk.END)
 
     def _add_system_message(self, message: str):
-        self.chat_display.config(state=tk.NORMAL)
-        timestamp = datetime.datetime.now().strftime("%H:%M:%S")
-        self.chat_display.insert(tk.END, f"[{timestamp}] ", "timestamp")
-        self.chat_display.insert(tk.END, f"⚙ {message}\n", "system")
-        self.chat_display.see(tk.END)
-        self.chat_display.config(state=tk.DISABLED)
+        with editable(self.chat_display):
+            timestamp = datetime.datetime.now().strftime("%H:%M:%S")
+            self.chat_display.insert(tk.END, f"[{timestamp}] ", "timestamp")
+            self.chat_display.insert(tk.END, f"⚙ {message}\n", "system")
+            self.chat_display.see(tk.END)
 
     def _send_message(self, _event=None):
         msg = self.input_var.get().strip()
@@ -123,7 +123,6 @@ class EChat(ttk.Frame):
             self._add_system_message(f"Unknown command: {command}")
 
     def _clear(self):
-        self.chat_display.config(state=tk.NORMAL)
-        self.chat_display.delete("1.0", tk.END)
-        self.chat_display.config(state=tk.DISABLED)
+        with editable(self.chat_display):
+            self.chat_display.delete("1.0", tk.END)
         self._add_system_message("Chat cleared.")

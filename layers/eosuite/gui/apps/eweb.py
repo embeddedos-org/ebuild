@@ -13,6 +13,8 @@ import html.parser
 import tkinter as tk
 from tkinter import ttk, scrolledtext, messagebox
 
+from gui.readonly_text import editable
+
 
 class RichHTMLParser(html.parser.HTMLParser):
     """Parse HTML into a list of (text, tags) segments for styled display."""
@@ -303,24 +305,23 @@ class EWeb(ttk.Frame):
             self.after(0, lambda: self._render_error(url, str(e)))
 
     def _render_page(self, url, parser):
-        self.content.config(state=tk.NORMAL)
-        self.content.delete("1.0", tk.END)
+        with editable(self.content):
+            self.content.delete("1.0", tk.END)
 
-        self._current_links = parser.links
+            self._current_links = parser.links
 
-        for text, tags in parser.segments:
-            if not text:
-                continue
-            tag_tuple = tuple(tags) if tags else ()
+            for text, tags in parser.segments:
+                if not text:
+                    continue
+                tag_tuple = tuple(tags) if tags else ()
 
-            # Configure link tags
-            for t in tags:
-                if t.startswith("link_") and t in parser.links:
-                    self._make_link_tag(t, parser.links[t])
+                # Configure link tags
+                for t in tags:
+                    if t.startswith("link_") and t in parser.links:
+                        self._make_link_tag(t, parser.links[t])
 
-            self.content.insert(tk.END, text, tag_tuple)
+                self.content.insert(tk.END, text, tag_tuple)
 
-        self.content.config(state=tk.DISABLED)
 
         # Update history
         if self._history_idx < len(self._history) - 1:
@@ -332,10 +333,9 @@ class EWeb(ttk.Frame):
         self.status_label.config(text=f"Loaded: {title}")
 
     def _render_error(self, url, error):
-        self.content.config(state=tk.NORMAL)
-        self.content.delete("1.0", tk.END)
-        self.content.insert("1.0", f"Error loading page:\n\n{error}\n\nURL: {url}", ("bold",))
-        self.content.config(state=tk.DISABLED)
+        with editable(self.content):
+            self.content.delete("1.0", tk.END)
+            self.content.insert("1.0", f"Error loading page:\n\n{error}\n\nURL: {url}", ("bold",))
         self.status_label.config(text=f"Error: {error}")
 
     def _go_back(self):
@@ -399,11 +399,10 @@ class EWeb(ttk.Frame):
                 parser.feed(data)
 
                 def render():
-                    content.config(state=tk.NORMAL)
-                    for text, tags in parser.segments:
-                        if text:
-                            content.insert(tk.END, text)
-                    content.config(state=tk.DISABLED)
+                    with editable(content):
+                        for text, tags in parser.segments:
+                            if text:
+                                content.insert(tk.END, text)
                     status.config(text=f"Loaded: {parser.title or url}")
                     popup.title(f"eWeb — {parser.title or url[:40]}")
 

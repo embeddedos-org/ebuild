@@ -105,6 +105,8 @@ EoSuite eBuffer — Clipboard manager with slot list and copy/paste buttons.
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+from gui.readonly_text import editable
+
 
 class EBuffer(ttk.Frame):
     """Clipboard manager with multiple slots."""
@@ -224,10 +226,9 @@ class EBuffer(ttk.Frame):
         self.app.set_status("Copied to clipboard")
 
     def _preview_slot(self, content: str):
-        self.preview_text.config(state=tk.NORMAL)
-        self.preview_text.delete("1.0", tk.END)
-        self.preview_text.insert("1.0", content)
-        self.preview_text.config(state=tk.DISABLED)
+        with editable(self.preview_text):
+            self.preview_text.delete("1.0", tk.END)
+            self.preview_text.insert("1.0", content)
 
     def _delete_slot(self, idx: int):
         if 0 <= idx < len(self._slots):
