@@ -124,6 +124,12 @@ def _word(body: str) -> "re.Pattern[str]":
     return re.compile(rf"(?<![a-z])(?:{body})(?![a-z])")
 
 
+#: Signal names that schematics join to a bus name: CANRX, SPICLK, ETHRXD0.
+_SIGNAL = (
+    r"rx|tx|rxd|txd|rxdv|rxer|txen|crs|crsdv|col|mdc|mdio|clk|refclk|rxclk|txclk|mclk"
+    r"|sclk|sck|mosi|miso|cs|nss|ss|fs|sd|in|out|en|int|irq|rst|reset"
+)
+
 #: Peripheral keywords that also occur inside ordinary words ("cable",
 #: "maximum", "scan", "method", "broadcast", "roadmap", "spindle", "shortcut",
 #: "Motorola"). These need a pattern; the prefixes and suffixes are the ones
@@ -131,17 +137,17 @@ def _word(body: str) -> "re.Pattern[str]":
 #: where no ordinary word ends that way (VSPI, SDMA, VDAC). Every other keyword is
 #: matched as a plain substring.
 _AMBIGUOUS_KEYWORDS = {
-    "can": _word(r"(?:fd|bx|flex|multi|d|m|t)?can(?:s|fd|h|l|bus|open)?"),
+    "can": _word(r"(?:fd|bx|flex|multi|d|m|t)?can(?:s|fd|h|l|bus|open|" + _SIGNAL + r")?"),
     "ble": _word(r"bles?"),
     "imu": _word(r"imus?"),
-    "eth": _word(r"eth(?:mac|phy)?"),
-    "spi": _word(r"(?:quad|octo|dual|[a-z]{0,3})spi(?:s|m|flash)?"),
-    "csi": _word(r"(?:mipi)?csi"),
-    "sai": _word(r"sais?"),
-    "adc": _word(r"[a-z]{0,3}adcs?"),
-    "dac": _word(r"[a-z]{0,3}dacs?"),
+    "eth": _word(r"eth(?:mac|phy|" + _SIGNAL + r")?"),
+    "spi": _word(r"(?:quad|octo|dual|[a-z]{0,3})spi(?:s|m|flash|" + _SIGNAL + r")?"),
+    "csi": _word(r"(?:mipi)?csi(?:" + _SIGNAL + r")?"),
+    "sai": _word(r"sai(?:s|" + _SIGNAL + r")?"),
+    "adc": _word(r"[a-z]{0,3}adc(?:s|" + _SIGNAL + r")?"),
+    "dac": _word(r"[a-z]{0,3}dac(?:s|" + _SIGNAL + r")?"),
     "dma": _word(r"[a-z]{0,3}dma(?:s|mux)?"),
-    "rtc": _word(r"rtcs?"),
+    "rtc": _word(r"rtc(?:s|" + _SIGNAL + r")?"),
     "motor": re.compile(r"motor(?!ola)"),
 }
 

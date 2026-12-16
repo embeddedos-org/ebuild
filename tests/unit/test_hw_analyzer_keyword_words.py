@@ -8,6 +8,7 @@ Every keyword was a plain substring test, so "programmable", "cable" and even
 "scanning" a CAN bus, "method" Ethernet and "broadcast" an ADC.
 """
 
+from pathlib import Path
 from typing import Set
 
 import pytest
@@ -52,6 +53,11 @@ def test_ordinary_words_are_not_peripherals(text: str) -> None:
         ("DAC1, DMAMUX, RTC", {"dac", "dma", "rtc"}),
         ("VSPI, SDMA, VDAC0, VADC", {"spi", "dma", "dac", "adc"}),
         ("servomotor, 2 motors", {"motor"}),
+        # Net names often join the signal to the bus.
+        ("CANRX CANTX", {"can"}),
+        ("SPICLK SPIMOSI SPICS", {"spi"}),
+        ("ETHRXD0 ETHTXEN ETHMDIO", {"ethernet"}),
+        ("ADCIN1 DACOUT", {"adc", "dac"}),
         # Long keywords stay substrings: vendor names run into them.
         ("LPUART1, GPIOA, microUSB", {"uart", "gpio", "usb"}),
     ],
@@ -65,3 +71,17 @@ def test_bom_description_words_are_not_peripherals() -> None:
         "Ref,Value,Description\nJ1,CONN-2,Cable connector\nU1,LM7805,Adjustable regulator\n"
     )
     assert profile.peripherals == []
+
+
+@pytest.mark.parametrize("names", [("CANRX", "SPICLK", "ETHRXD0"), ("CAN_RX", "SPI_CLK", "ETH_RXD0")])
+def test_eagle_net_names_joined_or_separated(tmp_path: Path, names) -> None:
+    pin = '<segment><pinref part="J1" gate="A" pin="1"/></segment>'
+    nets = "".join(f'<net name="{n}">{pin}</net>' for n in names)
+    sch = tmp_path / "board.sch"
+    sch.write_text(
+        '<?xml version="1.0"?><eagle version="9.0"><drawing><schematic><parts><part name="J1"/></parts>'
+        f"<sheets><sheet><nets>{nets}</nets></sheet></sheets></schematic></drawing></eagle>",
+        encoding="utf-8",
+    )
+    profile = EosHardwareAnalyzer().interpret_eagle(str(sch))
+    assert {p.peripheral_type for p in profile.peripherals} == {"can", "spi", "ethernet"}
