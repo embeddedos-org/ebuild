@@ -1322,6 +1322,8 @@ def clean(log: Logger, build_dir: str) -> None:
 def configure(log: Logger, config_path: str, build_dir: str, backend: Optional[str],
               board: Optional[str]) -> None:
     """Generate build files without building."""
+    from ebuild.build.dispatch import UnknownBackendError
+
     log.header("ebuild — Configure")
 
     try:
@@ -1366,6 +1368,9 @@ def configure(log: Logger, config_path: str, build_dir: str, backend: Optional[s
         raise SystemExit(1)
     except (CycleError, ResolveError, FetchError, BuildError) as e:
         log.error(f"Error: {e}")
+        raise SystemExit(1)
+    except UnknownBackendError as e:
+        log.error(str(e))
         raise SystemExit(1)
 
 
