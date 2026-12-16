@@ -192,9 +192,23 @@ class LLMClient:
 
     @staticmethod
     def _ollama_env_url() -> str:
-        """``OLLAMA_HOST`` as a URL, or "" when it is unset."""
+        """``OLLAMA_HOST`` as a URL, or "" when it is unset.
+
+        As in Ollama itself, a host without a scheme or a port means port
+        11434, not HTTP's port 80.
+        """
         host = os.environ.get("OLLAMA_HOST", "").strip()
-        return _ensure_scheme(host) if host else ""
+        if not host:
+            return ""
+        url = _ensure_scheme(host)
+        parsed = urlparse(url)
+        try:
+            needs_port = "://" not in host and parsed.port is None
+        except ValueError:  # not a number; left for the request to report
+            needs_port = False
+        if needs_port:
+            url = parsed._replace(netloc=f"{parsed.netloc}:11434").geturl()
+        return url
 
     @classmethod
     def auto(cls) -> "LLMClient":
