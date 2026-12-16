@@ -46,6 +46,22 @@ def run(cmd, cwd):
     return proc.returncode, elapsed, tail
 
 
+def measure(leg, cmd, cwd):
+    """Run one leg and return its row: OK on exit 0, BLOCKED otherwise."""
+    rc, secs, tail = run(cmd, cwd=cwd)
+    return {
+        "leg": leg,
+        "status": "OK" if rc == 0 else "BLOCKED",
+        "seconds": round(secs, 3),
+        "detail": tail,
+    }
+
+
+def blocked(leg, reason):
+    """Return the row of a leg that was not run."""
+    return {"leg": leg, "status": "BLOCKED", "seconds": 0.0, "detail": reason}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -61,87 +77,41 @@ def main() -> int:
     checkout = Path(args.ebuild_checkout) if args.ebuild_checkout else Path.cwd()
     has_checkout = (checkout / "ebuild" / "cli" / "golden_path.py").is_file()
 
-    rows = []
     with tempfile.TemporaryDirectory(prefix="gp-time-") as tmp:
         tmp_path = Path(tmp)
-        # Leg 1: install sanity.
-        rc, secs, tail = run(["ebuild", "--version"], cwd=tmp_path)
-        rows.append(
-            {
-                "leg": "ebuild --version",
-                "status": "OK" if rc == 0 else "BLOCKED",
-                "seconds": round(secs, 3),
-                "detail": tail,
-            }
-        )
-        # Leg 2: scaffold.
-        rc, secs, tail = run(
-            ["ebuild", "init", "gp-blink", "--template", "rtos", "--target", "stm32f4"],
-            cwd=tmp_path,
-        )
-        rows.append(
-            {
-                "leg": "ebuild init (rtos/stm32f4)",
-                "status": "OK" if rc == 0 else "BLOCKED",
-                "seconds": round(secs, 3),
-                "detail": tail,
-            }
-        )
+        rows = [
+            # Leg 1: install sanity.
+            measure("ebuild --version", ["ebuild", "--version"], tmp_path),
+            # Leg 2: scaffold.
+            measure(
+                "ebuild init (rtos/stm32f4)",
+                ["ebuild", "init", "gp-blink", "--template", "rtos", "--target", "stm32f4"],
+                tmp_path,
+            ),
+        ]
         # Leg 3: host build (needs a checkout).
+        name = "ebuild build (examples/hello_world)"
         if has_checkout:
-            rc, secs, tail = run(
-                ["ebuild", "build"], cwd=checkout / "examples" / "hello_world"
-            )
             rows.append(
-                {
-                    "leg": "ebuild build (examples/hello_world)",
-                    "status": "OK" if rc == 0 else "BLOCKED",
-                    "seconds": round(secs, 3),
-                    "detail": tail,
-                }
+                measure(name, ["ebuild", "build"], checkout / "examples" / "hello_world")
             )
         else:
             rows.append(
-                {
-                    "leg": "ebuild build (examples/hello_world)",
-                    "status": "BLOCKED",
-                    "seconds": 0.0,
-                    "detail": "no ebuild checkout given (pass --ebuild-checkout PATH)",
-                }
+                blocked(name, "no ebuild checkout given (pass --ebuild-checkout PATH)")
             )
         # Leg 4: platforms list (needs the eosim package).
-        rc, secs, tail = run(["ebuild", "platforms", "list"], cwd=tmp_path)
         rows.append(
-            {
-                "leg": "ebuild platforms list",
-                "status": "OK" if rc == 0 else "BLOCKED",
-                "seconds": round(secs, 3),
-                "detail": tail,
-            }
+            measure("ebuild platforms list", ["ebuild", "platforms", "list"], tmp_path)
         )
         # Leg 5: sim in the scaffolded project (needs eos checkout +
         # arm-none-eabi-gcc + qemu-system-arm; records its clean error
         # when a prerequisite is missing).
+        name = "ebuild sim (scaffolded project)"
         proj = tmp_path / "gp-blink"
         if proj.is_dir():
-            rc, secs, tail = run(["ebuild", "sim", "--timeout", "5"], cwd=proj)
-            rows.append(
-                {
-                    "leg": "ebuild sim (scaffolded project)",
-                    "status": "OK" if rc == 0 else "BLOCKED",
-                    "seconds": round(secs, 3),
-                    "detail": tail,
-                }
-            )
+            rows.append(measure(name, ["ebuild", "sim", "--timeout", "5"], proj))
         else:
-            rows.append(
-                {
-                    "leg": "ebuild sim (scaffolded project)",
-                    "status": "BLOCKED",
-                    "seconds": 0.0,
-                    "detail": "leg 2 did not produce a project dir",
-                }
-            )
+            rows.append(blocked(name, "leg 2 did not produce a project dir"))
 
     total = round(sum(r["seconds"] for r in rows), 3)
     print(f"{'leg':<42} {'status':<8} {'seconds':>8}  detail")
