@@ -18,7 +18,8 @@ echo "================================================"
 echo ""
 
 # Check Python
-PYTHON=$(command -v python3 || command -v python)
+# "|| true": with "set -e" a failed lookup would end the script before the message.
+PYTHON=$(command -v python3 || command -v python || true)
 if [ -z "$PYTHON" ]; then
     echo "ERROR: Python 3 not found."
     echo "Install: sudo apt install python3 python3-pip python3-tk"
@@ -35,7 +36,7 @@ $PYTHON -c "import tkinter" 2>/dev/null || {
 
 # Install dependencies
 echo "[2/6] Installing dependencies..."
-$PYTHON -m pip install --quiet --user pyinstaller pypdf Pillow python-docx 2>/dev/null
+$PYTHON -m pip install --quiet --user pyinstaller pypdf Pillow python-docx
 
 # Clean
 echo "[3/6] Cleaning previous builds..."
