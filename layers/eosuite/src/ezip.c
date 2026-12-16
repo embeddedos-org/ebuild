@@ -5,6 +5,7 @@
 /* ezip.c - eZip: 7-Zip style archive extractor & compressor */
 #include "eosuite.h"
 #include "platform.h"
+#include "menu.h"
 
 static void trim_nl(char *s) {
     size_t len = strlen(s);
@@ -312,7 +313,7 @@ void run_ezip(void) {
         if (fgets(input, sizeof(input), stdin) == NULL) return;
 
         CLEAR_SCREEN();
-        switch (atoi(input)) {
+        switch (menu_choice(input)) {
         case 1: ezip_list();     break;
         case 2: ezip_extract();  break;
         case 3: ezip_compress(); break;

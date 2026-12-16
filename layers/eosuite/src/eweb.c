@@ -5,6 +5,7 @@
 /* eweb.c - eWeb: Lightweight terminal web browser */
 #include "eosuite.h"
 #include "platform.h"
+#include "menu.h"
 #include <ctype.h>
 
 #ifdef _WIN32
@@ -243,7 +244,7 @@ void run_eweb(void) {
 
             if (fgets(input, sizeof(input), stdin) == NULL) break;
 
-            switch (atoi(input)) {
+            switch (menu_choice(input)) {
             case 1: strcpy(url, "https://example.com"); break;
             case 2: strcpy(url, "https://en.wikipedia.org"); break;
             case 3:

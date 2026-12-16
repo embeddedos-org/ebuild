@@ -5,6 +5,7 @@
 /* main.c - EOSUITE entry point and main menu */
 #include "eosuite.h"
 #include "platform.h"
+#include "menu.h"
 
 void run_calculator(void);
 void run_timer(void);
@@ -93,7 +94,7 @@ int main(int argc, char *argv[]) {
 
         if (fgets(input, sizeof(input), stdin) == NULL) break;
 
-        int choice = atoi(input);
+        int choice = menu_choice(input);
         CLEAR_SCREEN();
 
         switch (choice) {

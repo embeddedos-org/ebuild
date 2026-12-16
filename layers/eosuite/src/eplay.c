@@ -5,6 +5,7 @@
 /* eplay.c - ePlay: Lightweight media player (audio/video via system players) */
 #include "eosuite.h"
 #include "platform.h"
+#include "menu.h"
 
 static void trim_nl(char *s) {
     size_t len = strlen(s);
@@ -205,7 +206,7 @@ void run_eplay(void) {
         if (fgets(input, sizeof(input), stdin) == NULL) return;
 
         CLEAR_SCREEN();
-        switch (atoi(input)) {
+        switch (menu_choice(input)) {
         case 1: play_single();    break;
         case 2: play_folder();    break;
         case 3: play_url();       break;

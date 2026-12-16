@@ -5,6 +5,7 @@
 /* epdf.c - ePdf: Lightweight PDF reader and signature tool */
 #include "eosuite.h"
 #include "platform.h"
+#include "menu.h"
 
 static void trim_nl(char *s) {
     size_t len = strlen(s);
@@ -546,7 +547,7 @@ void run_epdf(void) {
         if (fgets(input, sizeof(input), stdin) == NULL) return;
 
         CLEAR_SCREEN();
-        switch (atoi(input)) {
+        switch (menu_choice(input)) {
         case 1: pdf_view();    break;
         case 2: pdf_info();    break;
         case 3: pdf_sign();    break;

@@ -5,6 +5,7 @@
 /* econverter.c - eConverter: Lightweight file format converter */
 #include "eosuite.h"
 #include "platform.h"
+#include "menu.h"
 
 static void trim_nl(char *s) {
     size_t len = strlen(s);
@@ -286,7 +287,7 @@ void run_econverter(void) {
         if (fgets(input, sizeof(input), stdin) == NULL) return;
 
         CLEAR_SCREEN();
-        switch (atoi(input)) {
+        switch (menu_choice(input)) {
         case 1: convert_image(); break;
         case 2: convert_document(); break;
         case 3: convert_audio_video(); break;

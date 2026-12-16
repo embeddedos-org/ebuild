@@ -5,6 +5,7 @@
 /* ebuffer.c - eBuffer: Lightweight clipboard & text buffer manager */
 #include "eosuite.h"
 #include "platform.h"
+#include "menu.h"
 
 #define BUFFER_SLOTS    10
 #define BUFFER_SIZE     4096
@@ -329,7 +330,7 @@ void run_ebuffer(void) {
         if (fgets(input, sizeof(input), stdin) == NULL) return;
 
         CLEAR_SCREEN();
-        switch (atoi(input)) {
+        switch (menu_choice(input)) {
         case 1: buffer_store(); break;
         case 2: buffer_view(); break;
         case 3: buffer_copy_clipboard(); break;
