@@ -14,6 +14,7 @@ typedef struct { int x, y; } Point;
 static Point snake[MAX_SNAKE];
 static int snake_len;
 static int dir_x, dir_y;
+static int moved_x, moved_y;   /* direction of the last step actually taken */
 static Point food;
 static int score;
 static int game_over;
@@ -43,8 +44,8 @@ static void init_game(void) {
     snake[1].y = snake[0].y;
     snake[2].x = snake[0].x - 2;
     snake[2].y = snake[0].y;
-    dir_x = 1;
-    dir_y = 0;
+    dir_x = moved_x = 1;
+    dir_y = moved_y = 0;
     score = 0;
     game_over = 0;
     speed_ms = 150;
@@ -110,6 +111,8 @@ static void draw_board(void) {
 static void update_game(void) {
     int new_x = snake[0].x + dir_x;
     int new_y = snake[0].y + dir_y;
+    moved_x = dir_x;
+    moved_y = dir_y;
 
     if (new_x < 0 || new_x >= BOARD_W || new_y < 0 || new_y >= BOARD_H) {
         game_over = 1;
@@ -165,10 +168,10 @@ void run_snake(void) {
             if (key_available()) {
                 int k = key_read();
                 switch (k) {
-                    case KEY_UP:    if (dir_y != 1)  { dir_x = 0;  dir_y = -1; } break;
-                    case KEY_DOWN:  if (dir_y != -1) { dir_x = 0;  dir_y = 1;  } break;
-                    case KEY_LEFT:  if (dir_x != 1)  { dir_x = -1; dir_y = 0;  } break;
-                    case KEY_RIGHT: if (dir_x != -1) { dir_x = 1;  dir_y = 0;  } break;
+                    case KEY_UP:    if (moved_y != 1)  { dir_x = 0;  dir_y = -1; } break;
+                    case KEY_DOWN:  if (moved_y != -1) { dir_x = 0;  dir_y = 1;  } break;
+                    case KEY_LEFT:  if (moved_x != 1)  { dir_x = -1; dir_y = 0;  } break;
+                    case KEY_RIGHT: if (moved_x != -1) { dir_x = 1;  dir_y = 0;  } break;
                     case KEY_ESCAPE:
                         game_over = 1;
                         break;
