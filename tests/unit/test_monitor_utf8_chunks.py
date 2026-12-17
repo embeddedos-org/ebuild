@@ -16,8 +16,8 @@ from click.testing import CliRunner
 from ebuild.cli.commands import cli
 
 
-def _fake_serial(chunks):
-    """A stand-in pyserial whose port yields *chunks*, then Ctrl-C."""
+def _fake_serial(chunks, end=KeyboardInterrupt):
+    """A stand-in pyserial whose port yields *chunks*, then raises *end*."""
 
     class FakePort:
         def __init__(self, *args, **kwargs):
@@ -32,17 +32,17 @@ def _fake_serial(chunks):
         def read(self, size):
             if self._chunks:
                 return self._chunks.pop(0)
-            raise KeyboardInterrupt
+            raise end
 
     module = types.ModuleType("serial")
     module.Serial = FakePort
     return module
 
 
-def _monitor_output(monkeypatch, chunks):
-    monkeypatch.setitem(sys.modules, "serial", _fake_serial(chunks))
+def _monitor_output(monkeypatch, chunks, end=KeyboardInterrupt, exit_code=0):
+    monkeypatch.setitem(sys.modules, "serial", _fake_serial(chunks, end))
     result = CliRunner().invoke(cli, ["monitor", "--port", "/dev/ttyUSB0"])
-    assert result.exit_code == 0, result.output
+    assert result.exit_code == exit_code, result.output
     return result.output
 
 
@@ -62,3 +62,24 @@ def test_invalid_bytes_are_still_replaced(monkeypatch):
     output = _monitor_output(monkeypatch, [b"ok \xff end\n"])
 
     assert "ok \ufffd end" in output
+
+
+def test_empty_read_does_not_cut_a_split_character(monkeypatch):
+    output = _monitor_output(monkeypatch, [b"cost 5\xe2\x82", b"", b"\xac\n"])
+
+    assert "cost 5\u20ac" in output
+    assert "\ufffd" not in output
+
+
+def test_incomplete_tail_is_replaced_on_ctrl_c(monkeypatch):
+    output = _monitor_output(monkeypatch, [b"last \xe2\x82"])
+
+    assert "last \ufffd" in output
+
+
+def test_incomplete_tail_is_replaced_on_serial_error(monkeypatch):
+    output = _monitor_output(
+        monkeypatch, [b"last \xe2\x82"], end=OSError("unplugged"), exit_code=1
+    )
+
+    assert "last \ufffd" in output

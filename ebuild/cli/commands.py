@@ -3163,6 +3163,15 @@ def monitor(log: Logger, port: Optional[str], baud: int) -> None:
     # character can be split between two reads. An incremental decoder holds
     # the first half back until the rest arrives instead of replacing both.
     decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+
+    def flush_decoder() -> None:
+        # When the session ends, an incomplete sequence still held back will
+        # never be completed, so show it as U+FFFD rather than dropping it.
+        tail = decoder.decode(b"", final=True)
+        if tail:
+            sys.stdout.write(tail)
+            sys.stdout.flush()
+
     try:
         with serial.Serial(port, baud, timeout=0.2) as conn:
             while True:
@@ -3171,9 +3180,11 @@ def monitor(log: Logger, port: Optional[str], baud: int) -> None:
                     sys.stdout.write(decoder.decode(chunk))
                     sys.stdout.flush()
     except KeyboardInterrupt:
+        flush_decoder()
         log.info("")
         log.success("Monitor closed.")
     except Exception as e:
+        flush_decoder()
         log.error(f"Serial error on {port}: {e}")
         raise SystemExit(1)
 
