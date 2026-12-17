@@ -210,8 +210,10 @@ def _newc_mode(metadata, source) -> int:
     there and restore the execute bits only when file contents identify an
     executable format. POSIX hosts retain the source mode unchanged.
 
-    *source* is the regular file opened for reading on Windows, else None.
-    It is left at offset 0 so the caller can copy the data from it.
+    *source* is the regular file opened for reading, or None. It is always
+    open for a regular file on Windows, where it is read here; elsewhere it
+    is open only when the caller copies the file's data, and is not read
+    here. It is left at offset 0 so the caller can copy the data from it.
     """
     mode = metadata.st_mode
     if os.name != "nt":
