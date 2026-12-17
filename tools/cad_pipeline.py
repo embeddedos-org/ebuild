@@ -62,6 +62,12 @@ class BoardDef:
 
 # ── Parser ────────────────────────────────────────────────────────────────────
 
+#: Characters that change the paren depth or open a string, outside a string.
+_SEXPR_SYNTAX_RE = re.compile(r'[()"]')
+#: Characters that matter inside a string: an escape or the closing quote.
+_SEXPR_STRING_RE = re.compile(r'[\\"]')
+
+
 def _sexpr_body(content: str, head: str) -> List[str]:
     """Return the body of every ``(head ...)`` block, paren-matched.
 
@@ -80,27 +86,38 @@ def _sexpr_body(content: str, head: str) -> List[str]:
 
     Depth counting handles nesting; quoted strings are skipped so a parenthesis
     inside a name cannot unbalance the scan.
+
+    The scan jumps between the characters that matter -- parentheses and
+    quotes outside a string, backslashes and the closing quote inside one --
+    with a regex search, rather than stepping through every character in
+    Python.
     """
     bodies = []
+    end = len(content)
     for m in re.finditer(r"\(" + re.escape(head) + r"(?![A-Za-z0-9_])", content):
-        i = m.end()
-        start = i
+        start = i = m.end()
         depth = 1
-        in_str = False
-        while i < len(content) and depth:
-            c = content[i]
-            if in_str:
-                if c == "\\":
-                    i += 1
-                elif c == '"':
-                    in_str = False
-            elif c == '"':
-                in_str = True
-            elif c == "(":
+        while depth:
+            token = _SEXPR_SYNTAX_RE.search(content, i)
+            if token is None:
+                break
+            i = token.end()
+            c = token.group()
+            if c == "(":
                 depth += 1
             elif c == ")":
                 depth -= 1
-            i += 1
+            else:
+                # Skip a quoted string; a backslash escapes the next character.
+                while True:
+                    inner = _SEXPR_STRING_RE.search(content, i)
+                    if inner is None:
+                        i = end
+                        break
+                    i = inner.end()
+                    if inner.group() == '"':
+                        break
+                    i += 1
         if depth == 0:
             bodies.append(content[start:i - 1])
     return bodies
