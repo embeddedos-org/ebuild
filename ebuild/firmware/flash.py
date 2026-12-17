@@ -103,8 +103,21 @@ def flash(
         cmd.extend(extra_args or [])
         cmd.extend(["write_flash", hex(address), str(image_path)])
     elif tool == "stflash":
+        # st-flash writes its file as raw bytes unless told otherwise: a HEX
+        # file landed in flash as ASCII records and an ELF as its header.
+        with open(image_path, "rb") as f:
+            head = f.read(4)
+        if head == b"\x7fELF":
+            raise FlashError(
+                f"st-flash cannot program an ELF file: {image_path}. Convert "
+                f"it with objcopy -O binary (or -O ihex) and flash that."
+            )
         cmd.extend(extra_args or [])
-        cmd.extend(["write", str(image_path), hex(address)])
+        if head[:1] == b":":
+            # Intel HEX records carry their own addresses.
+            cmd.extend(["--format", "ihex", "write", str(image_path)])
+        else:
+            cmd.extend(["write", str(image_path), hex(address)])
 
     result = subprocess.run(cmd, capture_output=True)
     if result.returncode != 0:
