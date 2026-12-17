@@ -122,7 +122,9 @@ def test_freertos_configures_then_builds_with_toolchain_prefix(tmp_path, fake_ru
     out_dir = builder.firmware_dir / "freertos"
     assert runner.cmds == [
         ["cmake", "-B", str(out_dir), "-S", str(src),
-         "-DCMAKE_C_COMPILER=arm-none-eabi-gcc", "-DBOARD=stm32f4"],
+         "-DCMAKE_C_COMPILER=arm-none-eabi-gcc", "-DBOARD=stm32f4",
+         "-DCMAKE_SYSTEM_NAME=Generic",
+         "-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY"],
         ["cmake", "--build", str(out_dir)],
     ]
     assert out == out_dir
@@ -179,7 +181,9 @@ def test_generic_is_the_default_and_builds_release(tmp_path, fake_run):
     out_dir = builder.firmware_dir / "generic"
     assert runner.cmds == [
         ["cmake", "-B", str(out_dir), "-S", str(src),
-         "-DCMAKE_C_COMPILER=arm-none-eabi-gcc", "-DCMAKE_BUILD_TYPE=Release"],
+         "-DCMAKE_C_COMPILER=arm-none-eabi-gcc", "-DCMAKE_BUILD_TYPE=Release",
+         "-DCMAKE_SYSTEM_NAME=Generic",
+         "-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY"],
         ["cmake", "--build", str(out_dir)],
     ]
     assert out == out_dir

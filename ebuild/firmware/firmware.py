@@ -11,13 +11,28 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 from ebuild.cli.logger import Logger
 
 
 class FirmwareError(Exception):
     """Raised when firmware build fails."""
+
+
+def _cross_cmake_args(toolchain: str) -> List[str]:
+    """CMake settings for a cross *toolchain* prefix ('' is the host compiler).
+
+    Without them CMake takes the build host as the target and checks the
+    compiler by linking a test executable, which a bare-metal compiler such
+    as arm-none-eabi-gcc cannot do without a board's syscalls
+    (``undefined reference to `_exit'``): configure failed before reading
+    the project. A static-library check needs no link step.
+    """
+    if not toolchain:
+        return []
+    return ["-DCMAKE_SYSTEM_NAME=Generic",
+            "-DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY"]
 
 
 class FirmwareBuilder:
@@ -88,7 +103,7 @@ class FirmwareBuilder:
             "cmake", "-B", str(output_dir), "-S", str(source_dir),
             f"-DCMAKE_C_COMPILER={toolchain}gcc",
             f"-DBOARD={board}",
-        ]
+        ] + _cross_cmake_args(toolchain)
         result = subprocess.run(cmd, capture_output=True)
         if result.returncode != 0:
             raise FirmwareError(f"FreeRTOS cmake failed: {result.stderr.decode()}")
@@ -123,7 +138,7 @@ class FirmwareBuilder:
             "cmake", "-B", str(output_dir), "-S", str(source_dir),
             f"-DCMAKE_C_COMPILER={toolchain}gcc",
             "-DCMAKE_BUILD_TYPE=Release",
-        ]
+        ] + _cross_cmake_args(toolchain)
         result = subprocess.run(cmd, capture_output=True)
         if result.returncode != 0:
             raise FirmwareError(f"Generic cmake failed: {result.stderr.decode()}")
