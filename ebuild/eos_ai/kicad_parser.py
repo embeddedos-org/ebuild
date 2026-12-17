@@ -23,7 +23,7 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 
 @dataclass
@@ -307,7 +307,14 @@ class KiCadParser:
     """
 
     def parse(self, filepath: str) -> KiCadParseResult:
-        """Parse a .kicad_sch file and return structured data."""
+        """Parse a .kicad_sch file and return structured data.
+
+        The sub-sheets a hierarchical schematic places are parsed too, and
+        their components, wires and nets are merged into the result.
+        """
+        return self._parse(filepath, set())
+
+    def _parse(self, filepath: str, visited: Set[Path]) -> KiCadParseResult:
         result = KiCadParseResult()
         path = Path(filepath)
 
@@ -361,7 +368,52 @@ class KiCadParser:
         # Build net connectivity from labels and global labels
         self._extract_nets(tree, result)
 
+        # A hierarchical design keeps its parts on sub-sheet files
+        visited.add(path.resolve())
+        self._extract_sub_sheets(tree, path, result, visited)
+
         return result
+
+    def _extract_sub_sheets(
+        self,
+        tree: List,
+        path: Path,
+        result: KiCadParseResult,
+        visited: Set[Path],
+    ) -> None:
+        """Merge the contents of each sub-sheet file the schematic places.
+
+        Each file is read once, even when it is placed several times or the
+        hierarchy loops back on itself. Nets of the same name are merged, as
+        global labels join them across sheets. A sub-sheet that cannot be
+        read is skipped rather than failing the sheets that could be.
+        """
+        nets = {net.name: net for net in result.nets}
+        for item in tree:
+            if not isinstance(item, list) or not item or item[0] != "sheet":
+                continue
+            # KiCad 7 and later name the property "Sheetfile"; KiCad 6
+            # wrote "Sheet file".
+            sheet_file = (
+                _get_property(item, "Sheetfile")
+                or _get_property(item, "Sheet file")
+            )
+            if not sheet_file:
+                continue
+            child_path = path.parent / sheet_file
+            if child_path.resolve() in visited:
+                continue
+            child = self._parse(str(child_path), visited)
+            if child.errors:
+                continue
+            result.components.extend(child.components)
+            result.wires.extend(child.wires)
+            for net in child.nets:
+                if net.name in nets:
+                    nets[net.name].pins.extend(net.pins)
+                else:
+                    nets[net.name] = net
+                    result.nets.append(net)
 
     def _extract_symbols(self, tree: List, result: KiCadParseResult) -> None:
         """Extract component symbols from the schematic tree."""
