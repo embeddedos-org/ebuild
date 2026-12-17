@@ -49,6 +49,33 @@ def test_unreadable_member_leaves_no_partial_image(
     assert not (tmp_path / "build" / "images" / "eos-rootfs.tar.gz").exists()
 
 
+def test_failed_cleanup_does_not_hide_the_archiving_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    rootfs = _rootfs(tmp_path)
+    real_addfile = tarfile.TarFile.addfile
+    real_unlink = Path.unlink
+
+    def addfile(self, tarinfo, fileobj=None):
+        if tarinfo.name.endswith("etc/secret"):
+            raise PermissionError(13, "Permission denied", "etc/secret")
+        return real_addfile(self, tarinfo, fileobj)
+
+    def unlink(self, missing_ok=False):
+        if self.name == "eos-rootfs.tar.gz":
+            raise OSError(16, "Device or resource busy", str(self))
+        return real_unlink(self, missing_ok=missing_ok)
+
+    monkeypatch.setattr(tarfile.TarFile, "addfile", addfile)
+    monkeypatch.setattr(Path, "unlink", unlink)
+
+    builder = ImageBuilder(tmp_path / "build")
+    with pytest.raises(PermissionError) as excinfo:
+        builder.create(rootfs, image_format="tar", label="eos-rootfs")
+
+    assert excinfo.value.filename == "etc/secret"
+
+
 def test_missing_rootfs_leaves_no_image(tmp_path: Path) -> None:
     builder = ImageBuilder(tmp_path / "build")
     with pytest.raises(OSError):
