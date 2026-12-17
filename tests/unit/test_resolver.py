@@ -244,6 +244,46 @@ def test_the_lock_notices_a_recipe_whose_bytes_changed(tmp_path):
     assert versions_of(PackageResolver(registry).resolve([{"name": "zlib"}], lockfile=lock))["zlib"] == "1.3.0"
 
 
+def test_the_lock_checks_the_bytes_of_an_explicitly_requested_locked_version(tmp_path):
+    """build.yaml usually names a version (examples/with_packages pins
+    zlib 1.2.13). When the request asks for the very version the lock
+    records, the lock still has to reproduce the bytes.
+
+    Regression: any explicit version dropped the lock entry for that
+    package, so a recipe that kept its version and changed its checksum
+    resolved silently for every package build.yaml pins.
+    """
+    registry = make_registry_with_checksums(tmp_path, {
+        "zlib.yaml": {"package": "zlib", "version": "1.3.0",
+                      "checksum": "sha256:" + "b" * 64},
+    })
+    lock = lock_with(tmp_path, {
+        "zlib": {"version": "1.3.0", "url": "https://example.invalid/zlib.tar.gz",
+                 "checksum": "sha256:" + "a" * 64, "build": "cmake"},
+    })
+    with pytest.raises(ResolveError, match="checksum"):
+        PackageResolver(registry).resolve(
+            [{"name": "zlib", "version": "1.3.0"}], lockfile=lock)
+
+    # The control: the same request with the recipe's real checksum locked.
+    lock._entries["zlib"]["checksum"] = "sha256:" + "b" * 64
+    order = PackageResolver(registry).resolve(
+        [{"name": "zlib", "version": "1.3.0"}], lockfile=lock)
+    assert versions_of(order)["zlib"] == "1.3.0"
+
+
+def test_an_explicit_version_the_registry_lacks_is_reported_as_not_found(registry):
+    """A request at the locked version that no recipe provides is the
+    request's problem, not the lock's: the message must not tell the user
+    to request the version explicitly, which they already did."""
+    lock = lock_with(registry.search_paths[0], {
+        "zlib": {"version": "9.9.9", "url": "", "checksum": "", "build": "cmake"},
+    })
+    with pytest.raises(ResolveError, match=r"Package 'zlib' v9\.9\.9 not found"):
+        PackageResolver(registry).resolve(
+            [{"name": "zlib", "version": "9.9.9"}], lockfile=lock)
+
+
 def test_the_same_digest_in_another_case_is_not_a_changed_pin(tmp_path):
     """A digest is a number, not a string.
 
