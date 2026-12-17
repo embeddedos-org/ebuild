@@ -52,6 +52,25 @@ def _esptool_chip(target: str) -> str:
     return max(prefixes, key=len) if prefixes else "esp32"
 
 
+def _image_has_addresses(image_path: Path) -> bool:
+    """Whether *image_path* names its own load addresses.
+
+    Mirrors how OpenOCD tells image types apart by their first bytes: an
+    ELF file, an Intel HEX record (``:`` and hex digits) or a Motorola
+    S-record (``S`` and a digit) carries addresses; anything else is a raw
+    binary that only the caller's address can place.
+    """
+    with open(image_path, "rb") as f:
+        head = f.read(4)
+    if head == b"\x7fELF":
+        return True
+    if head[:1] == b":" and len(head) > 1 and all(
+        chr(b) in "0123456789abcdefABCDEF" for b in head[1:]
+    ):
+        return True
+    return head[:1] == b"S" and len(head) > 1 and chr(head[1]).isdigit()
+
+
 def flash(
     image_path: Path,
     tool: str = "openocd",
@@ -91,7 +110,13 @@ def flash(
         # grouping keeps it one token; subprocess.run (no shell) already
         # passes braces through literally, so this needs no other escaping
         # for spaces or backslashes.
-        cmd.extend(["-c", f"program {{{image_path}}} {hex(address)} verify reset exit"])
+        #
+        # program's address argument is an offset that flash write_image
+        # adds to the image's own addresses. Only a raw binary has none; an
+        # ELF/HEX/S-record image linked at 0x08000000 would be written to
+        # 0x10000000, so it gets no offset.
+        location = "" if _image_has_addresses(image_path) else f" {hex(address)}"
+        cmd.extend(["-c", f"program {{{image_path}}}{location} verify reset exit"])
     elif tool == "pyocd":
         cmd.extend([str(image_path), "--target", target, "--base-address", hex(address)])
         cmd.extend(extra_args or [])
