@@ -66,6 +66,17 @@ def escape_ninja_path(path) -> str:
     return str(path).replace("$", "$$").replace(" ", "$ ").replace(":", "$:")
 
 
+def _ninja_value(args: List[str]) -> str:
+    """Join flags into the value of a Ninja variable such as ``cflags``.
+
+    Ninja expands ``$name`` inside a value and rejects ``$(``, so a flag
+    like ``-Wl,-rpath,'$ORIGIN'`` lost ``$ORIGIN`` and ``-DTAG=$(tag)`` made
+    the whole manifest invalid. ``$$`` hands the compiler a literal ``$``.
+    compile_commands.json is not a Ninja file and keeps the flags as written.
+    """
+    return " ".join(arg.replace("$", "$$") for arg in args)
+
+
 class NinjaBackend:
     """Generate build.ninja from a ProjectConfig and resolved toolchain.
 
@@ -281,7 +292,7 @@ class NinjaBackend:
 
         for target in self.config.targets:
             cflags = self._resolve_target_cflags(target)
-            cflags_line = f"  cflags = {' '.join(cflags)}" if cflags else None
+            cflags_line = f"  cflags = {_ninja_value(cflags)}" if cflags else None
 
             obj_files = []
             for src, obj_path in zip(target.sources, self._target_object_paths(target)):
@@ -321,9 +332,9 @@ class NinjaBackend:
                     f"build {out}: link " f"{' '.join(link_inputs)}"
                 )
                 if ldflags:
-                    lines.append(f"  ldflags = {' '.join(ldflags)}")
+                    lines.append(f"  ldflags = {_ninja_value(ldflags)}")
                 if libs:
-                    lines.append(f"  libs = {' '.join(libs)}")
+                    lines.append(f"  libs = {_ninja_value(libs)}")
             elif target.target_type in ("static_library", "shared_library"):
                 if target.target_type == "static_library":
                     ext = ".a"
@@ -354,9 +365,9 @@ class NinjaBackend:
 
                     lines.append(f"build {out}: link_shared " f"{' '.join(obj_files)}")
                     if ldflags:
-                        lines.append(f"  ldflags = {' '.join(ldflags)}")
+                        lines.append(f"  ldflags = {_ninja_value(ldflags)}")
                     if libs:
-                        lines.append(f"  libs = {' '.join(libs)}")
+                        lines.append(f"  libs = {_ninja_value(libs)}")
 
             lines.append("")
 
