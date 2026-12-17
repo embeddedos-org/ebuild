@@ -31,6 +31,7 @@ class EagleComponent:
     name: str
     value: str
     library: str = ""
+    library_urn: str = ""
     deviceset: str = ""
     device: str = ""
     package: str = ""
@@ -175,6 +176,7 @@ class EagleParser:
             name = part.get("name", "")
             value = part.get("value", "")
             library = part.get("library", "")
+            library_urn = part.get("library_urn", "")
             deviceset = part.get("deviceset", "")
             device = part.get("device", "")
 
@@ -185,6 +187,7 @@ class EagleParser:
                 name=name,
                 value=value or deviceset,
                 library=library,
+                library_urn=library_urn,
                 deviceset=deviceset,
                 device=device,
             )
@@ -207,10 +210,15 @@ class EagleParser:
         if libraries is None:
             return
 
-        package_map: Dict[Tuple[str, str, str], str] = {}
+        # Eagle 9 tells libraries apart by name *and* URN: a design can hold
+        # two libraries of the same name (a managed library and a local one),
+        # and each part names its library's URN in library_urn. Keying on the
+        # name alone let the later library's devices overwrite the earlier's.
+        package_map: Dict[Tuple[str, str, str, str], str] = {}
 
         for lib in libraries.findall("library"):
             lib_name = lib.get("name", "")
+            lib_urn = lib.get("urn", "")
             devicesets = lib.find("devicesets")
             if devicesets is None:
                 continue
@@ -222,10 +230,10 @@ class EagleParser:
                     dev_name = dev.get("name", "")
                     dev_package = dev.get("package", "")
                     if dev_package:
-                        package_map[(lib_name, ds_name, dev_name)] = dev_package
+                        package_map[(lib_name, lib_urn, ds_name, dev_name)] = dev_package
 
         for comp in result.components:
-            key = (comp.library, comp.deviceset, comp.device)
+            key = (comp.library, comp.library_urn, comp.deviceset, comp.device)
             if key in package_map:
                 comp.package = package_map[key]
 
