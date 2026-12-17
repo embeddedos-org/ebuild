@@ -11,6 +11,36 @@
 
 #define LOG_MOD "tools"
 
+/* Leaves room in a 4 KB result for the rest of the JSON object. */
+#define JSON_ARG_MAX 3840
+
+/* Write src as the inside of a JSON string. Returns false if it does not fit. */
+static bool json_escape(const char *src, char *dst, size_t dst_size)
+{
+    size_t used = 0;
+    for (; *src; src++) {
+        unsigned char c = (unsigned char)*src;
+        char piece[8];
+        if (c == '"' || c == '\\') snprintf(piece, sizeof(piece), "\\%c", c);
+        else if (c < 0x20)         snprintf(piece, sizeof(piece), "\\u%04x", c);
+        else                       snprintf(piece, sizeof(piece), "%c", c);
+
+        size_t len = strlen(piece);
+        if (used + len >= dst_size) return false;
+        memcpy(dst + used, piece, len);
+        used += len;
+    }
+    dst[used] = '\0';
+    return true;
+}
+
+static eai_status_t argument_too_long(eai_tool_result_t *result)
+{
+    snprintf(result->data, sizeof(result->data), "error: argument too long");
+    result->len = strlen(result->data);
+    return EAI_ERR_INVALID;
+}
+
 /* ========== mqtt.publish ========== */
 
 static eai_status_t tool_mqtt_publish_exec(const eai_kv_t *args, int arg_count,
@@ -32,13 +62,17 @@ static eai_status_t tool_mqtt_publish_exec(const eai_kv_t *args, int arg_count,
         return EAI_ERR_INVALID;
     }
 
+    char topic_json[JSON_ARG_MAX];
+    if (!json_escape(topic, topic_json, sizeof(topic_json)))
+        return argument_too_long(result);
+
     int qos = qos_str ? atoi(qos_str) : 0;
 
     EAI_LOG_INFO(LOG_MOD, "mqtt.publish topic='%s' qos=%d payload='%s'", topic, qos, payload);
 
     /* stub: real implementation would use MQTT client */
     snprintf(result->data, sizeof(result->data),
-             "{\"status\":\"published\",\"topic\":\"%s\",\"qos\":%d}", topic, qos);
+             "{\"status\":\"published\",\"topic\":\"%s\",\"qos\":%d}", topic_json, qos);
     result->len = strlen(result->data);
     return EAI_OK;
 }
@@ -77,6 +111,10 @@ static eai_status_t tool_device_read_sensor_exec(const eai_kv_t *args, int arg_c
         return EAI_ERR_INVALID;
     }
 
+    char sensor_json[JSON_ARG_MAX];
+    if (!json_escape(sensor_id, sensor_json, sizeof(sensor_json)))
+        return argument_too_long(result);
+
     EAI_LOG_INFO(LOG_MOD, "device.read_sensor id='%s' type='%s'",
                  sensor_id, sensor_type ? sensor_type : "auto");
 
@@ -84,7 +122,7 @@ static eai_status_t tool_device_read_sensor_exec(const eai_kv_t *args, int arg_c
     double temp_value = 23.5 + (rand() % 100) / 10.0;
     snprintf(result->data, sizeof(result->data),
              "{\"sensor_id\":\"%s\",\"value\":%.2f,\"unit\":\"C\",\"timestamp\":%lu}",
-             sensor_id, temp_value, (unsigned long)time(NULL));
+             sensor_json, temp_value, (unsigned long)time(NULL));
     result->len = strlen(result->data);
     return EAI_OK;
 }
@@ -122,13 +160,17 @@ static eai_status_t tool_http_get_exec(const eai_kv_t *args, int arg_count,
         return EAI_ERR_INVALID;
     }
 
+    char url_json[JSON_ARG_MAX];
+    if (!json_escape(url, url_json, sizeof(url_json)))
+        return argument_too_long(result);
+
     int timeout = timeout_str ? atoi(timeout_str) : 5000;
 
     EAI_LOG_INFO(LOG_MOD, "http.get url='%s' timeout=%dms", url, timeout);
 
     /* stub: real implementation would use HTTP client (curl, etc.) */
     snprintf(result->data, sizeof(result->data),
-             "{\"status\":200,\"url\":\"%s\",\"body\":\"[stub response]\"}", url);
+             "{\"status\":200,\"url\":\"%s\",\"body\":\"[stub response]\"}", url_json);
     result->len = strlen(result->data);
     return EAI_OK;
 }
