@@ -174,15 +174,21 @@ class PackageBuilder:
             "-DCMAKE_BUILD_TYPE=Release",
         ] + recipe.configure_args
 
+        # A multi-config generator (Visual Studio, CMake's default on
+        # Windows) ignores CMAKE_BUILD_TYPE: without --config, --build makes
+        # Debug and --install installs Release, which was never built.
+        # Single-config generators ignore --config.
         build_cmd = [
             "cmake",
             "--build", str(build_dir),
+            "--config", "Release",
             "--parallel", str(self.jobs),
         ] + recipe.build_args
 
         install_cmd = [
             "cmake",
             "--install", str(build_dir),
+            "--config", "Release",
         ] + recipe.install_args
 
         self._run(configure_cmd, build_dir, env, log_path, "cmake configure")
