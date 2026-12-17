@@ -22,6 +22,9 @@ eai_status_t eai_fw_mem_set(eai_fw_memory_t *mem, const char *ns, const char *ke
                              const char *value, uint32_t ttl_sec)
 {
     if (!mem || !ns || !key || !value) return EAI_ERR_INVALID;
+    /* a truncated name would never match again */
+    if (strlen(ns) >= EAI_FW_MEM_NS_MAX || strlen(key) >= EAI_FW_MEM_KEY_MAX)
+        return EAI_ERR_INVALID;
 
     /* update existing */
     for (int i = 0; i < mem->count; i++) {

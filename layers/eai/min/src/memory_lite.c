@@ -22,6 +22,8 @@ eai_status_t eai_mem_lite_set(eai_mem_lite_t *mem, const char *key, const char *
                                bool persistent)
 {
     if (!mem || !key || !value) return EAI_ERR_INVALID;
+    /* a truncated key would never match again */
+    if (strlen(key) >= EAI_MEM_KEY_MAX) return EAI_ERR_INVALID;
 
     /* update existing entry */
     for (int i = 0; i < mem->count; i++) {
