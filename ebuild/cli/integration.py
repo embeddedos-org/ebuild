@@ -60,14 +60,16 @@ QEMU_ARCHS: Dict[str, Dict[str, Any]] = {
 
 def _find_workspace(start: Path) -> Path:
     """Walk up from start to find the EoS workspace root (parent of all repos)."""
-    # If start contains sibling repos, it's the workspace
-    if (start / "eos").is_dir() or (start / "ebuild").is_dir():
-        return start
-    # If start IS a repo, go up one level
+    # If start IS a repo, go up one level. Checked first: the ebuild checkout
+    # has an ebuild/ child of its own (the Python package), which the next
+    # check would otherwise take for a sibling repo.
     if (start / "build.yaml").exists() or (start / "pyproject.toml").exists():
         parent = start.parent
         if (parent / "eos").is_dir() or (parent / "ebuild").is_dir():
             return parent
+    # If start contains sibling repos, it's the workspace
+    if (start / "eos").is_dir() or (start / "ebuild").is_dir():
+        return start
     # Try common layout: EoS/ contains all repos
     for p in [start, start.parent, start.parent.parent]:
         count = sum(1 for r in REPOS if (p / r).is_dir())
