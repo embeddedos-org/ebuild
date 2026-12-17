@@ -23,6 +23,7 @@ import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
 from typing import List
@@ -100,51 +101,76 @@ def toolchain_checks() -> List[Check]:
     A developer targeting only the host is not missing anything, so these are
     warnings. What the report adds is which boards each one unlocks.
     """
-    out = []
-    for prefix, boards in sorted(_CROSS_TOOLCHAINS.items()):
-        exe = f"{prefix}-gcc"
-        path = shutil.which(exe)
-        targets = ", ".join(boards)
-        if path:
-            out.append(Check(prefix, OK,
-                             f"{_version_of(path)} ({path})".strip()))
-        else:
-            out.append(Check(prefix, WARN, f"not installed — no {targets} builds",
-                             f"install the {prefix} toolchain to target {targets}"))
-    return out
+    return _concurrently(_toolchain_check, sorted(_CROSS_TOOLCHAINS.items()))
+
+
+def _toolchain_check(item) -> Check:
+    prefix, boards = item
+    exe = f"{prefix}-gcc"
+    path = shutil.which(exe)
+    targets = ", ".join(boards)
+    if path:
+        return Check(prefix, OK, f"{_version_of(path)} ({path})".strip())
+    return Check(prefix, WARN, f"not installed — no {targets} builds",
+                 f"install the {prefix} toolchain to target {targets}")
 
 
 def repo_checks() -> List[Check]:
     """The cached eos and eboot checkouts `uses: [eos]` resolves against."""
     from ebuild.deps import EBUILD_REPOS_DIR
 
-    out = []
-    for name in ("eos", "eboot"):
-        root = Path(EBUILD_REPOS_DIR) / name
-        if not root.is_dir():
-            out.append(Check(f"{name} repo", MISSING,
-                             f"not cloned at {root}", "run `ebuild setup`"))
-            continue
-        if not (root / ".git").exists():
-            out.append(Check(f"{name} repo", WARN,
-                             f"{root} exists but is not a git checkout",
-                             "remove it and run `ebuild setup`"))
-            continue
-        branch = ""
-        try:
-            proc = subprocess.run(["git", "-C", str(root), "rev-parse",
-                                   "--abbrev-ref", "HEAD"],
-                                  capture_output=True, text=True, timeout=15)
-            branch = proc.stdout.strip()
-        except (OSError, subprocess.TimeoutExpired):
-            pass
-        out.append(Check(f"{name} repo", OK,
-                         f"{root}" + (f" ({branch})" if branch else "")))
-    return out
+    return _concurrently(
+        lambda name: _repo_check(name, Path(EBUILD_REPOS_DIR) / name),
+        ("eos", "eboot"),
+    )
+
+
+def _repo_check(name: str, root: Path) -> Check:
+    if not root.is_dir():
+        return Check(f"{name} repo", MISSING,
+                     f"not cloned at {root}", "run `ebuild setup`")
+    if not (root / ".git").exists():
+        return Check(f"{name} repo", WARN,
+                     f"{root} exists but is not a git checkout",
+                     "remove it and run `ebuild setup`")
+    branch = ""
+    try:
+        proc = subprocess.run(["git", "-C", str(root), "rev-parse",
+                               "--abbrev-ref", "HEAD"],
+                              capture_output=True, text=True, timeout=15)
+        branch = proc.stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return Check(f"{name} repo", OK,
+                 f"{root}" + (f" ({branch})" if branch else ""))
+
+
+def _concurrently(check, items) -> List[Check]:
+    """``[check(item) for item in items]``, with the checks run in parallel.
+
+    Every check waits on a subprocess (``--version``, ``git rev-parse``),
+    not on this process, so running them one after another made the report
+    take the sum of their start-up times. The result keeps the order of
+    *items*, and an exception from a check propagates as it did before.
+    """
+    items = list(items)
+    if len(items) < 2:
+        return [check(item) for item in items]
+    with ThreadPoolExecutor(max_workers=len(items)) as pool:
+        return list(pool.map(check, items))
 
 
 def run_all() -> List[Check]:
-    return host_checks() + toolchain_checks() + repo_checks()
+    # The three groups share nothing, so the toolchain and repository probes
+    # run beside the host probes instead of after them. The host probes stay
+    # in this thread: a Ctrl-C then stops them between probes exactly as it
+    # did, and the workers only ever hold the probes already started, which
+    # receive the same interrupt.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        toolchains = pool.submit(toolchain_checks)
+        repos = pool.submit(repo_checks)
+        host = host_checks()
+        return host + toolchains.result() + repos.result()
 
 
 def format_report(checks: List[Check]) -> str:
