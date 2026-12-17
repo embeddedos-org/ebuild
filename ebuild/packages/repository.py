@@ -174,8 +174,14 @@ class PackageRepository:
         Returns:
             List of matching PackageInfo objects sorted by name.
         """
-        effective_lic = license_filter
         query_lower = query.strip().lower()
+        # The filters are normalised once, not once per package: the loop
+        # runs over every indexed package, and these never change inside it.
+        # Each is tested for truth before it is normalised, as before, so an
+        # empty filter still matches everything and a filter of spaces
+        # still matches as an empty string.
+        build_lower = build_system.strip().lower() if build_system else None
+        lic_lower = license_filter.strip().lower() if license_filter else None
         results = []
 
         for info in sorted(self._index.values(), key=lambda p: p.name):
@@ -186,10 +192,10 @@ class PackageRepository:
                 if not (name_match or desc_match or lic_match):
                     continue
 
-            if build_system and info.build_system.lower() != build_system.strip().lower():
+            if build_lower is not None and info.build_system.lower() != build_lower:
                 continue
 
-            if effective_lic and effective_lic.strip().lower() not in info.license.lower():
+            if lic_lower is not None and lic_lower not in info.license.lower():
                 continue
 
             results.append(info)
