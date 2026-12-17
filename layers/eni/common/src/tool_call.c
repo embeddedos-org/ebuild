@@ -61,11 +61,10 @@ eni_status_t eni_tool_exec(eni_tool_registry_t *reg, const eni_tool_call_t *call
     result->status = st;
 
     eni_timestamp_t end = eni_timestamp_now();
-    uint64_t elapsed_ms = (end.sec - start.sec) * 1000 +
-                          (end.nsec > start.nsec
-                               ? (end.nsec - start.nsec) / 1000000
-                               : 0);
-    result->latency_ms = (uint32_t)elapsed_ms;
+    uint64_t start_ms = start.sec * 1000 + start.nsec / 1000000;
+    uint64_t end_ms   = end.sec * 1000 + end.nsec / 1000000;
+    /* the wall clock may have been set back during the call */
+    result->latency_ms = end_ms > start_ms ? (uint32_t)(end_ms - start_ms) : 0;
 
     ENI_LOG_DEBUG("tool_reg", "exec %s → %s (%u ms)",
                   call->tool, eni_status_str(st), result->latency_ms);
