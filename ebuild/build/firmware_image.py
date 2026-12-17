@@ -75,9 +75,14 @@ def find_efwtool(repos_dir: Path) -> Optional[Path]:
 def _first_efwtool(build_dir: Path) -> Optional[Path]:
     if not build_dir.is_dir():
         return None
+    # Every directory of the build tree, walked once. rglob(name) walks the
+    # whole tree for each name it is given and then looks for that name in
+    # each directory; listing the directories once and looking for both
+    # names in them finds the same paths at half the cost of the walk.
+    directories = list(build_dir.glob("**"))
     # Windows toolchains link the tool as efwtool.exe.
     for name in ("efwtool", "efwtool.exe"):
-        for candidate in sorted(build_dir.rglob(name)):
+        for candidate in sorted(d / name for d in directories):
             if candidate.is_file() and os.access(candidate, os.X_OK):
                 return candidate
     return None
