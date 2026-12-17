@@ -30,8 +30,10 @@ _FLASH_BASE_MAP = {
 }
 
 # Flash base of the eBoot board port an MCU pairs with, as each port's
-# board_<name>.h defines it (core/eboot/boards/<name>/, *_FLASH_BASE).
-# Keyed by eBoot board directory, which board_dir_for_mcu() resolves.
+# board_<name>.h (or board_<name>.c) defines it (core/eboot/boards/<name>/,
+# *_FLASH_BASE). Keyed by eBoot board directory, which board_dir_for_mcu()
+# resolves. Ports that define no flash base (am64x, imx8m, sifive_u,
+# stm32mp1) are left out.
 _EBOOT_BOARD_FLASH_BASE = {
     "cortex_r5": "0x00200000",
     "frv": "0x00000000",
@@ -40,11 +42,15 @@ _EBOOT_BOARD_FLASH_BASE = {
     "mips": "0x1FC00000",
     "mn103": "0x00000000",
     "powerpc": "0xFF000000",
+    "qemu_arm64": "0x00000000",
+    "riscv64_virt": "0x20000000",
+    "rpi4": "0x00000000",
     "sh4": "0x00000000",
     "sparc": "0x00000000",
     "strongarm": "0x00000000",
     "v850": "0x00000000",
     "x86": "0xFFF00000",
+    "x86_64_efi": "0x00000000",
     "xscale": "0x00000000",
 }
 
