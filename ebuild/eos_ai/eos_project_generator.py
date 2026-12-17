@@ -120,6 +120,8 @@ class EosProjectGenerator:
         "core/boot_menu.c",
         "core/device_table.c",
         "core/runtime_services.c",
+        # In core/ since eBoot #49; stage1/ no longer has a boot_log.c.
+        "core/boot_log.c",
     ]
 
     # eboot core files that are conditional on hardware features
@@ -1070,7 +1072,6 @@ add_library(eboot_stage1 STATIC
     stage1/main.c
     stage1/boot_scan.c
     stage1/boot_select.c
-    stage1/boot_log.c
     stage1/jump_app.c
 )
 target_include_directories(eboot_stage1 PUBLIC ${{EBLDR_INCLUDE_DIR}})
