@@ -21,6 +21,14 @@ class ResolveError(Exception):
     """Raised when package dependencies cannot be resolved."""
 
 
+def _digest(checksum: str) -> str:
+    """The bare, lower-case hex digest of a recipe or lockfile checksum."""
+    value = normalize_checksum(checksum)
+    if value.startswith("sha256:"):
+        value = value[len("sha256:"):]
+    return value
+
+
 class PackageResolver:
     """Resolves package dependency graphs and determines build order.
 
@@ -198,9 +206,11 @@ class PackageResolver:
                 # The recipe's digest is already canonical; a lockfile
                 # written before that was true may still hold upper case.
                 # Same digest in another case is the same artifact, so it
-                # must not read as a changed pin.
-                locked_value = normalize_checksum(locked_value or "")
-                recipe_value = normalize_checksum(recipe_value or "")
+                # must not read as a changed pin. The optional "sha256:"
+                # prefix is the same: validate() and the fetcher accept the
+                # digest with or without it.
+                locked_value = _digest(locked_value or "")
+                recipe_value = _digest(recipe_value or "")
             if locked_value and locked_value != recipe_value:
                 raise ResolveError(
                     f"{Lockfile.FILENAME} pins '{name}' v{recipe.version} with "

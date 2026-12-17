@@ -270,6 +270,32 @@ def test_the_same_digest_in_another_case_is_not_a_changed_pin(tmp_path):
         PackageResolver(registry).resolve([{"name": "zlib"}], lockfile=lock)
 
 
+def test_the_same_digest_with_or_without_the_prefix_is_not_a_changed_pin(tmp_path):
+    """The "sha256:" prefix is optional, so it is not part of the digest.
+
+    Regression: a lockfile written from a recipe with a "sha256:"-prefixed
+    digest, against a recipe later written with the same digest bare (or
+    the reverse), raised ResolveError before anything was fetched -- for a
+    pin that had not changed. validate() and the fetcher both accept either
+    form as the same digest.
+    """
+    registry = make_registry_with_checksums(tmp_path, {
+        "zlib.yaml": {"package": "zlib", "version": "1.3.0",
+                      "checksum": "b" * 64},
+    })
+    lock = lock_with(tmp_path, {
+        "zlib": {"version": "1.3.0", "url": "https://example.invalid/zlib.tar.gz",
+                 "checksum": "sha256:" + "b" * 64, "build": "cmake"},
+    })
+    resolved = PackageResolver(registry).resolve([{"name": "zlib"}], lockfile=lock)
+    assert versions_of(resolved)["zlib"] == "1.3.0"
+
+    # The control: a genuinely different digest is still caught.
+    lock._entries["zlib"]["checksum"] = "sha256:" + "a" * 64
+    with pytest.raises(ResolveError, match="checksum"):
+        PackageResolver(registry).resolve([{"name": "zlib"}], lockfile=lock)
+
+
 def test_a_lock_entry_the_request_does_not_reach_is_ignored(registry):
     """Locked packages that nothing depends on any more are not resolved
     into the build; the caller rewrites the lock from what was."""
