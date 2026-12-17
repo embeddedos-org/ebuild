@@ -124,16 +124,22 @@ class PackageResolver:
     ) -> Dict[str, Dict[str, str]]:
         """Lockfile entries that take part in this resolution.
 
-        An explicit pin outranks the lock for that package: the request is
-        the statement of intent, the lock is the record of the last
-        resolution, and the caller rewrites the record afterwards.
+        An explicit pin to a different version outranks the lock for that
+        package: the request is the statement of intent, the lock is the
+        record of the last resolution, and the caller rewrites the record
+        afterwards. A pin to the version the lock records keeps the entry,
+        so its URL, checksum and build system are still checked: build.yaml
+        usually names a version, and dropping the entry for every pinned
+        package left the lock checking the bytes of none of them.
         """
         if lockfile is None:
             return {}
         return {
             name: entry
             for name, entry in lockfile.locked_packages.items()
-            if name not in pins and isinstance(entry, dict) and entry.get("version")
+            if isinstance(entry, dict)
+            and entry.get("version")
+            and pins.get(name, str(entry["version"])) == str(entry["version"])
         }
 
     def _collect(
@@ -155,7 +161,9 @@ class PackageResolver:
 
         recipe = self.registry.get(name, version)
         if recipe is None:
-            if entry is not None:
+            # A pinned version the registry lacks is the request's problem,
+            # even when the lock records the same version.
+            if entry is not None and name not in pins:
                 raise ResolveError(
                     f"{Lockfile.FILENAME} pins '{name}' at v{version}, and no "
                     f"recipe provides that version. Restore the recipe, or "
