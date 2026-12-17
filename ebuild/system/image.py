@@ -190,8 +190,15 @@ class ImageBuilder:
         member_filter = functools.partial(
             _target_member, private_files=_private_archive_paths(rootfs_dir)
         )
-        with tarfile.open(str(output), "w:gz") as tar:
-            tar.add(str(rootfs_dir), arcname=".", filter=member_filter)
+        try:
+            with tarfile.open(str(output), "w:gz") as tar:
+                tar.add(str(rootfs_dir), arcname=".", filter=member_filter)
+        except BaseException:
+            # What is on disk holds only the members written before the
+            # failure, and it still reads back as a valid, smaller rootfs.
+            # Do not leave it where it looks like the image.
+            output.unlink(missing_ok=True)
+            raise
 
         return output
 
