@@ -21,9 +21,19 @@ static eai_status_t win_init(eai_platform_t *plat)
 
 static eai_status_t win_get_device_info(eai_platform_t *plat, char *buf, size_t buf_size)
 {
-    OSVERSIONINFOA vi;
+    /* GetVersionEx() reports 6.2 to a program without a compatibility manifest */
+    typedef LONG (WINAPI *rtl_get_version_fn)(OSVERSIONINFOW *);
+    HMODULE ntdll = GetModuleHandleA("ntdll.dll");
+    rtl_get_version_fn rtl_get_version = ntdll
+        ? (rtl_get_version_fn)(void *)GetProcAddress(ntdll, "RtlGetVersion") : NULL;
+
+    OSVERSIONINFOW vi;
     memset(&vi, 0, sizeof(vi));
     vi.dwOSVersionInfoSize = sizeof(vi);
+    if (!rtl_get_version || rtl_get_version(&vi) != 0) {
+        snprintf(buf, buf_size, "Windows");
+        return EAI_OK;
+    }
     snprintf(buf, buf_size, "Windows %lu.%lu (Build %lu)",
              (unsigned long)vi.dwMajorVersion,
              (unsigned long)vi.dwMinorVersion,
