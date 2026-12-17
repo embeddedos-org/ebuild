@@ -18,18 +18,26 @@ from ebuild.cli import commands
 from ebuild.core.config import ProjectConfig, TargetConfig, ToolchainConfig
 
 
+def _fake_size_path(prefix):
+    return f"/opt/fake/bin/{prefix}-size"
+
+
 def _size_tool_asked_for(tmp_path, monkeypatch, toolchain):
+    """Return the prefixes asked for and the size tools `measure` was given."""
     monkeypatch.chdir(tmp_path)
     asked = []
+    used = []
 
     def fake_find_size_tool(prefix=None):
         asked.append(prefix)
-        return "size"
+        return _fake_size_path(prefix)
+
+    def fake_measure(artifact, tool=None):
+        used.append(tool)
+        return Footprint(text=1000, data=200, bss=500)
 
     monkeypatch.setattr("ebuild.build.footprint.find_size_tool", fake_find_size_tool)
-    monkeypatch.setattr(
-        "ebuild.build.footprint.measure",
-        lambda artifact, tool=None: Footprint(text=1000, data=200, bss=500))
+    monkeypatch.setattr("ebuild.build.footprint.measure", fake_measure)
     monkeypatch.setattr(commands, "executable_output_path",
                         lambda build_dir, name: build_dir / name)
 
@@ -45,7 +53,7 @@ def _size_tool_asked_for(tmp_path, monkeypatch, toolchain):
                           warning=lambda *a, **k: None)
 
     commands._report_footprint(cfg, build, log)
-    return asked
+    return asked, used
 
 
 @pytest.mark.parametrize("toolchain", [
@@ -54,9 +62,13 @@ def _size_tool_asked_for(tmp_path, monkeypatch, toolchain):
 ], ids=["prefix", "prefixed-compiler"])
 def test_cross_toolchain_without_target_uses_its_own_size(
         tmp_path, monkeypatch, toolchain):
-    assert _size_tool_asked_for(tmp_path, monkeypatch, toolchain) == ["arm-none-eabi"]
+    asked, used = _size_tool_asked_for(tmp_path, monkeypatch, toolchain)
+    assert asked == ["arm-none-eabi"]
+    assert used == [_fake_size_path("arm-none-eabi")]
 
 
 def test_host_toolchain_still_uses_the_host_size(tmp_path, monkeypatch):
     toolchain = ToolchainConfig(compiler="gcc")
-    assert _size_tool_asked_for(tmp_path, monkeypatch, toolchain) == ["host"]
+    asked, used = _size_tool_asked_for(tmp_path, monkeypatch, toolchain)
+    assert asked == ["host"]
+    assert used == [_fake_size_path("host")]
