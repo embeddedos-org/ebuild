@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import argparse
 import filecmp
+import os
 import re
 import subprocess
 import sys
@@ -84,28 +85,60 @@ def fetch_upstream(repository: str, revision: str, dest: Path) -> None:
     run("git", "checkout", "-q", revision)
 
 
+def _tree_files(root: Path) -> list[str]:
+    """Return the POSIX relative path of every file under root.
+
+    Matches ``root.rglob("*")`` filtered by ``is_file()`` and by no ``.git``
+    path part, but walks each directory once with os.scandir, never descends
+    into a ``.git`` directory, and reads file types from the directory entries
+    instead of a stat per path. Like rglob, it does not descend into symlinked
+    directories and skips a directory it may not read.
+    """
+    files: list[str] = []
+    if ".git" in root.parts:
+        return files
+    pending = [(str(root), "")]
+    while pending:
+        directory, prefix = pending.pop()
+        try:
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    if entry.name == ".git":
+                        continue
+                    if entry.is_dir(follow_symlinks=False):
+                        pending.append((entry.path, prefix + entry.name + "/"))
+                    elif entry.is_file():
+                        files.append(prefix + entry.name)
+        except PermissionError:
+            continue
+    return files
+
+
 def compare(local_root: Path, upstream_root: Path) -> tuple[list[str], int, int]:
     """Return (drifted paths, files only here, files only upstream)."""
     drifted: list[str] = []
     only_here = 0
 
-    for local_file in sorted(local_root.rglob("*")):
-        if not local_file.is_file() or ".git" in local_file.parts:
-            continue
-        rel = local_file.relative_to(local_root).as_posix()
+    local_files = _tree_files(local_root)
+    local_set = set(local_files)
+    upstream_set = set(_tree_files(upstream_root))
+
+    # Path order, as sorted(rglob()) gave, so --list output is unchanged.
+    ordered = sorted(((local_root / rel, rel) for rel in local_files), key=lambda item: item[0])
+    for local_file, rel in ordered:
         upstream_file = upstream_root / rel
-        if not upstream_file.is_file():
+        # A path the walk did not find may still sit behind a symlinked
+        # directory, which is_file() follows.
+        if rel not in upstream_set and not upstream_file.is_file():
             only_here += 1
         elif not filecmp.cmp(local_file, upstream_file, shallow=False):
             drifted.append(rel)
 
-    only_upstream = 0
-    for upstream_file in upstream_root.rglob("*"):
-        if not upstream_file.is_file() or ".git" in upstream_file.parts:
-            continue
-        rel = upstream_file.relative_to(upstream_root).as_posix()
-        if not (local_root / rel).is_file():
-            only_upstream += 1
+    only_upstream = sum(
+        1
+        for rel in upstream_set
+        if rel not in local_set and not (local_root / rel).is_file()
+    )
 
     return drifted, only_here, only_upstream
 
