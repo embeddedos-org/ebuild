@@ -259,6 +259,11 @@ def load_config(config_path: str | Path) -> ProjectConfig:
         project_name = raw.get("name")
         project_version = raw.get("version", "0.0.0")
 
+    # A bare `version:` key loads as None, which str() below would turn into
+    # the text "None". It means no version was written, as an absent key does.
+    if project_version is None:
+        project_version = "0.0.0"
+
     if not project_name:
         raise ConfigError(
             "Project 'name' is required "
