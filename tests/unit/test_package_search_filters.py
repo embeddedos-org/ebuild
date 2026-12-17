@@ -76,3 +76,26 @@ def test_a_blank_license_filter_still_matches_a_package_without_one():
     names = [p.name for p in repo.search("", license_filter="  ")]
     assert "nolicense" in names
     assert len(names) == len(repo._index)
+
+
+class _CountingStr(str):
+    """A filter value that counts how often it is normalised."""
+
+    calls = 0
+
+    def strip(self, *args):
+        type(self).calls += 1
+        return str.strip(self, *args)
+
+
+def test_each_filter_is_normalised_once_whatever_the_index_size():
+    repo = _repo()
+    for i in range(200):
+        name = f"extra{i:03d}"
+        repo._index[name] = PackageInfo(name=name, version="1.0.0",
+                                        license="MIT", build_system="cmake")
+    _CountingStr.calls = 0
+    repo.search("", build_system=_CountingStr(" CMake "),
+                license_filter=_CountingStr("mit"))
+
+    assert _CountingStr.calls == 2
