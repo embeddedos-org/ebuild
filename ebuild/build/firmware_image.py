@@ -56,11 +56,21 @@ def find_efwtool(repos_dir: Path) -> Optional[Path]:
 
     build_dir = root / _BUILD_DIRNAME
     existing = _first_efwtool(build_dir)
-    if existing:
-        return existing
-
     if shutil.which("cmake") is None:
-        return None
+        # Nothing can rebuild it here; a cached tool is the best available.
+        return existing
+    if existing:
+        # `ebuild repos update` may have moved the checkout since the tool
+        # was built. An incremental build is a no-op when nothing changed,
+        # and otherwise stops an outdated header format being packed.
+        try:
+            subprocess.run(["cmake", "--build", str(build_dir), "-j",
+                            str(os.cpu_count() or 1)],
+                           check=True, capture_output=True, timeout=1800)
+        except (subprocess.CalledProcessError, subprocess.TimeoutExpired,
+                OSError):
+            return None
+        return _first_efwtool(build_dir)
     try:
         subprocess.run(["cmake", "-S", str(root), "-B", str(build_dir)],
                        check=True, capture_output=True, timeout=600)
