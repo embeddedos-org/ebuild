@@ -54,23 +54,29 @@ def _esptool_chip(target: str) -> str:
 
 
 #: STM32 families whose OpenOCD config is the family name plus "x"
-#: (``target/stm32f4x.cfg``). OpenOCD's L0 and L1 configs have no "x", so
-#: they are not listed and their names pass through unchanged.
+#: (``target/stm32f4x.cfg``).
 _OPENOCD_STM32_FAMILY = re.compile(
-    r"^(stm32(?:f0|f1|f2|f3|f4|f7|g0|g4|h7|l4|l5|u5|wb|wl))[0-9a-z]*$"
+    r"^(stm32(?:c0|f0|f1|f2|f3|f4|f7|g0|g4|h7|l4|l5|u5|wb|wl))[0-9a-z]*$"
 )
+
+#: OpenOCD's L0 and L1 configs have no "x" (``target/stm32l0.cfg``).
+_OPENOCD_STM32_FAMILY_NO_X = re.compile(r"^(stm32l[01])[0-9a-z]*$")
 
 
 def _openocd_target_cfg(target: str) -> str:
     """OpenOCD's ``target/*.cfg`` path for *target*.
 
     OpenOCD names one config per STM32 family, ``stm32f4x.cfg``, so a family
-    (``stm32f4``) or part number (``stm32f407vg``) maps to it. Any other
-    target, including a name OpenOCD already uses, is passed through.
+    (``stm32f4``) or part number (``stm32f407vg``) maps to it; L0 and L1 parts
+    map to ``stm32l0.cfg`` and ``stm32l1.cfg``. Any other target, including a
+    name OpenOCD already uses, is passed through.
     """
     family = _OPENOCD_STM32_FAMILY.match(target.lower())
     if family:
         return f"target/{family.group(1)}x.cfg"
+    family = _OPENOCD_STM32_FAMILY_NO_X.match(target.lower())
+    if family:
+        return f"target/{family.group(1)}.cfg"
     return f"target/{target}.cfg"
 
 
