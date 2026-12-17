@@ -36,23 +36,26 @@ REPOS = {
     "eipc":  {"cmake_flag": "",                          "lang": "go", "sdk_subdir": "sdk/c"},
 }
 
+# -nographic alone puts the serial console on stdio (shared with the monitor).
+# Adding "-serial stdio" makes QEMU give the monitor stdio separately, and it
+# then exits with "cannot use stdio by multiple character devices".
 QEMU_ARCHS: Dict[str, Dict[str, Any]] = {
     "x86_64": {
         "bin": "qemu-system-x86_64",
         "args": ["-machine", "q35", "-cpu", "qemu64", "-m", "512",
-                 "-nographic", "-no-reboot", "-serial", "stdio"],
+                 "-nographic", "-no-reboot"],
         "console": "ttyS0",
     },
     "aarch64": {
         "bin": "qemu-system-aarch64",
         "args": ["-machine", "virt", "-cpu", "cortex-a57", "-m", "512",
-                 "-nographic", "-no-reboot", "-serial", "stdio"],
+                 "-nographic", "-no-reboot"],
         "console": "ttyAMA0",
     },
     "riscv64": {
         "bin": "qemu-system-riscv64",
         "args": ["-machine", "virt", "-m", "512",
-                 "-nographic", "-no-reboot", "-serial", "stdio", "-bios", "none"],
+                 "-nographic", "-no-reboot", "-bios", "none"],
         "console": "ttyS0",
     },
 }
