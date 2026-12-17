@@ -684,7 +684,11 @@ def register_commands(cli_group: click.Group) -> None:
         log.header("EoS Deliverable Packager")
         log.info("Target:  " + target)
         log.info("Version: " + version)
-        zpath = package_deliverable(target, version, build_dir, output, workspace)
+        try:
+            zpath = package_deliverable(target, version, build_dir, output, workspace)
+        except ValueError as e:
+            log.error(str(e))
+            raise SystemExit(1)
         log.success("Deliverable: " + str(zpath))
 
     @cli_group.command()
