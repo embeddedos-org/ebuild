@@ -153,6 +153,8 @@ int eni_neuralink_set_threshold(float threshold) {
 int eni_neuralink_decode_intent(const eni_nl_packet_t *pkt,
                                  char *intent, int maxlen, float *confidence) {
     if (!pkt || !intent || maxlen <= 0) return -1;
+    if (pkt->channel_count == 0 || pkt->channel_count > ENI_NEURALINK_PACKET_SIZE)
+        return -1;
     /* Simple intent classification based on signal energy */
     float energy = 0;
     for (uint32_t ch = 0; ch < pkt->channel_count; ch++)
