@@ -31,22 +31,22 @@ def _extract(tmp_path, members):
     return dest
 
 
-def test_resolves_within_agrees_with_path_is_within(tmp_path):
+def test_containment_is_decided_as_before(tmp_path):
     root = tmp_path / "root"
     root.mkdir()
-    targets = [
-        root,
-        root / "a.c",
-        root / "src" / "deep" / "b.h",
-        root / ".." / "root" / "c.c",
-        root / ".." / "escape.c",
-        tmp_path / "root-evil" / "x",
-        tmp_path,
+    cases = [
+        (root, True),
+        (root / "a.c", True),
+        (root / "src" / "deep" / "b.h", True),
+        (root / ".." / "root" / "c.c", True),
+        (root / ".." / "escape.c", False),
+        (tmp_path / "root-evil" / "x", False),
+        (tmp_path, False),
     ]
     resolved = root.resolve()
-    for target in targets:
-        assert (PackageFetcher._resolves_within(resolved, target)
-                == PackageFetcher._path_is_within(root, target)), target
+    for target, inside in cases:
+        assert PackageFetcher._resolves_within(resolved, target) is inside, target
+        assert PackageFetcher._path_is_within(root, target) is inside, target
 
 
 def test_a_zip_extracts_every_member(tmp_path):
