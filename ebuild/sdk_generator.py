@@ -209,8 +209,10 @@ def _normalise_core(core):
     """Canonical core spelling for board-dir matching: lowercase, no
     separators. ``Cortex-A9`` / ``cortex_a9`` / ``cortexa9`` all become
     ``cortexa9``, so the analyzer's hyphen spellings and the on-disk
-    underscore spellings compare equal."""
-    return re.sub(r"[^a-z0-9]", "", (core or "").lower())
+    underscore spellings compare equal. ``+`` is spelled out first: it is
+    what makes ``cortex-m0+`` (the analyzer's spelling) a Cortex-M0+, so
+    stripping it like a separator turned the part into a ``cortex_m0``."""
+    return re.sub(r"[^a-z0-9]", "", (core or "").lower().replace("+", "plus"))
 
 
 # Core-name normalisation hits for the microarch suffixes the analyzer uses:
