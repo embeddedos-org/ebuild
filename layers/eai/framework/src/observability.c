@@ -74,11 +74,25 @@ eai_status_t eai_fw_obs_gauge_set(eai_fw_observability_t *obs, const char *name,
     return EAI_OK;
 }
 
+/* Drop the oldest finished span. Returns false if every span is active. */
+static bool drop_oldest_finished_span(eai_fw_observability_t *obs)
+{
+    for (int i = 0; i < obs->span_count; i++) {
+        if (obs->spans[i].active) continue;
+        memmove(&obs->spans[i], &obs->spans[i + 1],
+                (size_t)(obs->span_count - i - 1) * sizeof(eai_trace_span_t));
+        obs->span_count--;
+        return true;
+    }
+    return false;
+}
+
 eai_status_t eai_fw_obs_span_start(eai_fw_observability_t *obs, const char *name,
                                     const char *parent)
 {
     if (!obs || !obs->enabled || !name) return EAI_ERR_INVALID;
-    if (obs->span_count >= EAI_OBS_MAX_SPANS) return EAI_ERR_NOMEM;
+    if (obs->span_count >= EAI_OBS_MAX_SPANS && !drop_oldest_finished_span(obs))
+        return EAI_ERR_NOMEM;
 
     eai_trace_span_t *span = &obs->spans[obs->span_count++];
     strncpy(span->name, name, EAI_OBS_SPAN_NAME - 1);
