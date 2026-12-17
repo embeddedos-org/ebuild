@@ -9,6 +9,7 @@ pipeline, quantize, and hardware analysis commands.
 
 from __future__ import annotations
 
+import codecs
 import glob
 import os
 import re
@@ -3158,17 +3159,32 @@ def monitor(log: Logger, port: Optional[str], baud: int) -> None:
 
     log.step(f"Opening {port} at {baud} baud... (Ctrl-C to exit)")
 
+    # Each read returns whatever bytes have arrived, so a multi-byte UTF-8
+    # character can be split between two reads. An incremental decoder holds
+    # the first half back until the rest arrives instead of replacing both.
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+
+    def flush_decoder() -> None:
+        # When the session ends, an incomplete sequence still held back will
+        # never be completed, so show it as U+FFFD rather than dropping it.
+        tail = decoder.decode(b"", final=True)
+        if tail:
+            sys.stdout.write(tail)
+            sys.stdout.flush()
+
     try:
         with serial.Serial(port, baud, timeout=0.2) as conn:
             while True:
                 chunk = conn.read(4096)
                 if chunk:
-                    sys.stdout.write(chunk.decode("utf-8", errors="replace"))
+                    sys.stdout.write(decoder.decode(chunk))
                     sys.stdout.flush()
     except KeyboardInterrupt:
+        flush_decoder()
         log.info("")
         log.success("Monitor closed.")
     except Exception as e:
+        flush_decoder()
         log.error(f"Serial error on {port}: {e}")
         raise SystemExit(1)
 
