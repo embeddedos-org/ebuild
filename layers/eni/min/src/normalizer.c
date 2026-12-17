@@ -21,19 +21,19 @@ eni_status_t eni_min_normalizer_process(eni_min_normalizer_t *norm,
 
     memcpy(normalized, raw, sizeof(*normalized));
 
-    /* Clamp confidence to [0.0, 1.0] */
+    /* Clamp confidence to [0.0, 1.0]; NaN becomes 0.0 */
     if (normalized->type == ENI_EVENT_INTENT) {
-        if (normalized->payload.intent.confidence < 0.0f)
+        if (!(normalized->payload.intent.confidence >= 0.0f))
             normalized->payload.intent.confidence = 0.0f;
         if (normalized->payload.intent.confidence > 1.0f)
             normalized->payload.intent.confidence = 1.0f;
     }
 
-    /* Clamp feature values to [0.0, 1.0] */
+    /* Clamp feature values to [0.0, 1.0]; NaN becomes 0.0 */
     if (normalized->type == ENI_EVENT_FEATURES) {
         for (int i = 0; i < normalized->payload.features.count; i++) {
             float *v = &normalized->payload.features.features[i].value;
-            if (*v < 0.0f) *v = 0.0f;
+            if (!(*v >= 0.0f)) *v = 0.0f;
             if (*v > 1.0f) *v = 1.0f;
         }
     }
