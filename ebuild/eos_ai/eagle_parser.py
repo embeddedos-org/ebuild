@@ -31,11 +31,12 @@ class EagleComponent:
     name: str
     value: str
     library: str = ""
-    library_urn: str = ""
     deviceset: str = ""
     device: str = ""
     package: str = ""
     attributes: Dict[str, str] = field(default_factory=dict)
+    # Last, so positional construction keeps its pre-URN meaning.
+    library_urn: str = ""
 
     @property
     def is_mcu(self) -> bool:
@@ -215,10 +216,16 @@ class EagleParser:
         # and each part names its library's URN in library_urn. Keying on the
         # name alone let the later library's devices overwrite the earlier's.
         package_map: Dict[Tuple[str, str, str, str], str] = {}
+        # When only one side carries a URN (a part with library_urn whose
+        # library has none, or the reverse), the exact key misses. The name
+        # alone is unambiguous only if exactly one library has that name.
+        name_map: Dict[Tuple[str, str, str], str] = {}
+        name_counts: Dict[str, int] = {}
 
         for lib in libraries.findall("library"):
             lib_name = lib.get("name", "")
             lib_urn = lib.get("urn", "")
+            name_counts[lib_name] = name_counts.get(lib_name, 0) + 1
             devicesets = lib.find("devicesets")
             if devicesets is None:
                 continue
@@ -231,11 +238,15 @@ class EagleParser:
                     dev_package = dev.get("package", "")
                     if dev_package:
                         package_map[(lib_name, lib_urn, ds_name, dev_name)] = dev_package
+                        name_map[(lib_name, ds_name, dev_name)] = dev_package
 
         for comp in result.components:
             key = (comp.library, comp.library_urn, comp.deviceset, comp.device)
+            name_key = (comp.library, comp.deviceset, comp.device)
             if key in package_map:
                 comp.package = package_map[key]
+            elif name_counts.get(comp.library) == 1 and name_key in name_map:
+                comp.package = name_map[name_key]
 
     def _extract_nets(self, schematic: ET.Element, result: EagleParseResult) -> None:
         """Extract nets/signals from all sheets.
