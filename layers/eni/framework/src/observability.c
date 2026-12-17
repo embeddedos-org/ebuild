@@ -24,6 +24,12 @@ void eni_fw_observability_record_event(eni_fw_observability_t *obs)
     obs->metrics.events_ingested++;
 }
 
+void eni_fw_observability_record_routed(eni_fw_observability_t *obs)
+{
+    if (!obs || !obs->metrics_enabled) return;
+    obs->metrics.events_routed++;
+}
+
 void eni_fw_observability_record_exec(eni_fw_observability_t *obs, uint32_t latency_ms)
 {
     if (!obs || !obs->metrics_enabled) return;

@@ -38,6 +38,7 @@ typedef struct {
 eni_status_t eni_fw_observability_init(eni_fw_observability_t *obs,
                                         bool metrics, bool audit, bool trace);
 void         eni_fw_observability_record_event(eni_fw_observability_t *obs);
+void         eni_fw_observability_record_routed(eni_fw_observability_t *obs);
 void         eni_fw_observability_record_exec(eni_fw_observability_t *obs, uint32_t latency_ms);
 void         eni_fw_observability_record_denied(eni_fw_observability_t *obs);
 void         eni_fw_observability_record_drop(eni_fw_observability_t *obs);

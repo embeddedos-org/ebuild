@@ -111,6 +111,8 @@ eni_status_t eni_fw_service_tick(eni_fw_service_t *svc)
             /* Route and classify */
             eni_route_priority_t pri = eni_fw_router_classify(&svc->router, &bus_ev);
 
+            eni_status_t outcome = ENI_OK;
+
             /* Dispatch intent events through orchestrator */
             if (bus_ev.type == ENI_EVENT_INTENT &&
                 (pri == ENI_ROUTE_CRITICAL || pri == ENI_ROUTE_NORMAL)) {
@@ -122,9 +124,15 @@ eni_status_t eni_fw_service_tick(eni_fw_service_t *svc)
                 eni_tool_result_t result;
                 memset(&result, 0, sizeof(result));
 
-                eni_status_t dispatch_st = eni_fw_orchestrator_dispatch(
+                eni_fw_observability_record_routed(&svc->observability);
+                outcome = eni_fw_orchestrator_dispatch(
                     &svc->orchestrator, &bus_ev, &call, &result);
-                if (dispatch_st != ENI_OK) {
+                if (outcome == ENI_OK) {
+                    eni_fw_observability_record_exec(&svc->observability,
+                                                     result.latency_ms);
+                } else {
+                    if (outcome == ENI_ERR_POLICY_DENIED)
+                        eni_fw_observability_record_denied(&svc->observability);
                     ENI_LOG_WARN("fw.service", "orchestrator dispatch failed for '%s'",
                                  bus_ev.payload.intent.name);
                 }
@@ -137,7 +145,7 @@ eni_status_t eni_fw_service_tick(eni_fw_service_t *svc)
             if (bus_ev.type == ENI_EVENT_INTENT) {
                 eni_fw_observability_audit(&svc->observability,
                                            bus_ev.payload.intent.name,
-                                           bus_ev.source, ENI_OK);
+                                           bus_ev.source, outcome);
             }
         }
     }
