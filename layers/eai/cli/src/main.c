@@ -262,12 +262,19 @@ int main(int argc, char *argv[])
         /* Check for --profile flag */
         for (int i = 2; i < argc; i++) {
             if (strcmp(argv[i], "--profile") == 0 && i + 1 < argc) {
-                eai_config_load_profile(&cfg, argv[i + 1]);
                 i++;
+                if (eai_config_load_profile(&cfg, argv[i]) != EAI_OK) {
+                    fprintf(stderr, "Error: unknown profile '%s'\n", argv[i]);
+                    return 1;
+                }
             }
             else if (strcmp(argv[i], "--config") == 0 && i + 1 < argc) {
-                eai_config_load_file(&cfg, argv[i + 1]);
                 i++;
+                eai_status_t s = eai_config_load_file(&cfg, argv[i]);
+                if (s != EAI_OK) {
+                    fprintf(stderr, "Error loading config: %s\n", eai_status_str(s));
+                    return 1;
+                }
             }
         }
 
