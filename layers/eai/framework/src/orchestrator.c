@@ -35,6 +35,16 @@ eai_status_t eai_fw_orch_load_workflow(eai_fw_orchestrator_t *orch, eai_workflow
     return EAI_OK;
 }
 
+/* The operation a policy rule has to name to cover this step. */
+static const char *step_operation(eai_step_type_t type)
+{
+    switch (type) {
+    case EAI_STEP_CONNECTOR_READ:  return "read";
+    case EAI_STEP_CONNECTOR_WRITE: return "write";
+    default:                       return "exec";
+    }
+}
+
 static eai_status_t exec_step(eai_fw_orchestrator_t *orch, const eai_workflow_step_t *step)
 {
     EAI_LOG_DEBUG(LOG_MOD, "executing step: %s (type=%d)", step->name, step->type);
@@ -42,7 +52,7 @@ static eai_status_t exec_step(eai_fw_orchestrator_t *orch, const eai_workflow_st
     /* policy check */
     if (orch->policy) {
         const char *subject = "orchestrator";
-        const char *op = "exec";
+        const char *op = step_operation(step->type);
         eai_policy_action_t act = eai_fw_policy_check(orch->policy, subject, step->target, op);
         if (act == EAI_POLICY_DENY) {
             EAI_LOG_WARN(LOG_MOD, "policy denied step: %s -> %s", step->name, step->target);
