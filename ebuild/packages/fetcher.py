@@ -222,8 +222,18 @@ class PackageFetcher:
         Uses Path.relative_to rather than a string prefix check so that
         ``/tmp/extract-evil`` is not treated as inside ``/tmp/extract``.
         """
+        return PackageFetcher._resolves_within(base.resolve(), target)
+
+    @staticmethod
+    def _resolves_within(resolved_base: Path, target: Path) -> bool:
+        """_path_is_within() for a *resolved_base* the caller resolved once.
+
+        An archive is checked member by member against one extraction root.
+        Resolving that root again for every member repeated the same
+        filesystem lookups once per member.
+        """
         try:
-            target.resolve().relative_to(base.resolve())
+            target.resolve().relative_to(resolved_base)
             return True
         except ValueError:
             return False
@@ -267,7 +277,7 @@ class PackageFetcher:
         """Extract a zip archive after rejecting path-traversal members."""
         extract_root = extract_to.resolve()
         for member in zf.namelist():
-            if not self._path_is_within(extract_root, extract_to / member):
+            if not self._resolves_within(extract_root, extract_to / member):
                 raise FetchError(f"Zip path traversal detected: {member}")
         zf.extractall(extract_to)
 
