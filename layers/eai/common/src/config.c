@@ -31,13 +31,23 @@ eai_status_t eai_config_load_file(eai_config_t *cfg, const char *path)
         return EAI_ERR_IO;
     }
 
+    enum { LIST_NONE, LIST_TOOLS, LIST_CONNECTORS, LIST_PROVIDERS } list = LIST_NONE;
+
     char line[512];
     while (fgets(line, sizeof(line), fp)) {
-        char key[128], val[256];
+        char val[256];
         /* strip leading whitespace and skip comments/blanks */
         char *p = line;
         while (*p == ' ' || *p == '\t') p++;
         if (*p == '#' || *p == '\n' || *p == '\0') continue;
+
+        /* "- item" lines belong to the key above them */
+        if (strncmp(p, "- ", 2) != 0) {
+            if (strncmp(p, "tools:", 6) == 0)            list = LIST_TOOLS;
+            else if (strncmp(p, "connectors:", 11) == 0) list = LIST_CONNECTORS;
+            else if (strncmp(p, "providers:", 10) == 0)  list = LIST_PROVIDERS;
+            else                                         list = LIST_NONE;
+        }
 
         if (sscanf(p, "variant: %255s", val) == 1) {
             if (strcmp(val, "min") == 0)       cfg->variant = EAI_VARIANT_MIN;
@@ -59,10 +69,13 @@ eai_status_t eai_config_load_file(eai_config_t *cfg, const char *path)
             cfg->observability = (strcmp(val, "true") == 0);
         }
         else if (sscanf(p, "- %255s", val) == 1) {
-            /* list items — detect context from preceding keys */
-            if (cfg->tool_count < EAI_CONFIG_MAX_TOOLS) {
+            eai_runtime_config_multi_t *rt = &cfg->runtime_multi;
+            if (list == LIST_TOOLS && cfg->tool_count < EAI_CONFIG_MAX_TOOLS)
                 cfg->tools[cfg->tool_count++] = strdup(val);
-            }
+            else if (list == LIST_CONNECTORS && cfg->connector_count < EAI_CONFIG_MAX_CONNECTORS)
+                cfg->connectors[cfg->connector_count++] = strdup(val);
+            else if (list == LIST_PROVIDERS && rt->provider_count < EAI_CONFIG_MAX_PROVIDERS)
+                rt->providers[rt->provider_count++] = strdup(val);
         }
     }
 
