@@ -104,6 +104,13 @@ def collect_source(workspace, out_src, target, info):
 
 def package_deliverable(target, version="0.1.0", build_dir="build",
                         output_base="dist", workspace=None):
+    # get_target_info() falls back to x86_64 for a name it does not know, so
+    # a typo would ship x86_64 metadata and product config under the
+    # requested name. `ebuild sdk` refuses such a target; so does this.
+    if target not in TARGET_ARCH:
+        raise ValueError(
+            "unknown target %r: no SDK target of that name. Supported: %s"
+            % (target, ", ".join(sorted(TARGET_ARCH))))
     info = get_target_info(target)
     if workspace is None:
         workspace = os.path.dirname(os.path.dirname(os.path.dirname(
