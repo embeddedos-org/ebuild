@@ -55,3 +55,43 @@ def test_default_config_branches_are_master():
     assert set(DEFAULT_CONFIG["repos"]) >= {"eos", "eboot"}
     for name, cfg in DEFAULT_CONFIG["repos"].items():
         assert cfg["branch"] == "master", f"{name}: {cfg['branch']!r}"
+
+
+def _git(*args):
+    return subprocess.run(
+        ["git", *args], capture_output=True, text=True, check=True
+    ).stdout.strip()
+
+
+def test_update_skips_a_clone_pinned_at_a_tag(tmp_path, monkeypatch):
+    # Regression: `ebuild setup --eboot-branch v0.2.0` clones the tag, which
+    # leaves a detached HEAD. `git pull --ff-only` refuses to run there, so
+    # every `ebuild repos update` reported the intended pin as "failed".
+    src = tmp_path / "src"
+    src.mkdir()
+    _git("-C", str(src), "init", "-q", "-b", "master")
+    (src / "README").write_text("x\n", encoding="utf-8")
+    _git("-C", str(src), "add", "README")
+    _git("-C", str(src), "-c", "user.name=t", "-c", "user.email=t@t",
+         "commit", "-q", "-m", "init")
+    _git("-C", str(src), "tag", "v0.2.0")
+
+    cache = tmp_path / "repos"
+    _git("clone", "-q", "--branch", "v0.2.0", str(src), str(cache / "eboot"))
+    _git("clone", "-q", "--branch", "master", str(src), str(cache / "eos"))
+    monkeypatch.setenv("EBUILD_REPOS_DIR", str(cache))
+
+    mgr = DepsManager.__new__(DepsManager)
+    mgr._cli_overrides = {}
+    mgr._config = {
+        "repos": {
+            "eos": {"branch": "master", "path": None},
+            "eboot": {"branch": "v0.2.0", "path": None},
+        },
+    }
+
+    results = mgr.update()
+
+    assert results["eboot"] == "pinned at v0.2.0 (skipped)"
+    # The control: a clone on a branch is still pulled.
+    assert results["eos"] == "updated"
