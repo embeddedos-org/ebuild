@@ -32,9 +32,9 @@ eai_status_t eai_fw_policy_add_rule(eai_fw_policy_t *policy, const eai_policy_ru
 
 static bool matches(const char *pattern, const char *value)
 {
-    if (!pattern || !value) return false;
-    if (strcmp(pattern, "*") == 0) return true;
-    return strcmp(pattern, value) == 0;
+    if (!pattern) return false;
+    if (strcmp(pattern, "*") == 0) return true;   /* also when there is no value */
+    return value && strcmp(pattern, value) == 0;
 }
 
 eai_policy_action_t eai_fw_policy_check(const eai_fw_policy_t *policy,
@@ -51,7 +51,10 @@ eai_policy_action_t eai_fw_policy_check(const eai_fw_policy_t *policy,
             matches(r->resource, resource) &&
             matches(r->operation, operation)) {
             if (r->action == EAI_POLICY_AUDIT) {
-                EAI_LOG_INFO(LOG_MOD, "AUDIT: %s -> %s [%s]", subject, resource, operation);
+                EAI_LOG_INFO(LOG_MOD, "AUDIT: %s -> %s [%s]",
+                             subject ? subject : "(none)",
+                             resource ? resource : "(none)",
+                             operation ? operation : "(none)");
             }
             return r->action;
         }

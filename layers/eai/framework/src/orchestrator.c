@@ -45,7 +45,8 @@ static eai_status_t exec_step(eai_fw_orchestrator_t *orch, const eai_workflow_st
         const char *op = "exec";
         eai_policy_action_t act = eai_fw_policy_check(orch->policy, subject, step->target, op);
         if (act == EAI_POLICY_DENY) {
-            EAI_LOG_WARN(LOG_MOD, "policy denied step: %s -> %s", step->name, step->target);
+            EAI_LOG_WARN(LOG_MOD, "policy denied step: %s -> %s",
+                         step->name, step->target ? step->target : "(none)");
             return EAI_ERR_PERMISSION;
         }
     }
