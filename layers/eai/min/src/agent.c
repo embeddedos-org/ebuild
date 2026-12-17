@@ -28,7 +28,8 @@ eai_status_t eai_min_agent_init(eai_min_agent_t *agent,
     return EAI_OK;
 }
 
-static eai_status_t agent_think(eai_min_agent_t *agent, const char *goal)
+static eai_status_t agent_think(eai_min_agent_t *agent, const char *goal,
+                                const char *tool_result)
 {
     char prompt[EAI_AGENT_PROMPT_MAX];
     snprintf(prompt, sizeof(prompt),
@@ -52,6 +53,12 @@ static eai_status_t agent_think(eai_min_agent_t *agent, const char *goal)
             snprintf(prompt + plen, sizeof(prompt) - plen,
                      "\nPrevious context: %s", ctx);
         }
+    }
+
+    /* without this the model sees the same prompt and makes the same call again */
+    if (tool_result) {
+        size_t plen = strlen(prompt);
+        snprintf(prompt + plen, sizeof(prompt) - plen, "\n%s", tool_result);
     }
 
     char output[4096];
@@ -149,7 +156,7 @@ static eai_status_t agent_handle_tool_call(eai_min_agent_t *agent)
     eai_tool_result_t result;
     eai_status_t s = eai_tool_exec(tool, args, arg_count, &result);
 
-    if (s == EAI_OK && result.len > 0) {
+    if (s == EAI_OK) {
         snprintf(agent->last_output, sizeof(agent->last_output),
                  "Tool %s returned: %.*s", tool_name, (int)result.len, result.data);
     }
@@ -163,6 +170,7 @@ eai_status_t eai_min_agent_run(eai_min_agent_t *agent, const eai_agent_task_t *t
     if (!agent || !task || !task->goal) return EAI_ERR_INVALID;
 
     int max_iter = task->max_iterations > 0 ? task->max_iterations : EAI_AGENT_MAX_ITERATIONS;
+    const char *tool_result = NULL;
     agent->state = EAI_AGENT_THINKING;
     agent->iteration = 0;
 
@@ -172,7 +180,7 @@ eai_status_t eai_min_agent_run(eai_min_agent_t *agent, const eai_agent_task_t *t
         agent->iteration++;
 
         if (agent->state == EAI_AGENT_THINKING) {
-            eai_status_t s = agent_think(agent, task->goal);
+            eai_status_t s = agent_think(agent, task->goal, tool_result);
             if (s != EAI_OK) return s;
         }
 
@@ -181,6 +189,7 @@ eai_status_t eai_min_agent_run(eai_min_agent_t *agent, const eai_agent_task_t *t
             if (s != EAI_OK) {
                 EAI_LOG_WARN(LOG_MOD, "tool call failed, continuing");
             }
+            tool_result = s == EAI_OK ? agent->last_output : NULL;
             continue;
         }
 
@@ -213,7 +222,7 @@ eai_status_t eai_min_agent_step(eai_min_agent_t *agent)
         return EAI_OK;
 
     agent->iteration++;
-    return agent_think(agent, "continue previous task");
+    return agent_think(agent, "continue previous task", NULL);
 }
 
 const char *eai_min_agent_output(const eai_min_agent_t *agent)
