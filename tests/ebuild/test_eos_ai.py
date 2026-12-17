@@ -290,6 +290,61 @@ class TestEosAIIntegration:
         assert profile.has_peripheral("watchdog")
 
 
+@pytest.mark.ebuild
+class TestBootIntegrator:
+    """Tests for EosBootIntegrator pack script generation."""
+
+    def setup_method(self):
+        self.tmpdir = tempfile.mkdtemp(prefix="ebuild_boot_test_")
+
+    def teardown_method(self):
+        shutil.rmtree(self.tmpdir, ignore_errors=True)
+
+    def test_pack_script_hash_field_matches_digest(self):
+        """The struct hash field must size itself to the digest, not hardcode 32."""
+        import hashlib
+        import struct
+        import subprocess
+        from ebuild.eos_ai.eos_boot_integrator import EosBootIntegrator
+
+        for algo in ("sha256", "sha512"):
+            integrator = EosBootIntegrator(output_dir=self.tmpdir)
+            boot = {"image": {"hash_algo": algo}}
+            script = integrator._generate_pack_script(boot)
+
+            fw_path = Path(self.tmpdir) / f"test_{algo}.bin"
+            out_path = Path(self.tmpdir) / f"test_{algo}.signed.bin"
+            fw_path.write_bytes(b"hello world")
+
+            # Extract the python snippet from the generated script and run it
+            text = script.read_text()
+            # The snippet is between 'python3 -c "' and '" $FIRMWARE $OUTPUT'
+            start = text.index('python3 -c "') + len('python3 -c "')
+            end = text.index('" $FIRMWARE $OUTPUT')
+            snippet = text[start:end]
+
+            result = subprocess.run(
+                ["python3", "-c", snippet, str(fw_path), str(out_path)],
+                capture_output=True, text=True,
+            )
+            assert result.returncode == 0, f"{algo}: {result.stderr}"
+
+            packed = out_path.read_bytes()
+            digest_len = hashlib.new(algo).digest_size
+            # header = magic(4) + version(4) + size(4) + hash(digest_len)
+            expected_hdr_len = 4 + 4 + 4 + digest_len
+            assert len(packed) == expected_hdr_len + 11, (
+                f"{algo}: header + firmware length mismatch: "
+                f"expected {expected_hdr_len + 11}, got {len(packed)}"
+            )
+            # Verify the hash in the header matches
+            stored_hash = packed[12 : 12 + digest_len]
+            expected_hash = hashlib.new(algo, b"hello world").digest()
+            assert stored_hash == expected_hash, (
+                f"{algo}: stored hash does not match expected digest"
+            )
+
+
 # Allow running standalone without pytest
 if __name__ == "__main__":
     import traceback
