@@ -202,8 +202,11 @@ static eni_status_t nl_prov_poll(eni_provider_t *prov, eni_event_t *ev) {
     if (!ev) return ENI_ERR_INVALID;
     eni_nl_packet_t pkt;
     if (eni_neuralink_read_packet(&pkt) != 0) return ENI_ERR_TIMEOUT;
-    memset(ev, 0, sizeof(*ev));
-    ev->type = ENI_EVENT_RAW;
+    eni_event_init(ev, ENI_EVENT_RAW, "neuralink");
+    /* one native float per channel */
+    eni_status_t st = eni_event_set_raw(ev, (const uint8_t *)pkt.channel_data,
+                                        pkt.channel_count * sizeof(float));
+    if (st != ENI_OK) return st;
     ev->timestamp.sec = pkt.timestamp_us / 1000000;
     ev->timestamp.nsec = (uint32_t)((pkt.timestamp_us % 1000000) * 1000);
     return ENI_OK;
