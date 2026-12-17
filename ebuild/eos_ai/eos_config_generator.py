@@ -147,6 +147,9 @@ class EosConfigGenerator:
             "riscv64": "riscv64-linux-gnu-",
             "x86_64": "x86_64-linux-gnu-",
             "mips": "mipsel-linux-gnu-",
+            # The ESP32 toolchain, as in build/toolchain.py's predefined
+            # xtensa-esp32-elf and the project generator's ARCH_TO_TOOLCHAIN.
+            "xtensa": "xtensa-esp32-elf-",
         }
         toolchain = _TOOLCHAIN_PREFIX.get(profile.arch, "")
 
