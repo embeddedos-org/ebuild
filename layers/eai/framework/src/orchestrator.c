@@ -156,6 +156,9 @@ eai_status_t eai_fw_orch_run(eai_fw_orchestrator_t *orch)
         }
     }
 
+    /* A step paused the workflow: keep the state so it can be resumed. */
+    if (orch->state == EAI_ORCH_PAUSED) return EAI_OK;
+
     orch->state = EAI_ORCH_IDLE;
     EAI_LOG_INFO(LOG_MOD, "workflow completed: %s", orch->active_workflow->name);
     return EAI_OK;
@@ -183,6 +186,9 @@ eai_status_t eai_fw_orch_resume(eai_fw_orchestrator_t *orch)
             return s;
         }
     }
+
+    /* A step paused the workflow: keep the state so it can be resumed. */
+    if (orch->state == EAI_ORCH_PAUSED) return EAI_OK;
 
     orch->state = EAI_ORCH_IDLE;
     EAI_LOG_INFO(LOG_MOD, "workflow completed: %s", orch->active_workflow->name);
