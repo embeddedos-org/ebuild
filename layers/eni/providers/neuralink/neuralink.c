@@ -126,11 +126,14 @@ int eni_neuralink_read_packet(eni_nl_packet_t *pkt) {
 int eni_neuralink_calibrate(uint32_t duration_ms) {
     if (!g_nl.initialized || g_nl.state != ENI_NL_STATE_STREAMING) return -1;
     g_nl.state = ENI_NL_STATE_CALIBRATING;
-    uint32_t samples = (g_nl.cfg.sample_rate * duration_ms) / 1000;
+    uint64_t samples = ((uint64_t)g_nl.cfg.sample_rate * duration_ms) / 1000;
     if (samples == 0) samples = 100;
+    /* read_packet() subtracts the baseline of a calibrated device: switch that
+       off, or the sum built below is taken off the samples that go into it */
+    g_nl.calibrated = 0;
     /* Collect baseline — average over calibration period */
     memset(g_nl.calibration_baseline, 0, sizeof(g_nl.calibration_baseline));
-    for (uint32_t s = 0; s < samples; s++) {
+    for (uint64_t s = 0; s < samples; s++) {
         eni_nl_packet_t pkt;
         g_nl.state = ENI_NL_STATE_STREAMING; /* Temporarily to read */
         eni_neuralink_read_packet(&pkt);
