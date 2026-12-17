@@ -179,8 +179,9 @@ def test_cmake_commands_include_prefix_jobs_and_recipe_args(cache, fake_run):
     assert runner.cmds == [
         ["cmake", "-S", str(src), "-B", bdir, f"-DCMAKE_INSTALL_PREFIX={idir}",
          "-DCMAKE_BUILD_TYPE=Release", "-DFOO=ON"],
-        ["cmake", "--build", bdir, "--parallel", "3", "--target", "lib"],
-        ["cmake", "--install", bdir, "--strip"],
+        ["cmake", "--build", bdir, "--config", "Release", "--parallel", "3",
+         "--target", "lib"],
+        ["cmake", "--install", bdir, "--config", "Release", "--strip"],
     ]
     assert all(c.cwd == bdir for c in runner.calls)
 
@@ -336,3 +337,24 @@ def test_jobs_default_to_cpu_count(cache, monkeypatch):
 
     monkeypatch.setattr(builder_mod.os, "cpu_count", lambda: None)
     assert PackageBuilder(cache).jobs == 4
+
+
+def test_cmake_builds_and_installs_the_release_configuration(cache, fake_run):
+    """Regression: with a multi-config generator -- Visual Studio, CMake's
+    default on Windows -- CMAKE_BUILD_TYPE is ignored. ``cmake --build``
+    with no ``--config`` built Debug while ``cmake --install`` with none
+    installs Release, so the install step looked for Release binaries that
+    were never built. Both steps must name the configuration configure
+    asked for; single-config generators ignore ``--config``.
+    """
+    recipe = _recipe()
+    _extracted(cache, recipe)
+    runner = fake_run()
+
+    PackageBuilder(cache, jobs=1).build(recipe)
+
+    configure, build, install = runner.cmds
+    assert "-DCMAKE_BUILD_TYPE=Release" in configure
+    for cmd in (build, install):
+        i = cmd.index("--config")
+        assert cmd[i + 1] == "Release"
