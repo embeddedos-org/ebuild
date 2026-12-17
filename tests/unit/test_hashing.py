@@ -35,6 +35,15 @@ class TestSha256File:
         with pytest.raises(FileNotFoundError):
             sha256_file(tmp_path / "absent")
 
+    @pytest.mark.parametrize("size", [0, 1, (1 << 20) - 1, 1 << 20, (5 << 19) + 3])
+    def test_chunked_read_without_file_digest(self, tmp_path, monkeypatch, size):
+        """Pythons before 3.11 have no hashlib.file_digest()."""
+        data = (bytes(range(256)) * (size // 256 + 1))[:size]
+        path = tmp_path / "blob.bin"
+        path.write_bytes(data)
+        monkeypatch.delattr(hashlib, "file_digest", raising=False)
+        assert sha256_file(path) == hashlib.sha256(data).hexdigest()
+
 
 class TestCanonicalJsonSha256:
     def test_compact_sorted_serialization(self):

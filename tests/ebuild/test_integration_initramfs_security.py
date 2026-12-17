@@ -24,6 +24,7 @@ import gzip
 import os
 import shutil
 import stat
+from pathlib import Path
 
 import pytest
 
@@ -230,3 +231,46 @@ def test_create_initramfs_preserves_hard_links_without_duplicate_data(tmp_path):
         b"",
         payload,
     }
+
+
+@pytest.mark.parametrize("spelling", ["absolute", "relative", "dot"])
+def test_create_initramfs_names_do_not_depend_on_how_rootfs_is_spelled(
+    tmp_path, monkeypatch, spelling
+):
+    """Member names are sliced off the rootfs prefix where it is present.
+
+    "." has no such prefix (rglob() yields "bin", not "./bin"), so it takes
+    the relative_to() path; every spelling must give the same archive.
+    """
+    rootfs = tmp_path / "rootfs"
+    (rootfs / "bin").mkdir(parents=True)
+    (rootfs / "bin" / "app").write_bytes(b"#!/bin/sh\nexit 0\n")
+    (rootfs / "etc").mkdir()
+    (rootfs / "etc" / "empty").write_bytes(b"")
+    (rootfs / "etc" / "hostname").write_text("eos\n")
+    (rootfs / "a b").mkdir()
+    (rootfs / "a b" / "c.txt").write_text("spaced\n")
+
+    reference_dir = tmp_path / "reference"
+    reference_dir.mkdir()
+    with gzip.open(_create_initramfs(rootfs, reference_dir), "rb") as archive:
+        expected = archive.read()
+
+    build_dir = tmp_path / "build"
+    build_dir.mkdir()
+    if spelling == "absolute":
+        given = rootfs
+    elif spelling == "relative":
+        monkeypatch.chdir(tmp_path)
+        given = Path("rootfs")
+    else:
+        monkeypatch.chdir(rootfs)
+        given = Path(".")
+    with gzip.open(_create_initramfs(given, build_dir), "rb") as archive:
+        actual = archive.read()
+
+    assert actual == expected
+    assert sorted(_newc_members(actual)) == [
+        ".", "./a b", "./a b/c.txt", "./bin", "./bin/app",
+        "./etc", "./etc/empty", "./etc/hostname", "TRAILER!!!",
+    ]

@@ -202,13 +202,18 @@ def _newc_padding(length: int) -> bytes:
     return b"\0" * (-length % 4)
 
 
-def _newc_mode(path: Path, metadata) -> int:
+def _newc_mode(metadata, source) -> int:
     """Return a POSIX file type and mode suitable for a ``newc`` record.
 
     Windows reports regular files as non-executable even when they are shell
     scripts or cross-compiled ELF binaries. Use conservative archive defaults
     there and restore the execute bits only when file contents identify an
     executable format. POSIX hosts retain the source mode unchanged.
+
+    *source* is the regular file opened for reading, or None. It is always
+    open for a regular file on Windows, where it is read here; elsewhere it
+    is open only when the caller copies the file's data, and is not read
+    here. It is left at offset 0 so the caller can copy the data from it.
     """
     mode = metadata.st_mode
     if os.name != "nt":
@@ -221,8 +226,8 @@ def _newc_mode(path: Path, metadata) -> int:
         return mode
 
     permissions = 0o644 if mode & stat.S_IWRITE else 0o444
-    with path.open("rb") as source:
-        magic = source.read(4)
+    magic = source.read(4)
+    source.seek(0)
     if magic.startswith(b"#!") or magic == b"\x7fELF":
         permissions |= 0o111
     return stat.S_IFREG | permissions
@@ -231,8 +236,29 @@ def _newc_mode(path: Path, metadata) -> int:
 def _write_newc_entry(
     out, path: Path, name: str, metadata, inode: int, include_data: bool
 ) -> None:
-    """Write one filesystem object as a ``newc`` cpio record."""
-    mode = _newc_mode(path, metadata)
+    """Write one filesystem object as a ``newc`` cpio record.
+
+    A regular file is opened once, and only when it must be read: on
+    Windows to sniff its mode, and anywhere to copy its data. Windows used
+    to open every non-empty file twice, once for each.
+    """
+    is_regular = stat.S_ISREG(metadata.st_mode)
+    if is_regular and (
+        os.name == "nt" or (include_data and metadata.st_size)
+    ):
+        with path.open("rb") as source:
+            _write_newc_record(
+                out, path, name, metadata, inode, include_data, source
+            )
+    else:
+        _write_newc_record(out, path, name, metadata, inode, include_data, None)
+
+
+def _write_newc_record(
+    out, path: Path, name: str, metadata, inode: int, include_data: bool, source
+) -> None:
+    """_write_newc_entry() with the regular file *source* already open, or None."""
+    mode = _newc_mode(metadata, source)
     inline_data = None
 
     if stat.S_ISREG(mode):
@@ -268,8 +294,7 @@ def _write_newc_entry(
     if inline_data is not None:
         out.write(inline_data)
     elif file_size:
-        with path.open("rb") as source:
-            shutil.copyfileobj(source, out)
+        shutil.copyfileobj(source, out)
     out.write(_newc_padding(file_size))
 
 
@@ -296,13 +321,25 @@ def _create_initramfs(rootfs: Path, build_dir: Path) -> Path:
         raise ValueError(f"Rootfs directory does not exist: {rootfs}")
 
     initramfs = build_dir / "initramfs.cpio.gz"
-    entries = [rootfs, *sorted(rootfs.rglob("*"), key=lambda p: p.as_posix())]
+    # Archive names are sliced off the sorted POSIX spelling: rglob() builds
+    # every path by joining onto rootfs, so the text after rootfs's own
+    # spelling is the relative name. Path.relative_to() costs far more per
+    # call on Windows, where it case-folds every part; it is kept for a
+    # rootfs spelled without that prefix ("." or a drive root).
+    root_prefix = rootfs.as_posix() + "/"
+    entries = [(rootfs, ".")]
+    for posix, path in sorted((p.as_posix(), p) for p in rootfs.rglob("*")):
+        if posix.startswith(root_prefix):
+            relative_name = posix[len(root_prefix):]
+        else:
+            relative_name = path.relative_to(rootfs).as_posix()
+        entries.append((path, f"./{relative_name}"))
     hardlink_inodes: Dict[Optional[Tuple[int, int]], int] = {}
     hardlink_data_written = set()
     next_inode = 1
 
     with gzip.GzipFile(filename=str(initramfs), mode="wb", mtime=0) as out:
-        for path in entries:
+        for path, name in entries:
             metadata = path.lstat()
             hardlink_key = None
             if stat.S_ISREG(metadata.st_mode) and metadata.st_nlink > 1:
@@ -318,8 +355,6 @@ def _create_initramfs(rootfs: Path, build_dir: Path) -> Path:
             include_data = (
                 hardlink_key is None or hardlink_key not in hardlink_data_written
             )
-            relative_name = path.relative_to(rootfs).as_posix()
-            name = "." if path == rootfs else f"./{relative_name}"
             _write_newc_entry(
                 out, path, name, metadata, inode, include_data
             )

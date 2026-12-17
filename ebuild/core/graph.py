@@ -111,20 +111,56 @@ class DependencyGraph:
         cycle itself, plus every target that merely depends on the cycle,
         directly or not. Only a node that can reach itself again through
         its dependencies is part of a cycle.
+
+        That is exactly a node whose strongly connected component has more
+        than one node, or that depends on itself. Tarjan's algorithm finds
+        the components in one pass over the unbuilt nodes and edges; a
+        search from every node took quadratic time when many targets sat
+        behind a cycle. It is iterative so that a long dependency chain
+        cannot exhaust the recursion limit.
         """
+        index: Dict[str, int] = {}
+        low: Dict[str, int] = {}
+        stack: List[str] = []
+        on_stack: Set[str] = set()
         members: Set[str] = set()
-        for start in unbuilt:
-            seen: Set[str] = set()
-            stack = [d for d in self._adj.get(start, set()) if d in unbuilt]
-            while stack:
-                current = stack.pop()
-                if current == start:
-                    members.add(start)
-                    break
-                if current in seen:
-                    continue
-                seen.add(current)
-                stack.extend(d for d in self._adj.get(current, set()) if d in unbuilt)
+
+        for root in unbuilt:
+            if root in index:
+                continue
+            index[root] = low[root] = len(index)
+            stack.append(root)
+            on_stack.add(root)
+            work = [(root, iter(self._adj.get(root, ())))]
+            while work:
+                node, deps = work[-1]
+                for dep in deps:
+                    if dep not in unbuilt:
+                        continue
+                    if dep not in index:
+                        index[dep] = low[dep] = len(index)
+                        stack.append(dep)
+                        on_stack.add(dep)
+                        work.append((dep, iter(self._adj.get(dep, ()))))
+                        break
+                    if dep in on_stack and index[dep] < low[node]:
+                        low[node] = index[dep]
+                else:
+                    work.pop()
+                    if work:
+                        parent = work[-1][0]
+                        if low[node] < low[parent]:
+                            low[parent] = low[node]
+                    if low[node] == index[node]:
+                        component = []
+                        while True:
+                            member = stack.pop()
+                            on_stack.discard(member)
+                            component.append(member)
+                            if member == node:
+                                break
+                        if len(component) > 1 or node in self._adj.get(node, ()):
+                            members.update(component)
         return members
 
     def validate(self) -> None:
