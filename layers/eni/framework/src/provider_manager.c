@@ -66,11 +66,15 @@ eni_status_t eni_fw_provider_manager_poll_any(eni_fw_provider_manager_t *mgr,
 {
     if (!mgr || !ev) return ENI_ERR_INVALID;
 
-    for (int i = 0; i < mgr->count; i++) {
+    /* Start after the last provider that had an event, so that a busy one
+       cannot keep the others from being polled. */
+    for (int n = 0; n < mgr->count; n++) {
+        int i = (mgr->next_poll + n) % mgr->count;
         if (!mgr->providers[i].running) continue;
 
         eni_status_t st = eni_provider_poll(&mgr->providers[i], ev);
         if (st == ENI_OK) {
+            mgr->next_poll = (i + 1) % mgr->count;
             if (provider_index) *provider_index = i;
             return ENI_OK;
         }
@@ -88,4 +92,5 @@ void eni_fw_provider_manager_shutdown(eni_fw_provider_manager_t *mgr)
     }
     mgr->count = 0;
     mgr->active_count = 0;
+    mgr->next_poll = 0;
 }
