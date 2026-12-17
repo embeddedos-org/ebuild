@@ -101,6 +101,7 @@ class PackageFetcher:
                 f"download against."
             )
 
+        was_cached = self.is_downloaded(recipe)
         archive_path = self._download(recipe)
         if recipe.checksum:
             try:
@@ -111,7 +112,19 @@ class PackageFetcher:
                 # every later build fail with the same error until someone
                 # deleted it by hand. Drop it so a retry re-downloads.
                 archive_path.unlink(missing_ok=True)
-                raise
+                # The cache key is the slug and the URL's file name, so a
+                # recipe that changed its URL or checksum but not those
+                # finds the archive fetched for the old recipe. That copy
+                # proves nothing about the new URL: download it once more
+                # (not offline) before calling it a mismatch.
+                if not was_cached or is_offline():
+                    raise
+                archive_path = self._download(recipe)
+                try:
+                    self._verify_checksum(archive_path, recipe.checksum)
+                except FetchError:
+                    archive_path.unlink(missing_ok=True)
+                    raise
         extract_path = Path(extract_to)
         self._extract(archive_path, extract_path)
         return extract_path
