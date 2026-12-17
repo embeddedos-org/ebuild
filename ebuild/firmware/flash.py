@@ -9,6 +9,7 @@ using common flash tools (openocd, pyocd, nrfjprog, esptool).
 
 from __future__ import annotations
 
+import re
 import subprocess
 from pathlib import Path
 from typing import Optional
@@ -52,6 +53,27 @@ def _esptool_chip(target: str) -> str:
     return max(prefixes, key=len) if prefixes else "esp32"
 
 
+#: STM32 families whose OpenOCD config is the family name plus "x"
+#: (``target/stm32f4x.cfg``). OpenOCD's L0 and L1 configs have no "x", so
+#: they are not listed and their names pass through unchanged.
+_OPENOCD_STM32_FAMILY = re.compile(
+    r"^(stm32(?:f0|f1|f2|f3|f4|f7|g0|g4|h7|l4|l5|u5|wb|wl))[0-9a-z]*$"
+)
+
+
+def _openocd_target_cfg(target: str) -> str:
+    """OpenOCD's ``target/*.cfg`` path for *target*.
+
+    OpenOCD names one config per STM32 family, ``stm32f4x.cfg``, so a family
+    (``stm32f4``) or part number (``stm32f407vg``) maps to it. Any other
+    target, including a name OpenOCD already uses, is passed through.
+    """
+    family = _OPENOCD_STM32_FAMILY.match(target.lower())
+    if family:
+        return f"target/{family.group(1)}x.cfg"
+    return f"target/{target}.cfg"
+
+
 def flash(
     image_path: Path,
     tool: str = "openocd",
@@ -77,7 +99,7 @@ def flash(
     cmd = list(FLASH_TOOLS[tool])
 
     if tool == "openocd":
-        cmd.extend(["-f", f"target/{target}.cfg"])
+        cmd.extend(["-f", _openocd_target_cfg(target)])
         cmd.extend(extra_args or [])
         image_str = str(image_path)
         if image_str.count("{") != image_str.count("}"):
@@ -118,7 +140,7 @@ def reset(tool: str = "openocd", target: str = "stm32f4") -> None:
     if tool == "openocd":
         cmd = [
             "openocd", "-f", "interface/stlink.cfg",
-            "-f", f"target/{target}.cfg",
+            "-f", _openocd_target_cfg(target),
             "-c", "init", "-c", "reset run", "-c", "exit",
         ]
     elif tool == "pyocd":

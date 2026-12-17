@@ -135,7 +135,7 @@ flash:
             [
                 "openocd",
                 "-f", "interface/stlink.cfg",
-                "-f", "target/stm32f4.cfg",
+                "-f", "target/stm32f4x.cfg",
                 "-c", "adapter speed 4000",
                 "-c", "program {{{image_path}}} 0x8000000 verify reset exit",
             ],
@@ -191,7 +191,7 @@ flash:
             [
                 "openocd",
                 "-f", "interface/stlink.cfg",
-                "-f", "target/stm32f4.cfg",
+                "-f", "target/stm32f4x.cfg",
                 "-c", "program {{{image_path}}} 0x8000000 verify reset exit",
             ],
         ),
