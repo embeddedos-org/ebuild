@@ -322,6 +322,15 @@ class DepsManager:
                 results[name] = "linked (skipped)"
                 continue
 
+            # A clone set up at a tag (`ebuild setup --eboot-branch v0.2.0`)
+            # has a detached HEAD, and `git pull` refuses to run there, so
+            # every update reported the intended pin as a failure. A tag
+            # or commit does not move; there is nothing to pull.
+            if self._git_current_branch(repo_dir) == "HEAD":
+                pinned = repo_cfg.get("branch") or "a fixed commit"
+                results[name] = f"pinned at {pinned} (skipped)"
+                continue
+
             try:
                 subprocess.run(
                     [
