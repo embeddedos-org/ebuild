@@ -608,7 +608,15 @@ def _report_footprint(cfg: "ProjectConfig", build_path: Path, log: Logger) -> No
         log.debug(f"no artifact at {artifact}; skipping footprint")
         return
 
-    prefix = getattr(cfg.toolchain, "target", None) or "host"
+    # Ask the resolved toolchain for its prefix rather than reading
+    # `toolchain.target`: a cross toolchain is just as often named by
+    # `prefix:` or by a prefixed `compiler:`, and neither sets `target`.
+    # Without this, an ARM image was measured with the host `size`.
+    try:
+        prefix = resolve_toolchain(cfg.toolchain).prefix.rstrip("-") or "host"
+    except ToolchainError as exc:
+        log.debug(f"footprint unavailable: {exc}")
+        return
     tool = find_size_tool(prefix)
     if tool is None:
         log.debug(f"no size tool for toolchain {prefix!r}; skipping footprint")
