@@ -15,10 +15,12 @@ produced output: an image that prints nothing has not been shown to run.
 """
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Dict, List, Optional
 
@@ -131,14 +133,30 @@ def build_sim_image(eos_root: Path, spec: Dict, app: Dict[str, List[Path]],
     includes += [f"-I{d}" for d in app["includes"]]
     sources = [eos_root / s for s in spec["sources"]] + list(app["sources"])
     objects: List[str] = []
+    commands: List[List[str]] = []
     for index, src in enumerate(sources):
         obj = obj_dir / f"{index:02d}_{src.name}.o"
         cmd = [cc, *spec["cflags"], *includes, "-c", str(src), "-o", str(obj)]
         log.debug(" ".join(cmd))
-        result = subprocess.run(cmd, capture_output=True, text=True)
-        if result.returncode != 0:
-            raise SimError(f"compiling {src} failed:\n{result.stderr.strip()}")
+        commands.append(cmd)
         objects.append(str(obj))
+
+    # Each source compiles on its own, so run the compiler for several at
+    # once. Results are read in source order: the error reported is the one
+    # for the first source that fails, as when they ran one after another,
+    # and the sources after it are not started.
+    def compile_one(cmd: List[str]) -> subprocess.CompletedProcess:
+        return subprocess.run(cmd, capture_output=True, text=True)
+
+    workers = max(1, min(len(commands), os.cpu_count() or 1))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        futures = [pool.submit(compile_one, cmd) for cmd in commands]
+        for src, future in zip(sources, futures):
+            result = future.result()
+            if result.returncode != 0:
+                for pending in futures:
+                    pending.cancel()
+                raise SimError(f"compiling {src} failed:\n{result.stderr.strip()}")
     elf = out_dir / "firmware.elf"
     cmd = [cc, *spec["ldflags"], "-T", str(eos_root / spec["linker_script"]),
            *objects, *spec.get("libs", []), "-o", str(elf)]
