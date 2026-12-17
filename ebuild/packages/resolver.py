@@ -201,6 +201,8 @@ class PackageResolver:
         """
         for field, attr in Lockfile.CHECKED_FIELDS:
             locked_value = entry.get(field)
+            if not locked_value:
+                continue
             recipe_value = getattr(recipe, attr)
             if field == "checksum":
                 # The recipe's digest is already canonical; a lockfile
@@ -208,10 +210,13 @@ class PackageResolver:
                 # Same digest in another case is the same artifact, so it
                 # must not read as a changed pin. The optional "sha256:"
                 # prefix is the same: validate() and the fetcher accept the
-                # digest with or without it.
-                locked_value = _digest(locked_value or "")
+                # digest with or without it. Whether the lock recorded a
+                # checksum is decided above, on the value as written: a
+                # recorded "sha256:" with no digest is a changed pin, not a
+                # missing one.
+                locked_value = _digest(locked_value)
                 recipe_value = _digest(recipe_value or "")
-            if locked_value and locked_value != recipe_value:
+            if locked_value != recipe_value:
                 raise ResolveError(
                     f"{Lockfile.FILENAME} pins '{name}' v{recipe.version} with "
                     f"{field} '{locked_value}', but the recipe for that version "

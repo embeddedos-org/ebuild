@@ -296,6 +296,24 @@ def test_the_same_digest_with_or_without_the_prefix_is_not_a_changed_pin(tmp_pat
         PackageResolver(registry).resolve([{"name": "zlib"}], lockfile=lock)
 
 
+@pytest.mark.parametrize("locked", ["sha256:", " sha256: "])
+def test_a_recorded_prefix_without_a_digest_is_a_changed_pin(tmp_path, locked):
+    """A lock that recorded a checksum with no digest after the prefix did
+    record one: it must not be read as "no checksum recorded" and skipped,
+    but refused like any other checksum that no longer matches the recipe.
+    """
+    registry = make_registry_with_checksums(tmp_path, {
+        "zlib.yaml": {"package": "zlib", "version": "1.3.0",
+                      "checksum": "b" * 64},
+    })
+    lock = lock_with(tmp_path, {
+        "zlib": {"version": "1.3.0", "url": "https://example.invalid/zlib.tar.gz",
+                 "checksum": locked, "build": "cmake"},
+    })
+    with pytest.raises(ResolveError, match="checksum"):
+        PackageResolver(registry).resolve([{"name": "zlib"}], lockfile=lock)
+
+
 def test_a_lock_entry_the_request_does_not_reach_is_ignored(registry):
     """Locked packages that nothing depends on any more are not resolved
     into the build; the caller rewrites the lock from what was."""
