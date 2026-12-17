@@ -9,6 +9,7 @@ Cross-platform: uses Python stdlib where possible, shell tools as fallback.
 
 from __future__ import annotations
 
+import contextlib
 import functools
 import subprocess
 import sys
@@ -190,8 +191,17 @@ class ImageBuilder:
         member_filter = functools.partial(
             _target_member, private_files=_private_archive_paths(rootfs_dir)
         )
-        with tarfile.open(str(output), "w:gz") as tar:
-            tar.add(str(rootfs_dir), arcname=".", filter=member_filter)
+        try:
+            with tarfile.open(str(output), "w:gz") as tar:
+                tar.add(str(rootfs_dir), arcname=".", filter=member_filter)
+        except BaseException:
+            # What is on disk holds only the members written before the
+            # failure, and it still reads back as a valid, smaller rootfs.
+            # Do not leave it where it looks like the image. Removing it is
+            # best effort: a failure here must not hide the archiving error.
+            with contextlib.suppress(OSError):
+                output.unlink(missing_ok=True)
+            raise
 
         return output
 
