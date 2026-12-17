@@ -13,6 +13,7 @@ typedef struct {
     eni_provider_t providers[ENI_FW_MAX_PROVIDERS];
     int            count;
     int            active_count;
+    int            next_poll;   /* provider that poll_any() asks first */
 } eni_fw_provider_manager_t;
 
 eni_status_t eni_fw_provider_manager_init(eni_fw_provider_manager_t *mgr);
