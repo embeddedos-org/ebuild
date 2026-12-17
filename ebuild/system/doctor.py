@@ -161,12 +161,16 @@ def _concurrently(check, items) -> List[Check]:
 
 
 def run_all() -> List[Check]:
-    # The three groups share nothing, so the host probes overlap with the
-    # toolchain and repository probes instead of running after them.
-    groups = (host_checks, toolchain_checks, repo_checks)
-    with ThreadPoolExecutor(max_workers=len(groups)) as pool:
-        futures = [pool.submit(group) for group in groups]
-        return [check for future in futures for check in future.result()]
+    # The three groups share nothing, so the toolchain and repository probes
+    # run beside the host probes instead of after them. The host probes stay
+    # in this thread: a Ctrl-C then stops them between probes exactly as it
+    # did, and the workers only ever hold the probes already started, which
+    # receive the same interrupt.
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        toolchains = pool.submit(toolchain_checks)
+        repos = pool.submit(repo_checks)
+        host = host_checks()
+        return host + toolchains.result() + repos.result()
 
 
 def format_report(checks: List[Check]) -> str:

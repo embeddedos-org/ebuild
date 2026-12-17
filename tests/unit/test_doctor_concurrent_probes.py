@@ -10,7 +10,6 @@ order and their contents -- and that the probes now overlap.
 """
 
 import threading
-import time
 from types import SimpleNamespace
 
 import pytest
@@ -18,7 +17,8 @@ import pytest
 import ebuild.deps
 from ebuild.system import doctor as doc
 
-_PROBE_SECONDS = 0.2
+# Only reached when the probes do not overlap; it bounds the failure.
+_BARRIER_TIMEOUT = 10
 
 
 @pytest.fixture
@@ -29,20 +29,28 @@ def slow_tools(monkeypatch, tmp_path):
     monkeypatch.setattr(ebuild.deps, "EBUILD_REPOS_DIR", tmp_path)
     monkeypatch.setattr(doc.shutil, "which", lambda n: "/opt/bin/" + n)
 
-    state = {"running": 0, "peak": 0, "calls": 0}
+    # The first host probe, the three toolchain probes and the two
+    # repository probes must all be in flight at once: each waits here until
+    # the other five arrive. Run one after another, the first to arrive waits
+    # alone and the barrier breaks, so the test fails instead of hanging.
+    overlapping = threading.Barrier(6, timeout=_BARRIER_TIMEOUT)
+    first_wave = {"ninja", "git", "aarch64-linux-gnu-gcc", "arm-none-eabi-gcc",
+                  "xtensa-esp32-elf-gcc"}
+    state = {"calls": 0, "broken": False}
     lock = threading.Lock()
 
     def fake_run(argv, **_kwargs):
+        tool = argv[0].rsplit("/", 1)[-1]
         with lock:
-            state["running"] += 1
             state["calls"] += 1
-            state["peak"] = max(state["peak"], state["running"])
-        time.sleep(_PROBE_SECONDS)
-        with lock:
-            state["running"] -= 1
-        if argv[0] == "git":
+        if tool in first_wave and (tool != "git" or "rev-parse" in argv):
+            try:
+                overlapping.wait()
+            except threading.BrokenBarrierError:
+                state["broken"] = True
+        if "rev-parse" in argv:
             return SimpleNamespace(stdout="main\n", stderr="", returncode=0)
-        return SimpleNamespace(stdout=f"{argv[0]} 1.2.3\n", stderr="",
+        return SimpleNamespace(stdout=f"{tool} 1.2.3\n", stderr="",
                                returncode=0)
 
     monkeypatch.setattr(doc.subprocess, "run", fake_run)
@@ -65,24 +73,25 @@ def test_the_report_is_the_same_checks_in_the_same_order(slow_tools):
     assert all(c.status == doc.OK for c in checks)
 
 
-def test_the_groups_report_as_the_serial_composition(slow_tools):
-    assert doc.run_all() == (
+def test_the_groups_report_as_the_serial_composition(slow_tools, monkeypatch):
+    concurrent = doc.run_all()
+
+    # The groups called one at a time must not wait for each other.
+    monkeypatch.setattr(doc.subprocess, "run", lambda argv, **_k: SimpleNamespace(
+        stdout="main\n" if "rev-parse" in argv else "x 1.2.3\n", stderr="",
+        returncode=0))
+    assert concurrent == (
         doc.host_checks() + doc.toolchain_checks() + doc.repo_checks()
     )
 
 
 def test_probes_overlap(slow_tools):
     state, _ = slow_tools
-    start = time.perf_counter()
     doc.run_all()
-    elapsed = time.perf_counter() - start
 
     # 5 host + 3 toolchain + 2 repo probes.
     assert state["calls"] == 10
-    assert state["peak"] > 1
-    # Run one after another they take 10 probe times; the host group alone
-    # is 5, and the other groups now run beside it.
-    assert elapsed < 8 * _PROBE_SECONDS
+    assert not state["broken"], "the probes ran one after another"
 
 
 def test_missing_repos_and_toolchains_keep_their_order(monkeypatch, tmp_path):
