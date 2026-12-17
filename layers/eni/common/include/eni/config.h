@@ -22,6 +22,7 @@ typedef struct {
     const char *deny[ENI_CONFIG_MAX_DENY];
     int         deny_count;
     bool        require_confirmation;
+    bool        default_deny;   /* deny actions that no rule names */
 } eni_policy_config_t;
 
 typedef struct {
