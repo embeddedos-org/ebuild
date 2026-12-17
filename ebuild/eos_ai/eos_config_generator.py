@@ -17,6 +17,7 @@ from typing import Dict
 import yaml
 
 from ebuild.eos_ai.eos_hw_analyzer import HardwareProfile
+from ebuild.sdk_generator import board_dir_for_mcu
 
 
 # Families whose internal flash is not at STM32's 0x08000000. SAM D parts
@@ -28,6 +29,25 @@ _FLASH_BASE_MAP = {
     "samd": "0x00000000",
 }
 
+# Flash base of the eBoot board port an MCU pairs with, as each port's
+# board_<name>.h defines it (core/eboot/boards/<name>/, *_FLASH_BASE).
+# Keyed by eBoot board directory, which board_dir_for_mcu() resolves.
+_EBOOT_BOARD_FLASH_BASE = {
+    "cortex_r5": "0x00200000",
+    "frv": "0x00000000",
+    "h8300": "0x00000000",
+    "m68k": "0xFFE00000",
+    "mips": "0x1FC00000",
+    "mn103": "0x00000000",
+    "powerpc": "0xFF000000",
+    "sh4": "0x00000000",
+    "sparc": "0x00000000",
+    "strongarm": "0x00000000",
+    "v850": "0x00000000",
+    "x86": "0xFFF00000",
+    "xscale": "0x00000000",
+}
+
 
 def _flash_base_for(profile: "HardwareProfile") -> str:
     """Return the correct flash base address for this MCU."""
@@ -36,6 +56,9 @@ def _flash_base_for(profile: "HardwareProfile") -> str:
     for prefix, base in _FLASH_BASE_MAP.items():
         if key.startswith(prefix) or family.startswith(prefix):
             return base
+    board = board_dir_for_mcu(key)
+    if board in _EBOOT_BOARD_FLASH_BASE:
+        return _EBOOT_BOARD_FLASH_BASE[board]
     return "0x08000000"
 
 
