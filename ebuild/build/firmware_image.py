@@ -75,14 +75,21 @@ def find_efwtool(repos_dir: Path) -> Optional[Path]:
 def _first_efwtool(build_dir: Path) -> Optional[Path]:
     if not build_dir.is_dir():
         return None
-    # Every directory of the build tree, walked once. rglob(name) walks the
-    # whole tree for each name it is given and then looks for that name in
-    # each directory; listing the directories once and looking for both
-    # names in them finds the same paths at half the cost of the walk.
-    directories = list(build_dir.glob("**"))
     # Windows toolchains link the tool as efwtool.exe.
-    for name in ("efwtool", "efwtool.exe"):
-        for candidate in sorted(d / name for d in directories):
+    names = ("efwtool", "efwtool.exe")
+    # One walk of the build tree for both names. rglob(name) walked the whole
+    # tree once per name and looked for the name in every directory. os.walk
+    # visits the same directories -- the build dir and every directory below
+    # it reached without following a directory symlink -- and only the paths
+    # that exist are kept, so memory grows with the matches, not the tree.
+    found: dict = {name: [] for name in names}
+    for dirpath, _dirnames, _filenames in os.walk(build_dir):
+        for name in names:
+            candidate = Path(dirpath) / name
+            if candidate.exists():
+                found[name].append(candidate)
+    for name in names:
+        for candidate in sorted(found[name]):
             if candidate.is_file() and os.access(candidate, os.X_OK):
                 return candidate
     return None

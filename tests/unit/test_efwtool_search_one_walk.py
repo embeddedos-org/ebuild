@@ -80,3 +80,34 @@ def test_a_file_that_cannot_run_is_skipped(tmp_path):
     tool = _touch(tmp_path / "b" / "efwtool")
 
     assert _first_efwtool(tmp_path) == tool == _two_walk_search(tmp_path)
+
+
+def _symlink_dir(link, target):
+    try:
+        link.symlink_to(target, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("cannot create a directory symlink on this host")
+
+
+def test_a_symlinked_directory_is_not_searched(tmp_path):
+    outside = tmp_path / "outside"
+    _touch(outside / "efwtool")
+    build = tmp_path / "build"
+    build.mkdir()
+    _symlink_dir(build / "a", outside)
+    real = _touch(build / "z" / "efwtool")
+
+    assert _first_efwtool(build) == real == _two_walk_search(build)
+
+
+def test_a_symlink_to_the_tool_is_still_accepted(tmp_path):
+    tool = _touch(tmp_path / "bin" / "efwtool-1.0")
+    link = tmp_path / "build" / "efwtool"
+    link.parent.mkdir()
+    try:
+        link.symlink_to(tool)
+    except (OSError, NotImplementedError):
+        pytest.skip("cannot create a symlink on this host")
+
+    assert _first_efwtool(tmp_path / "build") == link
+    assert _two_walk_search(tmp_path / "build") == link
