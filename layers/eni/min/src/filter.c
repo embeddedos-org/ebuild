@@ -23,8 +23,8 @@ bool eni_min_filter_accept(eni_min_filter_t *filter, const eni_event_t *ev)
     /* Only filter intent events — pass everything else through */
     if (ev->type != ENI_EVENT_INTENT) return true;
 
-    /* Confidence threshold */
-    if (ev->payload.intent.confidence < filter->min_confidence) {
+    /* Confidence threshold, written so that NaN does not pass it */
+    if (!(ev->payload.intent.confidence >= filter->min_confidence)) {
         ENI_LOG_TRACE("min.filter", "rejected %s (confidence=%.2f < %.2f)",
                       ev->payload.intent.name,
                       ev->payload.intent.confidence,
