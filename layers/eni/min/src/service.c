@@ -43,6 +43,7 @@ eni_status_t eni_min_service_init(eni_min_service_t *svc, const eni_config_t *cf
     if (st != ENI_OK) return st;
 
     /* Load policy rules from config */
+    eni_policy_set_default_deny(&svc->policy, cfg->policy.default_deny);
     for (int i = 0; i < cfg->policy.allow_count; i++) {
         eni_policy_add_rule(&svc->policy, cfg->policy.allow[i],
                             ENI_POLICY_ALLOW, ENI_ACTION_SAFE);

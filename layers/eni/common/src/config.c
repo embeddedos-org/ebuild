@@ -85,7 +85,7 @@ static void config_apply_kv(eni_config_t *cfg, const char *key, const char *valu
         int n = atoi(value);
         cfg->provider_count = (n > 0 && n <= ENI_CONFIG_MAX_PROVIDERS) ? n : 0;
     } else if (strcmp(key, "default_deny") == 0) {
-        cfg->policy.require_confirmation = (strcmp(value, "true") == 0);
+        cfg->policy.default_deny = (strcmp(value, "true") == 0);
     }
 }
 
