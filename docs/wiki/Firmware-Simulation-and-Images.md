@@ -81,7 +81,7 @@ ebuild flash --tool openocd --target stm32f4 --address 0x08000000 --reset-after
 ebuild monitor
 ```
 
-Supported tools: `openocd`, `pyocd`, `nrfjprog`, `esptool`, `stflash`. Defaults can live in the `flash:` section of `build.yaml`; `--no-runner-args` clears runner arguments from config and environment. A board recorded with `ebuild configure --board` is reused here.
+Supported tools: `openocd`, `pyocd`, `nrfjprog`, `esptool`, `stflash`. Defaults can live in the `flash:` section of `build.yaml`; `--no-runner-args` clears runner arguments from config and environment. A board recorded with `ebuild configure --board` is reused here. For OpenOCD, `--address` applies to raw binaries; ELF, Intel HEX and S-record images are written at the addresses they contain.
 
 ## Linux system images
 

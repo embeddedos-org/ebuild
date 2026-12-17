@@ -61,10 +61,21 @@ def test_openocd_does_not_offset_an_image_that_carries_its_addresses(
     assert _program_command(record_run) == expected
 
 
-def test_openocd_still_places_a_raw_binary_at_the_address(tmp_path, record_run):
+@pytest.mark.parametrize(
+    "content",
+    [
+        # A Cortex-M vector table: initial SP, then the reset handler.
+        b"\x00\x00\x02\x20\x99\x01\x00\x08",
+        # "S" then 0xB2, which is "\u00b2" (superscript two) as a character:
+        # str.isdigit() accepts it, but it is not an S-record type digit.
+        b"S\xb2\x00\x20\x99\x01\x00\x08",
+    ],
+)
+def test_openocd_still_places_a_raw_binary_at_the_address(
+    tmp_path, record_run, content
+):
     image_path = tmp_path / "app.bin"
-    # A Cortex-M vector table: initial SP, then the reset handler.
-    image_path.write_bytes(b"\x00\x00\x02\x20\x99\x01\x00\x08")
+    image_path.write_bytes(content)
 
     flash(image_path, tool="openocd", target="stm32f4", address=0x08000000)
 

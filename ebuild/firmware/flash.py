@@ -57,7 +57,7 @@ def _image_has_addresses(image_path: Path) -> bool:
 
     Mirrors how OpenOCD tells image types apart by their first bytes: an
     ELF file, an Intel HEX record (``:`` and hex digits) or a Motorola
-    S-record (``S`` and a digit) carries addresses; anything else is a raw
+    S-record (``S`` and an ASCII digit) carries addresses; anything else is a raw
     binary that only the caller's address can place.
     """
     with open(image_path, "rb") as f:
@@ -68,7 +68,7 @@ def _image_has_addresses(image_path: Path) -> bool:
         chr(b) in "0123456789abcdefABCDEF" for b in head[1:]
     ):
         return True
-    return head[:1] == b"S" and len(head) > 1 and chr(head[1]).isdigit()
+    return head[:1] == b"S" and len(head) > 1 and 0x30 <= head[1] <= 0x39
 
 
 def flash(
