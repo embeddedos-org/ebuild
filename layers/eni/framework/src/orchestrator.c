@@ -48,7 +48,11 @@ eni_status_t eni_fw_orchestrator_dispatch(eni_fw_orchestrator_t *orch,
             return ENI_ERR_POLICY_DENIED;
         }
         if (v == ENI_POLICY_CONFIRM) {
-            ENI_LOG_INFO("fw.orch", "confirmation required: %s", call->tool);
+            /* nothing can give the confirmation yet, so the tool must not run */
+            ENI_LOG_WARN("fw.orch", "refused, confirmation required: %s", call->tool);
+            orch->denied_count++;
+            result->status = ENI_ERR_POLICY_DENIED;
+            return ENI_ERR_POLICY_DENIED;
         }
     }
 

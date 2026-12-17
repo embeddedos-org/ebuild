@@ -37,8 +37,10 @@ eni_status_t eni_min_tool_bridge_exec(eni_min_tool_bridge_t *bridge,
             return ENI_ERR_POLICY_DENIED;
         }
         if (v == ENI_POLICY_CONFIRM) {
-            ENI_LOG_INFO("min.bridge", "confirmation required for: %s (auto-skipping in min mode)",
-                         call->tool);
+            /* nothing can give the confirmation yet, so the tool must not run */
+            ENI_LOG_WARN("min.bridge", "refused, confirmation required: %s", call->tool);
+            result->status = ENI_ERR_POLICY_DENIED;
+            return ENI_ERR_POLICY_DENIED;
         }
     }
 
