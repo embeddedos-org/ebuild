@@ -9,6 +9,7 @@ pipeline, quantize, and hardware analysis commands.
 
 from __future__ import annotations
 
+import codecs
 import glob
 import os
 import re
@@ -3158,12 +3159,16 @@ def monitor(log: Logger, port: Optional[str], baud: int) -> None:
 
     log.step(f"Opening {port} at {baud} baud... (Ctrl-C to exit)")
 
+    # Each read returns whatever bytes have arrived, so a multi-byte UTF-8
+    # character can be split between two reads. An incremental decoder holds
+    # the first half back until the rest arrives instead of replacing both.
+    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
     try:
         with serial.Serial(port, baud, timeout=0.2) as conn:
             while True:
                 chunk = conn.read(4096)
                 if chunk:
-                    sys.stdout.write(chunk.decode("utf-8", errors="replace"))
+                    sys.stdout.write(decoder.decode(chunk))
                     sys.stdout.flush()
     except KeyboardInterrupt:
         log.info("")
