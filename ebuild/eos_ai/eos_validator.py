@@ -185,7 +185,10 @@ class EosConfigValidator:
             result.add_error("build.yaml", "project", "Project section must be a mapping")
             return
 
-        if not project.get("name"):
+        # As in load_config(): a build.yaml without a project section names
+        # the project at the top level (the flat format).
+        name = project.get("name") if project else data.get("name")
+        if not name:
             result.add_error("build.yaml", "project.name", "Project name is required")
 
         targets = data.get("targets", [])
