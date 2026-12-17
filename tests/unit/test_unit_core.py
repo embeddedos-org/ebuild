@@ -86,6 +86,32 @@ class TestDependencyGraph:
             graph.topological_sort()
         assert str(info.value).endswith("among targets: a, b, self, x, y")
 
+    def test_cycle_behind_a_long_chain_names_only_the_cycle(self):
+        """Many targets behind a cycle: no deep recursion, no quadratic search.
+
+        Searching from every unbuilt target took about 28 s for this graph
+        at 4000 targets; a recursive search would hit the recursion limit.
+        """
+        graph = DependencyGraph()
+        count = 5000
+        for i in range(1, count):
+            graph.add_edge(f"t{i:05d}", f"t{i - 1:05d}")
+        graph.add_edge("t00000", "t00001")
+        with pytest.raises(CycleError) as info:
+            graph.topological_sort()
+        assert str(info.value).endswith("among targets: t00000, t00001")
+
+    def test_long_cycle_names_every_member(self):
+        graph = DependencyGraph()
+        count = 5000
+        for i in range(count):
+            graph.add_edge(f"c{i:05d}", f"c{(i + 1) % count:05d}")
+        graph.add_edge("app", "c00000")
+        with pytest.raises(CycleError) as info:
+            graph.topological_sort()
+        named = str(info.value).split("among targets: ", 1)[1].split(", ")
+        assert named == [f"c{i:05d}" for i in range(count)]
+
     def test_self_cycle_raises(self):
         graph = DependencyGraph()
         graph.add_edge("app", "app")
