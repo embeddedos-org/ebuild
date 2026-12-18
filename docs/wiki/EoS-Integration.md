@@ -109,14 +109,16 @@ Both auto-detect the workspace root; pass `--workspace` to set it.
 
 ## Layers
 
-Component trees under `layers/` are added to the top-level CMake build when present:
+Component trees under `layers/` are optional and **off by default**. The root `CMakeLists.txt` adds a layer only when you turn its option on and its directory exists:
 
-| Layer | Directory | Build system |
-|---|---|---|
-| eAI | `layers/eai/` | CMake |
-| eNI | `layers/eni/` | CMake |
-| eIPC | `layers/eipc/` | Make (Go server) and CMake (C SDK) |
-| eOSuite | `layers/eosuite/` | CMake; excluded on Windows |
+| Layer | Directory | Enable with | What CMake adds |
+|---|---|---|---|
+| eAI | `layers/eai/` | `-DEOS_WITH_EAI=ON` | `layers/eai` |
+| eNI | `layers/eni/` | `-DEOS_WITH_ENI=ON` | `layers/eni` |
+| eIPC | `layers/eipc/` | `-DEOS_WITH_EIPC=ON` | the C SDK only (`layers/eipc/sdk/c`); the Go server builds with its own Makefile |
+| eOSuite | `layers/eosuite/` | `-DEOS_WITH_EOSUITE=ON` | `layers/eosuite`; skipped on Windows even when on |
+
+`-DEOS_WITH_ALL=ON` turns on all four.
 
 ## CMake directly
 
