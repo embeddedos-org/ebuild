@@ -154,14 +154,21 @@ printing success.
 
 ## What the Analyzer Produces
 
-Regardless of input format, the output is always the same — 4 files:
+Regardless of input format, `ebuild analyze` writes the same 9 files:
 
 | Output | Format | Used By |
 |--------|--------|---------|
 | `board.yaml` | YAML | eos build system |
 | `boot.yaml` | YAML | eboot build system |
+| `build.yaml` | YAML | ebuild (starter project file, no targets yet) |
 | `eos_product_config.h` | C header | eos compiler flags |
-| `eboot_flash_layout.h` | C header | eboot linker |
+| `eboot_flash_layout.h` | C header | eboot sources |
+| `eboot_memory.ld` | Linker fragment | eboot linker |
+| `eboot_config.cmake` | CMake | eboot build system |
+| `pack_image.sh` | Shell script | eboot image packing |
+| `llm_prompt.txt` | Text | optional LLM refinement (written on every run) |
+
+`ebuild generate-board` writes the first eight; it does not write `llm_prompt.txt`.
 
 ---
 
