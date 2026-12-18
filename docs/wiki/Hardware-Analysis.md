@@ -109,10 +109,10 @@ ebuild generate-board \
 [ok] Board config generation complete.
 ```
 
-The analyzer found an STM32F4 with a BME280 on I²C, a W25Q128 on SPI, USB, an SN65HVD230 CAN transceiver and a UART. The schematic carries no memory sizes, so the validator warns that flash and RAM are zero. Fill those in before using `boot.yaml`.
+The analyzer found an STM32F4 with a BME280 on I²C, a W25Q128 on SPI, USB, an SN65HVD230 CAN transceiver and a UART. The schematic carries no memory sizes, so the validator warns that flash and RAM are zero. `board.yaml` and `eos_product_config.h` record 0, but `boot.yaml`, `eboot_flash_layout.h` and `eboot_memory.ld` are laid out for an assumed 1 MiB of flash. Set the real sizes and regenerate before using any of them.
 
 > [!WARNING]
-> Warnings matter here. A flash size of zero flows into the generated flash layout and linker fragment. Treat every generated file as a draft to review, not as a verified board port.
+> Warnings matter here. When no flash size is found, the flash layout and linker fragment silently assume 1 MiB, which may not match the part. Treat every generated file as a draft to review, not as a verified board port.
 
 ## How it decides
 
