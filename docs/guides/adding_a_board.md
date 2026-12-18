@@ -62,19 +62,24 @@ PREDEFINED_TOOLCHAINS = {
     "my-toolchain": {
         "prefix": "my-toolchain-",
         "arch": "arm",
-        "cc": "my-toolchain-gcc",
-        "cxx": "my-toolchain-g++",
-        "ar": "my-toolchain-ar",
-        "objcopy": "my-toolchain-objcopy",
     },
 }
 ```
+
+An entry has only `prefix` and `arch`. The tool names are derived from the
+prefix (`my-toolchain-gcc`, `my-toolchain-g++`, `my-toolchain-ar`,
+`my-toolchain-objcopy`, …); other keys in the entry are not read.
 
 Existing toolchains: `host`, `arm-none-eabi`, `aarch64-linux-gnu`, `riscv64-linux-gnu`, `xtensa-esp32-elf`.
 
 ## Step 4: Create eboot Board Port
 
-Create a directory under `eboot/boards/my_board/` with:
+In this repository eBoot is vendored under `core/eboot/` and pinned in
+`core/UPSTREAM.yaml`, so a new board port belongs upstream in the eBoot
+repository first. The paths below are relative to the eBoot tree
+(`core/eboot/` here).
+
+Create a directory `boards/my_board/` with:
 
 ### board_my_board.h
 
@@ -164,17 +169,18 @@ SECTIONS {
 
 ## Step 5: Register in eboot CMakeLists.txt
 
-Add your board to `eboot/CMakeLists.txt`:
+Add your board to eBoot's `CMakeLists.txt` (`core/eboot/CMakeLists.txt` here):
 
 ```cmake
 elseif(EBLDR_BOARD STREQUAL "my_board")
-    eboot_add_board(my_board
-        boards/my_board/board_my_board.c
-        boards/my_board/board_my_board.h
-    )
+    eboot_add_board(my_board boards/my_board/board_my_board.c boards/my_board)
 ```
 
-Add `my_board` to the `FATAL_ERROR` message listing valid boards.
+The macro is `eboot_add_board(BOARD_NAME BOARD_SRC BOARD_DIR)`: the third
+argument is the board's directory, added to the include path, not its header.
+
+Add `my_board` to both lists of valid boards: the `EBLDR_BOARD` cache-string
+help text near the top of the file and the `FATAL_ERROR` message.
 
 ## Step 6: Create Hardware YAML (optional)
 
@@ -241,7 +247,7 @@ class TestMyBoardIntegration:
 
 ## Step 9: Add QEMU Test (if applicable)
 
-If your board can be tested with QEMU, add a test in `tests/test_qemu_targets.py`:
+If your board can be tested with QEMU, add a test under `tests/simulation/`, next to `test_emulation_simulation.py`:
 
 ```python
 @pytest.mark.qemu
