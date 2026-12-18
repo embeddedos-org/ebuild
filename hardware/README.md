@@ -10,7 +10,7 @@ EoS AI analyzer (`ebuild analyze`) to process.
 | `soc/datasheet.pdf` | MCU/SoC datasheet — memory map, clocks, peripherals | eos + eboot |
 | `soc/trm.pdf` | Technical Reference Manual — registers, boot modes, MMU/MPU | eos + eboot |
 | `board/schematic.pdf` | Board schematic — pin wiring, flash, PMIC, debug port | eos + eboot |
-| `board/bom.xlsx` | Bill of Materials — exact part numbers, values | ebuild analyze |
+| `board/bom.csv` | Bill of Materials — exact part numbers, values. Export it as CSV: `ebuild analyze` parses `.csv` BOMs, and reads any other format, including `.xlsx`, as plain text | ebuild analyze |
 | `boot/image_layout.yaml` | Partition/slot layout for bootloader | eboot |
 
 ## Optional Files
@@ -35,15 +35,16 @@ EoS AI analyzer (`ebuild analyze`) to process.
 # Analyze hardware design from text
 ebuild analyze "STM32H743 with 2MB flash, 1MB RAM, UART, SPI, CAN, motor control PWM"
 
-# Analyze from a file
-ebuild analyze --file hardware/board/bom.xlsx
+# Analyze a BOM exported as CSV
+ebuild analyze --file hardware/board/bom.csv
 
 # Analyze KiCad schematic
 ebuild analyze --file hardware/board/schematic.kicad_sch
-
-# Point to eos schemas for better accuracy
-ebuild analyze --file hardware/board/bom.xlsx --eos-schemas ../eos/schemas/
 ```
+
+`--eos-schemas` is accepted, but the analyzer does not use the path yet, so it
+does not change the result. The EoS schemas are vendored at
+`core/eos/schemas/` in this repository.
 
 ## Output
 
@@ -55,5 +56,5 @@ The analyzer generates configs in `_generated/`:
 - `eboot_flash_layout.h` — C header with flash constants
 - `eboot_memory.ld` — Linker script memory regions
 - `eboot_config.cmake` — CMake definitions for eboot build
-- `pack_image.sh` — Image packing + signing script
+- `pack_image.sh` — Image packing script: adds the eBoot header and hash; it does not sign
 - `llm_prompt.txt` — Optional LLM prompt for deeper analysis
