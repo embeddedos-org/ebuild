@@ -107,7 +107,8 @@ U6, SX1276, LoRa Module                   → SPI LoRa radio, vendor: Semtech
 # With --file, the analyzer picks the parser by file extension.
 # A bare argument is always read as a text description, never as a path.
 ebuild analyze --file design.kicad_sch   # → KiCad parser
-ebuild analyze --file design.sch         # → Eagle XML or KiCad (auto-detected)
+ebuild analyze --file design.sch         # → Eagle XML parser; a non-XML .sch is read as text
+                                         #   (rename KiCad files to .kicad_sch for structured parsing)
 ebuild analyze --file bom.csv            # → BOM parser + component DB
 ebuild analyze --file spec.yaml          # → Text + component DB
 ebuild analyze --file notes.txt          # → Text + component DB
