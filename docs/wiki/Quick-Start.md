@@ -35,18 +35,29 @@ ebuild doctor
 
 ```
 === ebuild — Environment ===
-  OK    python             3.13.18
-  OK    ninja              1.13.2
-  OK    cmake              3.28.3
+  OK    python             3.13.18 (/usr/bin/python3)
+  OK    ninja              1.13.2 (/usr/bin/ninja)
+  OK    cmake              3.28.3 (/usr/bin/cmake)
   OK    host compiler      13.3.0 (/usr/bin/gcc)
-  OK    size               2.42
-  OK    git                2.43.0
+  OK    size               2.42 (/usr/bin/size)
+  OK    git                2.43.0 (/usr/bin/git)
+  warn  aarch64-linux-gnu  not installed — no rpi4, am64x builds
   warn  arm-none-eabi      not installed — no stm32f4, stm32h7, nrf52, nrf52840, rp2040, tms570 builds
+  warn  xtensa-esp32-elf   not installed — no esp32 builds
   MISS  eos repo           not cloned at ~/.ebuild/repos/eos
   MISS  eboot repo         not cloned at ~/.ebuild/repos/eboot
+
+2 problem(s) will stop a build:
+  - eos repo: run `ebuild setup`
+  - eboot repo: run `ebuild setup`
+
+Optional, for other targets:
+  - install the aarch64-linux-gnu toolchain to target rpi4, am64x
+  - install the arm-none-eabi toolchain to target stm32f4, stm32h7, nrf52, nrf52840, rp2040, tms570
+  - install the xtensa-esp32-elf toolchain to target esp32
 ```
 
-`OK` rows are enough for host builds. `warn` rows are cross toolchains you only need for those targets. `MISS` rows matter when a project uses EoS or eBoot; `ebuild setup` fixes them ([EoS Integration](EoS-Integration)). `ebuild doctor --json` gives the same report for scripts.
+`OK` rows are enough for host builds. `warn` rows are cross toolchains you only need for those targets. Any `MISS` row makes `ebuild doctor` exit 1, so on a fresh machine it exits 1 until the eos and eboot repos are cloned; `ebuild setup` fixes them ([EoS Integration](EoS-Integration)). Host builds of projects that do not use EoS or eBoot work regardless. `ebuild doctor --json` gives the same report for scripts.
 
 ## 4. Build the example
 
