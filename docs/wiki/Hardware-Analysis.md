@@ -141,13 +141,13 @@ ebuild pipeline --board nrf52 --skip-build
 
 ### Which eBoot board port is chosen
 
-The lookup has three stages and fails closed if none matches:
+`ebuild pipeline` (through SDK generation) looks the board up in three stages and fails closed if none matches:
 
 1. the exact target name;
 2. an MCU-prefix match, so `nrf52840` resolves to `nrf52`;
 3. a core-class match against eBoot's generic boards, so `stm32f103` resolves to `cortex_m3`.
 
-The port always matches the part's core: RP2040 maps to `cortex_m0plus`, never to a Cortex-M4F board.
+`generate-project` uses only stage 2, the MCU-prefix table. When that misses, as it does for `stm32f103` or `rp2040`, it does not fail: the build commands it generates pass `-DEBLDR_BOARD=none`.
 
 ## The eCAD validation gate
 
