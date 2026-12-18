@@ -4,7 +4,8 @@
 
 | Version | Supported |
 |---------|-----------|
-| 0.1.x   | Yes       |
+| 3.0.x   | Yes       |
+| < 3.0   | No        |
 
 ## Reporting a Vulnerability
 
@@ -24,7 +25,7 @@ Report security issues to: security@embeddedos.org
 
 ## Secure Development (ISO/IEC/IEEE 15288:2023)
 
-- Static analysis on all C code (gcc -Wall -Wextra -Werror)
+- Compiler warnings on all C code (gcc -Wall -Wextra; warnings are not errors)
 - Memory safety checks (no malloc in kernel, stack bounds)
 - Crypto: SHA-256 (RFC 6234), AES-128/256, HMAC-SHA256
 - Secure boot chain via eBoot (crypto verification)
