@@ -100,11 +100,14 @@ The parser stops with a clear error, before any build step, when:
 |---|---|
 | [`examples/hello_world`](https://github.com/embeddedos-org/ebuild/blob/master/examples/hello_world) | One executable |
 | [`examples/multi_target`](https://github.com/embeddedos-org/ebuild/blob/master/examples/multi_target) | A static library and an executable that depends on it |
-| [`examples/with_packages`](https://github.com/embeddedos-org/ebuild/blob/master/examples/with_packages) | A `packages` entry and `uses` |
-| [`examples/rtos_firmware`](https://github.com/embeddedos-org/ebuild/blob/master/examples/rtos_firmware) | An RTOS firmware project |
-| [`examples/linux_image`](https://github.com/embeddedos-org/ebuild/blob/master/examples/linux_image) | A Linux system image project |
-| [`examples/cortex_r5_safety`](https://github.com/embeddedos-org/ebuild/blob/master/examples/cortex_r5_safety) | A Cortex-R5 safety project |
-| [`examples/eradar360`](https://github.com/embeddedos-org/ebuild/blob/master/examples/eradar360) | A product-style project |
+| [`examples/with_packages`](https://github.com/embeddedos-org/ebuild/blob/master/examples/with_packages) | A `packages` entry and `uses`. It pins zlib `1.2.13` but the shipped recipe is `1.3.1`; change the pin first ([Packages and Recipes](Packages-and-Recipes)) |
+| [`examples/rtos_firmware`](https://github.com/embeddedos-org/ebuild/blob/master/examples/rtos_firmware) | An RTOS firmware layout. Not buildable as it stands: it has no `src/` directory, and see the note below |
+| [`examples/linux_image`](https://github.com/embeddedos-org/ebuild/blob/master/examples/linux_image) | A Linux system image layout. `ebuild system` does not read its `system:` settings yet |
+| [`examples/cortex_r5_safety`](https://github.com/embeddedos-org/ebuild/blob/master/examples/cortex_r5_safety) | A Cortex-R5 safety layout; see the note below and its README |
+| [`examples/eradar360`](https://github.com/embeddedos-org/ebuild/blob/master/examples/eradar360) | A product-style layout; see the note below |
+
+> [!NOTE]
+> Only `hello_world` and `multi_target` build with `ebuild build` as they stand. `rtos_firmware`, `cortex_r5_safety` and `eradar360` use glob sources such as `src/*.c`, which ebuild passes to Ninja literally instead of expanding, and keys the parser does not read (`include_dirs`, `deps`, `firmware`), which it ignores without an error. Use `includes` and `depends`, and list source files explicitly.
 
 ## The other file: `eos.yaml`
 
