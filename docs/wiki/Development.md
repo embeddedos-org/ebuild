@@ -105,7 +105,7 @@ A commit template is provided: `git config commit.template .gitmessage`.
 
 ## Recipes for common changes
 
-**Add a command.** Add a Click command in `ebuild/cli/commands.py` (or register one from another module in `ebuild/cli/__init__.py`), then add a unit test that invokes it through Click's test runner.
+**Add a command.** Add a Click command in `ebuild/cli/commands.py`. To keep it in another module, give that module a `register_commands(cli_group)` function and call it at the bottom of `ebuild/cli/commands.py`, as `integration.py` and `golden_path.py` do. Registering there, and not in `ebuild/__main__.py`, makes the command available to both `ebuild` and `python -m ebuild`. Then add a unit test that invokes it through Click's test runner.
 
 **Add a package recipe.** Add `ebuild/recipes/<name>.yaml` with a `sha256:` checksum and check that `ebuild list-packages` shows it.
 
