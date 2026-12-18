@@ -21,6 +21,11 @@ flowchart TD
   E -->|no| NJ["ninja<br/>generated from build.yaml"]
 ```
 
+Two rules apply on top of the flowchart:
+
+- **Declared targets win.** If `build.yaml` has a `targets:` list, `auto` uses the Ninja backend even when a `CMakeLists.txt`, `Makefile` or other build file is present, and logs that it did so. To use the external tool alongside a target list, set `backend:` or pass `--backend`.
+- **Ninja needs targets.** If nothing is detected and `build.yaml` has no `targets:`, the build fails with "Unknown build backend 'ninja' … requires 'targets' in build.yaml". Add targets or choose another backend.
+
 Force one with `backend:` in `build.yaml` or `--backend` on the command line:
 
 ```bash
