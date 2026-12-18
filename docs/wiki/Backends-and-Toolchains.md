@@ -85,7 +85,7 @@ toolchain:
 ```
 
 > [!IMPORTANT]
-> A cross configuration never degrades to the host compiler. An unknown `target`, or a compiler missing from `PATH`, stops the build with an error that names the fix.
+> A cross configuration never degrades to the host compiler. An unknown `target`, or a `target` whose compiler is missing from `PATH`, stops the build with an error that names the fix. With the spelled-out form (`compiler` and `prefix`, no `target`) the compiler is not checked up front; a missing one fails when Ninja tries to run it.
 
 ```
 [error] Toolchain error: toolchain target 'arm-none-eabi' resolves to 'arm-none-eabi-gcc',

@@ -87,7 +87,12 @@ The parser stops with a clear error, before any build step, when:
 - a target `depends` on a target that does not exist;
 - `targets`, `packages`, `toolchain`, `system`, `flash` or `backend_config` has the wrong shape;
 - a package entry has no `name`;
-- `toolchain.target` is not a known toolchain, or its compiler is not on `PATH`.
+- a target's `type` is not `executable`, `test`, `static_library` or `shared_library`;
+- a target lists no `sources`;
+- a target list field (`sources`, `includes`, `cflags`, …) contains something other than strings;
+- `toolchain` has a key other than `compiler`, `arch`, `prefix`, `target`, `sysroot`, `extra_cflags` or `extra_ldflags`.
+
+The toolchain itself is checked later, when it is resolved: by `ebuild build`, by `ebuild configure` for the Ninja backend, and by `ebuild test` for native test targets. They stop when `toolchain.target` is not a known toolchain, or when its compiler is not on `PATH`. `ebuild info` does not resolve the toolchain, so it reports neither.
 
 ```
 [error] Toolchain error: unknown toolchain target 'arm-none-eaby'; known targets:
