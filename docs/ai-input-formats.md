@@ -15,9 +15,9 @@ ebuild analyze "nRF52840 BLE sensor with I2C temperature and SPI flash, 1MB flas
 ```
 
 **What it extracts:**
-- MCU identification (100+ MCUs in the database across 16 architectures)
+- MCU identification (171 MCU entries in the database, across 52 architecture values)
 - Peripheral detection (24 peripheral types via keyword matching)
-- Component identification (200+ part numbers via component database)
+- Component identification (114 part numbers via the component database)
 - Memory sizes (flash, RAM — parsed from "512KB flash", "1MB RAM", etc.)
 - Clock speed (parsed from "64 MHz", "240MHz", etc.)
 
@@ -40,7 +40,7 @@ ebuild analyze my_design.kicad_sch
 - Extracts component symbols (reference, value, footprint, library)
 - Traces net connectivity (which pins connect to which nets via labels)
 - Identifies peripherals from net names (SDA → I2C, MOSI → SPI, etc.)
-- Looks up component part numbers in the 200+ component database
+- Looks up component part numbers in the 114-entry component database
 - Auto-detects MCU from component values
 
 **Quoted strings are returned unescaped.** A value, property or net name
@@ -87,7 +87,7 @@ ebuild analyze bom_export.csv
 
 **What it does:**
 - Parses CSV lines for component references, values, and descriptions
-- Looks up every part number against the **200+ component database**
+- Looks up every part number against the **114-entry component database**
 - Identifies peripherals including I2C addresses, bus types, and vendors
 
 **Example — what the component DB recognizes:**
@@ -174,7 +174,7 @@ Input (text/YAML/KiCad/BOM)
     │
     ▼
 ┌──────────────────────┐
-│  MCU Database Lookup  │  100+ MCUs across 16 architectures
+│  MCU Database Lookup  │  171 MCUs across 52 arch values
 │  (keyword matching)   │  "nrf52840" → ARM, Cortex-M4F, Nordic
 └──────────┬───────────┘
            │
@@ -199,13 +199,18 @@ Input (text/YAML/KiCad/BOM)
 
 ### MCU Database Coverage
 
+The table shows representative families, not every entry. The full list is
+`EosHardwareAnalyzer.MCU_DATABASE` in `ebuild/eos_ai/eos_hw_analyzer.py`; it
+also covers Cortex-R parts, AVR/PIC/dsPIC, MSP430, TI C2000/C6000, Renesas
+RL78/RX, TriCore, C166, 8051, soft cores and DSPs.
+
 | Architecture | MCUs in Database | Examples |
 |-------------|-----------------|---------|
 | ARM Cortex-M | STM32F4, STM32H7, STM32MP1, nRF52, nRF52840, SAMD51, RP2040 | 7 families |
 | ARM Cortex-A | i.MX8M, AM64x | 2 families |
 | ARM Legacy | StrongARM (SA110, SA1100, SA1110), XScale (PXA250-270, IXP420-465) | 9 MCUs |
-| RISC-V | SiFive E/U, GD32VF103 | 3 MCUs |
-| Xtensa | ESP32 | 1 family |
+| RISC-V | SiFive E/U, GD32VF103, ESP32-C3 | 4 MCUs |
+| Xtensa | ESP32, ESP32-S3, HiFi5 DSP | 3 entries |
 | x86 | i386, i486, Pentium, Atom, Quark, x86_64 | 6 MCUs |
 | MIPS | MIPS32, MIPS64, MIPS24K, PIC32, JZ4740, AR9331 | 7 MCUs |
 | PowerPC | MPC8xx, MPC5200, MPC5554, MPC8540, P1020, P2020, PPC440, PPC405 | 10 MCUs |
@@ -217,7 +222,7 @@ Input (text/YAML/KiCad/BOM)
 | FR-V | FR400-550, MB93091, MB93493 | 6 MCUs |
 | MN103 | MN1030, MN103S, AM33, AM34 | 4 MCUs |
 
-**Total: 100+ MCUs recognized**
+**Total: 171 MCU entries across 52 architecture values**
 
 ---
 
