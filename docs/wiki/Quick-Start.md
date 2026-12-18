@@ -91,7 +91,7 @@ ebuild build
 # Hello from EoS Build System!
 ```
 
-Every build writes a `compile_commands.json` for your editor and ends with a flash and RAM size report.
+Every Ninja build writes a `compile_commands.json` for your editor. When the project has an executable target and a `size` tool for its toolchain is installed, the build also ends with a flash and RAM size report.
 
 ## 5. Everyday commands
 

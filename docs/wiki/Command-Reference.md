@@ -12,8 +12,8 @@ ebuild -v build
 | Command | What it does |
 |---|---|
 | `info` | Show the project, targets, packages and build order parsed from `build.yaml` |
-| `configure` | Generate build files without building. `--board` records a board for later commands |
-| `build` | Parse, detect the backend, build. Ends with a size report |
+| `configure` | Generate build files without building. `--board` writes `system.board` into `eos.yaml`, for `sim` and the build summary and size report |
+| `build` | Parse, detect the backend, build. Ninja builds with an executable target end with a size report |
 | `test` | Build and run the project's tests |
 | `clean` | Remove the build output directory |
 | `doctor` | Diagnose the host environment; `--json` for scripts |

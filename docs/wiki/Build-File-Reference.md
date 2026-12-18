@@ -108,7 +108,7 @@ The parser stops with a clear error, before any build step, when:
 
 ## The other file: `eos.yaml`
 
-Scaffolded projects also get an `eos.yaml`, which records the board and system kind for simulation and firmware commands:
+Scaffolded projects also get an `eos.yaml`, which records the system kind and board. `ebuild configure --board` updates `system.board`; `ebuild sim`, the build summary and the size report read it. `ebuild flash` and `ebuild firmware` do not:
 
 ```yaml
 project:
