@@ -9,7 +9,7 @@ flowchart LR
   R["Recipe<br/>YAML"] --> G["Registry"]
   G --> S["Resolver"]
   S --> F["Fetcher<br/>SHA-256 check"]
-  F --> B["Builder<br/>cmake · make · meson"]
+  F --> B["Builder<br/>cmake · autoconf · make · meson"]
   B --> C["Cache"]
   S --> L["Lockfile"]
 ```
@@ -123,8 +123,11 @@ dependencies: []
 | `description`, `license` | Shown by `search` and `list-packages` |
 | `url` | Source archive |
 | `checksum` | `sha256:<digest>`; the fetcher refuses a mismatch |
-| `build` | Build system |
+| `build` | Build system: `cmake` (the default), `autoconf`, `make` or `meson`. `custom` passes validation, but the builder has no strategy for it and stops with "Unsupported build system: custom". `build_system` is accepted as an older spelling |
 | `configure_args` | Extra arguments for the configure step |
+| `build_args` | Extra arguments for the build step |
+| `install_args` | Extra arguments for the install step |
+| `patches` | Parsed and kept in the recipe, but not applied by the builder yet |
 | `dependencies` | Other packages this one needs |
 
 Put the file in your project's `recipes/` directory and it takes precedence over a shipped recipe of the same name.
