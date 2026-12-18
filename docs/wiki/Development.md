@@ -33,7 +33,7 @@ cmake -B build -DEOS_BUILD_TESTS=ON && cmake --build build && (cd build && ctest
 
 | Directory | Test files | Covers |
 |---|---|---|
-| `tests/unit/` | 77 | Config, graph, backends, toolchains, packages, CLI, hardware analysis |
+| `tests/unit/` | 85 (82, plus 3 in `cli/`) | Config, graph, backends, toolchains, packages, CLI, hardware analysis |
 | `tests/ebuild/` | 16 | ebuild repository artifacts |
 | `tests/functional/` | 1 | Functional flows |
 | `tests/performance/` | 1 | Benchmarks (informational in CI) |
@@ -119,15 +119,18 @@ A commit template is provided: `git config commit.template .gitmessage`.
 
 | Workflow | When | What |
 |---|---|---|
-| `ci.yml` | Push and pull request | Tests on Python 3.11, 3.12 and 3.13 across Linux, macOS and Windows; `ruff`, `yamllint`, `mypy`; package build; CI gate |
-| `codeql.yml` | Push, pull request, weekly | CodeQL |
-| `vendor-drift.yml` | Push, weekly | `core/` against its upstream pins |
+| `ci.yml` | Push to master, main or develop and `v*` tags; pull requests to master or main | Tests on Python 3.11, 3.12 and 3.13 across Linux, macOS and Windows; `ruff`, `yamllint`, `mypy`; package build; CI gate |
+| `codeql.yml` | Push, pull request, Mondays 05:30 UTC | CodeQL |
+| `vendor-drift.yml` | Push to master or main; pull requests that touch `core/**`, the drift script or the workflow; Mondays 05:00 UTC | `core/` against its upstream pins |
 | `nightly.yml` | 03:00 UTC daily | Full test suite, board matrix, QEMU smoke, SBOM validation, lockfile check |
 | `weekly.yml` | Mondays 06:00 UTC | Superbuild |
-| `simulation-test.yml`, `eosim-sanity.yml` | Daily | Simulation checks |
-| `scorecard.yml` | Mondays | OSSF Scorecard |
-| `release.yml`, `sync-release-branch.yml` | Tags | Release |
-| `deploy-pages.yml`, `book-build.yml`, `video-build.yml` | Docs and media changes | Publishing |
+| `simulation-test.yml` | Push and pull request to master; 03:00 UTC daily | Simulation checks |
+| `eosim-sanity.yml` | Pull requests that touch `ebuild/cli/golden_path.py`, `ebuild/templates/**` or the workflow; 04:00 UTC daily | EoSim sanity checks |
+| `scorecard.yml` | Push to master or main; Mondays 06:00 UTC | OSSF Scorecard |
+| `release.yml`, `sync-release-branch.yml` | Version tags | Release |
+| `deploy-pages.yml`, `book-build.yml`, `video-build.yml` | Changes under `docs/site/`, `docs/book/` and `promo/`, tags and releases | Publishing |
+| `linked-issue.yml` | Pull request opened, edited, reopened or updated | Linked Issue Gate: the pull request must reference the issue it closes |
+| `auto-assign.yml` | Pull request opened from a branch of this repository | Assigns the pull request to its author |
 
 ## Writing documentation
 
