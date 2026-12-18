@@ -127,9 +127,12 @@ ebuild build
 
 ## Plugins
 
-ebuild loads plugins registered under the `ebuild.plugins` entry-point group at startup. A plugin subclasses the base in [`ebuild/plugins/base.py`](https://github.com/embeddedos-org/ebuild/blob/master/ebuild/plugins/base.py) and may implement:
+> [!NOTE]
+> The plugin API exists but is **not wired into the CLI yet**. `ebuild/plugins/__init__.py` has a loader (`discover_plugins()`, for the `ebuild.plugins` entry-point group) and `notify_*` helpers for each hook, but no command calls them. An installed plugin is never loaded and its hooks never run.
 
-| Hook | Called |
+A plugin subclasses the base in [`ebuild/plugins/base.py`](https://github.com/embeddedos-org/ebuild/blob/master/ebuild/plugins/base.py) and may implement these hooks:
+
+| Hook | Meant to be called |
 |---|---|
 | `on_pre_build(context)` | Before a build |
 | `on_post_build(context, result)` | After a build |
