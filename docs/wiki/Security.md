@@ -19,7 +19,7 @@ ebuild executes compilers, build systems and scripts on your machine. Keep these
 | External backends | CMake, Make, Meson, Cargo and Kbuild projects run their own scripts | Same as running those tools directly |
 | Package recipes | A recipe names a URL to download and a build system to run | Review recipes from outside the shipped set; keep the `sha256:` pin |
 | Project-local `recipes/` | Takes precedence over shipped recipes of the same name | Check what a repository's `recipes/` directory overrides |
-| Plugins | Any installed package can register under `ebuild.plugins` and is loaded at startup | Audit your Python environment |
+| Plugins | Any installed package can register under `ebuild.plugins`. The CLI does not load plugins yet, but the loader exists | Audit your Python environment before plugin loading is wired in |
 | `ebuild setup`, `repos set-url` | Clones and later builds whatever repository the URL points to | Use URLs you trust; pin a branch or tag |
 | `analyze --llm` | Sends the hardware description to Ollama or an OpenAI-compatible API | Leave `--llm` off for confidential designs unless the endpoint is yours |
 | `flash` | Writes to a connected device | Check `--target` and `--address` |
