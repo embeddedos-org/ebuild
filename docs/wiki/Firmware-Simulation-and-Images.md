@@ -47,7 +47,7 @@ ebuild sim --expect "consumer" --timeout 20
 > [!IMPORTANT]
 > The Cortex-M3 machine is a **stand-in, not a model of your board**. A passing run shows that kernel and application logic execute. It says nothing about the board's peripherals or timing.
 
-`sim` reports success only if the guest printed something, or the `--expect` regex matched. Without prerequisites it stops cleanly:
+With `--expect`, `sim` passes only when the regex appears in the guest's output; output alone is not enough. Without `--expect`, it passes when the guest printed something and did not exit with a non-zero status. Without prerequisites it stops cleanly:
 
 ```
 Error: no eos checkout found. Run `ebuild setup` (or set EBUILD_EOS_PATH to an eos checkout).

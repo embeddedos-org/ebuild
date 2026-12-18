@@ -21,7 +21,7 @@ ebuild is in active development at version 3.0.1, and maturity differs sharply b
 | Ninja generation, `compile_commands.json`, depfiles | **Solid** | End-to-end tests compile real C |
 | Dispatch to CMake, Make, Meson, Cargo, Kbuild | **Solid** | Unit tests |
 | Toolchain resolution | **Solid** | Fails closed on an unknown or missing cross compiler |
-| `ebuild test` | **Solid** | Fails when no tests ran; reports only counts the runner printed |
+| `ebuild test` | **Solid** | Fails when ctest, meson or cargo ran no tests; reports only counts the runner printed |
 | `ebuild doctor` | **Solid** | Text and JSON output |
 | Packages: `add`, `install`, `search`, `update-index` | **Solid** | 10 shipped recipes; SHA-256 pins |
 | Scaffolding: `init`, `new` | **Solid** | 6 templates |
