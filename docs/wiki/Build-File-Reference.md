@@ -44,8 +44,8 @@ toolchain:
 | `targets` | list | Target definitions. Optional when an external build system owns the targets |
 | `toolchain` | mapping | Compiler selection |
 | `packages` | list | Third-party dependencies, each with `name` and optional `version` |
-| `system` | mapping | System-image settings for `ebuild system`; kept separate from the backend |
-| `flash` | mapping | Defaults for `ebuild flash` |
+| `system` | mapping | Parsed and shape-checked only; `ebuild system` does not read it yet (use its `--format` and `--size` options) |
+| `flash` | mapping | Only `runner_args` (a list, or a string split shell-style) is read: extra arguments for the flash tool, used when none are given on the command line or in `EBUILD_FLASH_RUNNER_ARGS` |
 
 ## `targets[]`
 

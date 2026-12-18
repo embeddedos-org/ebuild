@@ -77,11 +77,11 @@ The RTOS paths are tested with a stubbed subprocess, so the command lines are ch
 ## Flash and monitor
 
 ```bash
-ebuild flash --tool openocd --target stm32f4 --address 0x08000000 --reset-after
+ebuild flash _build/my-app.bin --tool openocd --target stm32f4 --address 0x08000000 --reset-after
 ebuild monitor
 ```
 
-Supported tools: `openocd`, `pyocd`, `nrfjprog`, `esptool`, `stflash`. Defaults can live in the `flash:` section of `build.yaml`; `--no-runner-args` clears runner arguments from config and environment. A board recorded with `ebuild configure --board` is reused here.
+The image file is a required argument. Supported tools: `openocd`, `pyocd`, `nrfjprog`, `esptool`, `stflash`. `--tool`, `--target` and `--address` default to `openocd`, `stm32f4` and `0x08000000`; they are not read from `build.yaml`, and the board recorded by `ebuild configure --board` is not used here. Extra arguments for the flash tool come from, in order: extra arguments on the command line, `EBUILD_FLASH_RUNNER_ARGS`, then `runner_args:` in the `flash:` section of `build.yaml`. `--no-runner-args` ignores all three.
 
 ## Linux system images
 
@@ -89,7 +89,7 @@ Supported tools: `openocd`, `pyocd`, `nrfjprog`, `esptool`, `stflash`. Defaults 
 ebuild system --format ext4 --size 512
 ```
 
-Formats: `raw`, `qcow2`, `tar`, `ext4`, `squashfs`. The implementation in `ebuild/system/` covers the root filesystem, kernel and image assembly. It is unit-tested and not verified end to end. Settings come from the `system:` section of `build.yaml`.
+Formats: `raw`, `qcow2`, `tar` (default), `ext4`, `squashfs`; `--size` (MB, default 256) applies to `raw` and `ext4`. The command assembles a BusyBox root filesystem with hostname `eos` and packs it into the image. It does not build a kernel, although `ebuild/system/kernel.py` exists, and it does not read the `system:` section of `build.yaml`. It is unit-tested and not verified end to end.
 
 ## eFirmware packages
 
