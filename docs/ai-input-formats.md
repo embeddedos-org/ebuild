@@ -24,7 +24,7 @@ ebuild analyze "nRF52840 BLE sensor with I2C temperature and SPI flash, 1MB flas
 ### 2. YAML Hardware Description Files ✅
 
 ```bash
-ebuild analyze hardware/board/sample_iot_gateway.yaml
+ebuild analyze --file hardware/board/sample_iot_gateway.yaml
 ```
 
 Read as text + component database search. Works with any YAML format.
@@ -32,7 +32,7 @@ Read as text + component database search. Works with any YAML format.
 ### 3. KiCad Schematic Files ✅ (Full S-Expression Parsing)
 
 ```bash
-ebuild analyze my_design.kicad_sch
+ebuild analyze --file my_design.kicad_sch
 ```
 
 **What it does:**
@@ -69,7 +69,7 @@ backslashes, which is what KiCad itself emits.
 ### 4. Eagle / Autodesk Schematic Files ✅ (XML Parsing)
 
 ```bash
-ebuild analyze my_design.sch
+ebuild analyze --file my_design.sch
 ```
 
 **What it does:**
@@ -82,7 +82,7 @@ ebuild analyze my_design.sch
 ### 5. BOM (Bill of Materials) CSV ✅ (Component Database Lookup)
 
 ```bash
-ebuild analyze bom_export.csv
+ebuild analyze --file bom_export.csv
 ```
 
 **What it does:**
@@ -104,12 +104,13 @@ U6, SX1276, LoRa Module                   → SPI LoRa radio, vendor: Semtech
 ### 6. Auto-Format Detection ✅
 
 ```bash
-# The analyzer auto-detects format by file extension:
-ebuild analyze design.kicad_sch   # → KiCad parser
-ebuild analyze design.sch         # → Eagle XML or KiCad (auto-detected)
-ebuild analyze bom.csv            # → BOM parser + component DB
-ebuild analyze spec.yaml          # → Text + component DB
-ebuild analyze notes.txt          # → Text + component DB
+# With --file, the analyzer picks the parser by file extension.
+# A bare argument is always read as a text description, never as a path.
+ebuild analyze --file design.kicad_sch   # → KiCad parser
+ebuild analyze --file design.sch         # → Eagle XML or KiCad (auto-detected)
+ebuild analyze --file bom.csv            # → BOM parser + component DB
+ebuild analyze --file spec.yaml          # → Text + component DB
+ebuild analyze --file notes.txt          # → Text + component DB
 ```
 
 ### 7. LLM-Enhanced Analysis ✅ (Integrated — Optional)
@@ -264,10 +265,10 @@ To use ebuild AI analysis, customers should provide **one of**:
 | Input Format | How to Provide | Quality |
 |-------------|---------------|---------|
 | **Text description** | `ebuild analyze "STM32H7 with UART SPI CAN WiFi BLE"` | Good |
-| **YAML board file** | `ebuild analyze board.yaml` | Good |
-| **KiCad schematic** | `ebuild analyze design.kicad_sch` | Best |
-| **Eagle schematic** | `ebuild analyze design.sch` | Best |
-| **BOM CSV** | `ebuild analyze bom.csv` | Good (with component DB) |
-| **Any text file** | `ebuild analyze spec.txt` | Moderate |
+| **YAML board file** | `ebuild analyze --file board.yaml` | Good |
+| **KiCad schematic** | `ebuild analyze --file design.kicad_sch` | Best |
+| **Eagle schematic** | `ebuild analyze --file design.sch` | Best |
+| **BOM CSV** | `ebuild analyze --file bom.csv` | Good (with component DB) |
+| **Any text file** | `ebuild analyze --file spec.txt` | Moderate |
 
 For **Altium/OrCAD** users: export BOM as CSV first, then use the BOM input path.
