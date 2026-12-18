@@ -93,11 +93,16 @@ ebuild build
 
 ## Where recipes come from
 
-First match wins:
+Recipes are searched in this order:
 
 1. `recipes/` in your project
 2. Recipes shipped with ebuild (`ebuild/recipes/`)
 3. The cached remote index (`~/.ebuild/index/`), refreshed by `ebuild update-index`
+
+How the order applies depends on whether `build.yaml` pins a version:
+
+- **No version pinned:** the newest version from the first source that has the package. A project recipe therefore hides newer versions shipped with ebuild.
+- **Version pinned:** that exact version from whichever source has it. If two sources have the same version, the earlier one wins.
 
 ## Writing a recipe
 
@@ -127,7 +132,7 @@ dependencies: []
 | `configure_args` | Extra arguments for the configure step |
 | `dependencies` | Other packages this one needs |
 
-Put the file in your project's `recipes/` directory and it takes precedence over a shipped recipe of the same name.
+Put the file in your project's `recipes/` directory and it takes precedence over a shipped recipe of the same name and version, and over any shipped version when `build.yaml` does not pin one.
 
 ## Build profiles
 
