@@ -131,7 +131,7 @@ Put the file in your project's `recipes/` directory and it takes precedence over
 
 ## Build profiles
 
-`packages/profiles.py` supports composable build profiles (minimal, standard, full, custom). [`docs/guides/customization.md`](https://github.com/embeddedos-org/ebuild/blob/master/docs/guides/customization.md) shows the format.
+`packages/profiles.py` defines three built-in profiles (`minimal`, `standard`, `full`) and loads custom profiles from YAML files, with inheritance through `extends`. It is a library API only for now: no command option and no `build.yaml` key selects a profile, so it has no effect on `ebuild build` or `ebuild install`. [`docs/guides/customization.md`](https://github.com/embeddedos-org/ebuild/blob/master/docs/guides/customization.md) shows the format.
 
 ## What was and was not verified here
 
