@@ -30,8 +30,16 @@ From a single hardware description, the pipeline produces:
 |---|---|---|
 | `board.yaml` | Board definition (MCU, arch, peripherals) | eos build |
 | `boot.yaml` | Flash layout, boot policy, signing config | eboot build |
+| `build.yaml` | Starter ebuild project file (no targets yet) | ebuild |
 | `eos_product_config.h` | C header with `EOS_ENABLE_*` flags | eos compile |
 | `eboot_flash_layout.h` | C header with flash addresses/sizes | eboot compile |
+| `eboot_memory.ld` | Linker script fragment | eboot link |
+| `eboot_config.cmake` | CMake variables | eboot build |
+| `pack_image.sh` | Image packing script | eboot packaging |
+| `llm_prompt.txt` | Board description prompt for optional LLM refinement (`ebuild analyze` only) | you |
+
+`ebuild analyze` writes all nine files; `ebuild generate-board` writes the
+first eight (no `llm_prompt.txt`).
 
 ## Supported MCUs
 
@@ -308,10 +316,13 @@ nrfjprog --reset
 From a single text description, the pipeline generated:
 1. **board.yaml** — MCU, memory, and peripheral definitions
 2. **boot.yaml** — flash layout and boot policy
-3. **eos_product_config.h** — C header with enable flags (5 peripherals enabled, 16 disabled)
-4. **eboot_flash_layout.h** — C header with flash addresses for bootloader
+3. **build.yaml** — a starter ebuild project file
+4. **eos_product_config.h** — C header with one `EOS_ENABLE_*` flag per detected peripheral
+5. **eboot_flash_layout.h** — C header with flash addresses for the bootloader
+6. **eboot_memory.ld**, **eboot_config.cmake**, **pack_image.sh** — eBoot linker fragment, CMake variables and packing script
+7. **llm_prompt.txt** — a prompt for optional LLM refinement
 
-Total: **4 files** from **1 sentence of input**. No server, no API key.
+Total: **9 files** from **1 sentence of input**. No server, no API key.
 
 ---
 
