@@ -1,8 +1,10 @@
 # `ebuild quantize`: fail-closed design invariant
 
-**Status:** design invariant (2026-10-07), pre-implementation. This document
-records a property the `ebuild quantize` step MUST have before it ships; it
-constrains the implementation, it is not the implementation.
+**Status:** design invariant (2026-10-07). This document records a property
+the `ebuild quantize` step MUST have; it constrains the implementation, it is
+not the implementation. A command skeleton has since shipped; see
+[Current state](#current-state) for where it meets this document and where it
+does not yet.
 
 ## The invariant
 
@@ -44,3 +46,21 @@ reproduce that bug as a feature.
 - `--no-validate` is an **error, not a flag**. There is no supported way to
   turn validation off; a user who wants to skip it is asking for a different
   tool.
+
+## Current state
+
+The shipped `ebuild quantize` (`ebuild/cli/commands.py`) is a skeleton:
+
+- **Fail closed: met.** The command never writes a model. With any valid
+  arguments it prints the plan, warns "Backend kernels not yet implemented;
+  nothing was written." and exits 2. A model that is not `.onnx` or
+  `.tflite`, or `--target aie`, also exits 2. `--calibration` is a required
+  option and must name an existing path, so a run without it is rejected
+  before anything else happens.
+- **API shape: not met yet.** Validation is a boolean
+  `--validate/--no-validate` that defaults to **off**. `--no-validate` is
+  accepted, not an error, and there is no `--validate=<hash|smoke>` selector.
+  These must change before a backend that writes output is added; until then
+  no output exists to validate.
+
+User-facing usage is in [quantize.md](quantize.md).
