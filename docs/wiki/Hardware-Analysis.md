@@ -87,7 +87,7 @@ Notice what it did **not** do: "I2C temperature" produced an I²C bus, not a nam
 | KiCad schematic | `ebuild generate-board --from-kicad design.kicad_sch` | S-expression parser |
 | Eagle schematic | `ebuild generate-board --from-eagle design.sch` | XML parser |
 | BOM | `ebuild generate-board --from-bom parts.csv` | Component database lookup |
-| Product profile | add `--product ble-sensor` | Applies a profile's defaults |
+| Product profile | `--product ble-sensor` | Accepted by `generate-board` but not used yet: the output is the same with or without it |
 
 Choose the output directory with `--output-dir` (`analyze`) or `--output` (`generate-board`).
 
