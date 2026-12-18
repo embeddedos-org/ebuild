@@ -44,6 +44,22 @@ ebuild quantize --target esp32s3 --format {int8,bitnet-1.58} \
   closed per [quantize-fail-closed.md](quantize-fail-closed.md) -- it must
   never emit a zero-weight placeholder (the eNI#40 defect class).
 
+> [!NOTE]
+> The command that has shipped does not follow this proposal yet. Its
+> `--target` names an accelerator **backend**, not a chip:
+> `cmsis-nn`, `esp-nn` or `aie`. `--format` accepts only `int8` (the default)
+> and `int16`, and `--model` (an `.onnx` or `.tflite` file) is required.
+> `--format bitnet-1.58` and `--experimental` do not exist, so the command
+> above is rejected. The nearest valid command for an ESP32-S3 int8 build is
+>
+> ```
+> ebuild quantize --model model.tflite --target esp-nn --format int8 \
+>     --calibration <data> --output model.q.tflite
+> ```
+>
+> No backend kernels are implemented yet, so it prints its plan, writes
+> nothing and exits 2. See [quantize.md](quantize.md).
+
 ## Tensor-memory notes (MCU tier)
 
 The formats imply placement, and the build step should validate it:
