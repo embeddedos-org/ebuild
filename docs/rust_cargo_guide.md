@@ -27,6 +27,9 @@ rustup target add aarch64-unknown-linux-gnu    # ARM64 Linux
 cargo init my-firmware
 cd my-firmware
 
+# ebuild always reads build.yaml, and cargo init does not create one
+printf 'name: my-firmware\n' > build.yaml
+
 # Build with ebuild (auto-detects Cargo.toml)
 ebuild build
 
@@ -43,23 +46,37 @@ project:
 
 backend: cargo
 
-cargo:
-  release: true
-  target: thumbv7em-none-eabihf    # cross-compile for Cortex-M
-  features:
-    - hal-stm32h7
-    - rtos
+backend_config:
+  release: true                    # adds --release
+```
+
+ebuild runs `cargo build`, plus `--release` when `backend_config.release` is
+true. It passes nothing else to Cargo: there is no `cargo:` section in
+`build.yaml`, and the target triple and features are not read from it. Set
+them in Cargo's own files instead:
+
+```toml
+# .cargo/config.toml
+[build]
+target = "thumbv7em-none-eabihf"   # cross-compile for Cortex-M
+```
+
+```toml
+# Cargo.toml
+[features]
+default = ["hal-stm32h7", "rtos"]
 ```
 
 ## Cross-Compilation for Embedded
 
 ```bash
 # Build for ARM Cortex-M7 (STM32H7)
+# .cargo/config.toml: [build] target = "thumbv7em-none-eabihf"
 ebuild build --backend cargo
-# Equivalent to: cargo build --release --target thumbv7em-none-eabihf
+# Runs: cargo build --release   (Cargo picks the target from .cargo/config.toml)
 
 # Build for RISC-V 32
-# Set target in build.yaml: riscv32imc-unknown-none-elf
+# .cargo/config.toml: [build] target = "riscv32imc-unknown-none-elf"
 ebuild build --backend cargo
 ```
 
@@ -105,34 +122,40 @@ cargo build --release --target thumbv7em-none-eabihf
 arm-none-eabi-objcopy -O binary \
   target/thumbv7em-none-eabihf/release/my-firmware firmware.bin
 
-# Sign for eboot
-bash _generated/pack_image.sh firmware.bin signing_key.pem
+# Pack as an eBoot image. Use your board's slot A address, for example
+# EBOOT_SLOT_A_ADDR from _generated/eboot_flash_layout.h
+python core/eboot/tools/imgpack.py --input firmware.bin --output firmware.eimg \
+  --version 1.0.0 --load-addr <slot-A-address> --entry-addr <slot-A-address>
 
-# Flash to slot A
-python eboot/tools/uart_recovery.py --port /dev/ttyUSB0 firmware.signed.bin
+# Sign it (signs firmware.eimg in place)
+python core/eboot/tools/sign_image.py --image firmware.eimg --method ed25519 \
+  --key signing_key.pem
+
+# Upload to slot A over UART
+python core/eboot/tools/uart_recovery.py --port /dev/ttyUSB0 upload --slot A \
+  --image firmware.eimg
 ```
+
+The `pack_image.sh` that `ebuild analyze` and `ebuild generate-boot` write
+only adds an eBoot header and hash; it does not sign, even though it accepts
+a key argument.
 
 ## Cargo Backend API
 
-The `CargoBackend` class in `ebuild/build/backends/cargo_backend.py`:
+There is no separate Cargo backend class. Cargo is one of the external
+backends of `BackendDispatcher` in `ebuild/build/dispatch.py`:
 
 ```python
-from ebuild.build.backends.cargo_backend import CargoBackend
+from pathlib import Path
+from ebuild.build.dispatch import BackendDispatcher
 
-backend = CargoBackend(source_dir=Path("my-firmware"))
+dispatcher = BackendDispatcher(Path("my-firmware"), Path("_build"))
 
-# Build in release mode
-backend.build(release=True)
-
-# Cross-compile
-backend.build(release=True, target="thumbv7em-none-eabihf")
-
-# Build with specific features
-backend.build(release=True, features=["hal-stm32h7", "rtos"])
-
-# Run tests
-backend.test()
+# cargo build --release   (dry_run=True logs the command instead of running it)
+dispatcher.build(backend="cargo", config={"release": True})
 ```
+
+Run the tests with `ebuild test --runner cargo`, which runs `cargo test`.
 
 ## Supported Rust Targets
 
