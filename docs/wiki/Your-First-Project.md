@@ -150,7 +150,7 @@ ebuild test
 `ebuild test --filter thermo` runs only tests whose name contains the substring.
 
 > [!NOTE]
-> `ebuild test` treats a run that executed **no tests** as a failure. It reports the counts the runner printed and never infers a pass from a zero exit status alone.
+> Here the tests are the project's own `test` targets: each one is built and run, and it passes when it exits 0. A `--filter` that matches no test target is a failure. With an external runner, a ctest, meson or cargo run that executed **no tests** is a failure even when the runner exits 0, and only the counts the runner printed are reported.
 
 ## Edit a header, rebuild
 

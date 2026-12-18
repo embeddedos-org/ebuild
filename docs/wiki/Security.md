@@ -29,8 +29,8 @@ ebuild executes compilers, build systems and scripts on your machine. Keep these
 - **Checksums.** The fetcher verifies each source archive against the recipe's SHA-256 and refuses a mismatch.
 - **Lockfile.** Resolved package versions are recorded for reproducibility.
 - **No silent host fallback.** A cross configuration with an unknown or missing compiler fails; it does not produce a host binary.
-- **Honest test results.** `ebuild test` fails when no tests ran.
-- **Honest simulation results.** `ebuild sim` passes only when the guest produced output.
+- **Honest test results.** `ebuild test` fails when ctest, meson or cargo report that no tests ran, even with exit status 0.
+- **Honest simulation results.** `ebuild sim` passes only when the guest produced output and did not exit non-zero, or, with `--expect`, only when the expected text appeared.
 - **No fake artifacts.** `ebuild quantize` exits 2 and writes nothing until a backend exists.
 - **Vendor drift guard.** `core/` is checked against pinned upstream revisions.
 - **eCAD validation gate.** `HardwareGenerationGate` denies generation unless a pinned contract bundle verifies: full commit hashes only, no branches or tags, no dirty sources, no missing evidence, every required check passing. The CLI generators are not routed through it yet.

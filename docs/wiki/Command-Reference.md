@@ -114,7 +114,7 @@ See [EoS Integration](EoS-Integration).
 
 ## Exit behaviour worth knowing
 
-- `ebuild test` fails when no tests ran, even if the runner exited 0.
+- `ebuild test` fails when ctest, meson or cargo report that no tests ran, even if the runner exited 0, and when `--filter` matches none of the project's `test` targets. For `make test`, which has no standard summary, the runner's exit status decides.
 - `ebuild sim` succeeds only if the guest produced output, or `--expect` matched.
 - `ebuild quantize` exits 2 until a backend exists. It never writes a fake artifact.
 - Missing prerequisites produce a one-line error with the fix, not a traceback:
