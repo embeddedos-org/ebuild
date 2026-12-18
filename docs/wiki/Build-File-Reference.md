@@ -38,7 +38,7 @@ toolchain:
 | Key | Type | Meaning |
 |---|---|---|
 | `project` | mapping | `name` (required) and `version`. A flat form with `name` and `version` at the top level is also accepted |
-| `backend` | string | Which backend to use. Default `auto` detects it from the project directory |
+| `backend` | string | Which backend to use. Default `auto` detects it from the project directory, except that a `build.yaml` with `targets` always gets the Ninja backend unless `backend` is set explicitly |
 | `backend_config` | mapping | Options passed to the backend |
 | `cmake` | mapping | Shorthand: its contents are merged into `backend_config`, and `backend` becomes `cmake` if it was `auto` |
 | `targets` | list | Target definitions. Optional when an external build system owns the targets |
