@@ -52,7 +52,7 @@ Things it gets right:
 - **Header changes rebuild.** The compile rule passes `-MMD -MF` and declares the depfile, so Ninja learns which headers each object includes. `build.yaml` lists only sources.
 - **Archives are recreated.** A `static_library` is rebuilt by a small helper (`ebuild/build/recreate_archive.py`) so objects removed from the target cannot linger in the `.a`. This helper runs with the Python interpreter at build time.
 - **Ninja is found either way.** A `ninja` binary on `PATH` is preferred; `python -m ninja` is the fallback.
-- **Sizes are reported.** Each build ends with flash and RAM figures for the built artifact.
+- **Sizes are reported.** A Ninja-backend build with an `executable` target ends with flash and RAM figures for its first executable, when a `size` tool for the toolchain is found (`<target>-size` for a cross build; there is no host fallback). Builds through an external backend print no size report.
 
 ## Toolchains
 
@@ -114,12 +114,14 @@ brew install --cask gcc-arm-embedded
 | `aarch64-linux-gnu` | `rpi4`, `am64x` |
 | `xtensa-esp32-elf` | `esp32` |
 
-Record a board once and later commands use it:
+Record a board once:
 
 ```bash
 ebuild configure --board stm32f4
 ebuild build
 ```
+
+`configure --board` writes `system.board` into the project's `eos.yaml`, and exits 1 if there is no `eos.yaml` (run it in a project made by `ebuild new`). After that, `ebuild sim` uses the board as its default platform, and `ebuild build` shows it in the build summary and checks the size report against its flash and RAM capacity. The board does **not** pick a toolchain; set `toolchain.target` in `build.yaml` for that. `ebuild flash` and `ebuild firmware` do not read it.
 
 ## Parallelism
 
