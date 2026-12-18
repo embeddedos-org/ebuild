@@ -5,22 +5,24 @@
 The EoS AI module in ebuild analyzes hardware designs and generates all
 configs needed to build an embedded operating system (eos) and bootloader (eboot).
 
-**No server needed. No API key. No pip install. Just Python 3.9+.**
+**No server and no API key needed.** It runs locally with Python 3.8+ and
+PyYAML, both of which `pip install embeddedos-ebuild` (or `pip install -e .` in
+a checkout) already provides.
 
 ## Quick Start
 
 ```bash
-cd ebuild/
+# From a simple text prompt (a bare argument is read as a description)
+ebuild analyze "STM32H7 with UART SPI I2C CAN WiFi BLE 2MB flash"
 
-# From a simple text prompt
-python test_full_pipeline.py --text "STM32H7 with UART SPI I2C CAN WiFi BLE 2MB flash"
-
-# From a hardware design file
-python test_full_pipeline.py hardware/board/sample_iot_gateway.yaml
+# From a hardware design file (files need --file)
+ebuild analyze --file hardware/board/sample_iot_gateway.yaml
 
 # From any text/YAML/KiCad/BOM file
-python test_full_pipeline.py my_board_design.txt
+ebuild analyze --file my_board_design.txt
 ```
+
+Output goes to `_generated/` unless you pass `--output-dir`.
 
 ## What it generates
 
@@ -118,8 +120,7 @@ Hardware Design (text / YAML / KiCad / BOM)
 ### Step 1: Run the analyzer
 
 ```bash
-cd ebuild/
-python test_full_pipeline.py --text "nRF52840 BLE sensor with I2C temperature and SPI flash, 1MB flash, 256KB RAM"
+ebuild analyze "nRF52840 BLE sensor with I2C temperature and SPI flash, 1MB flash, 256KB RAM"
 ```
 
 ### Step 2: Generated `board.yaml`
