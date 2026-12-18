@@ -47,7 +47,7 @@ ebuild executes compilers, build systems and scripts on your machine. Keep these
 | Lockfile check | Nightly |
 | Vendor drift | `vendor-drift.yml` |
 | License metadata | SPDX headers; DCO sign-off on commits |
-| Pinned actions | Most workflow actions are pinned by commit SHA; a few (artifact upload and download, SBOM, PyPI publish) still use version tags |
+| Pinned actions | Most workflow actions are pinned by commit SHA. Ten references in four workflows still use version tags: `book-build.yml` (`actions/checkout@v4`, `actions/upload-artifact@v4`, `actions/download-artifact@v4`, `softprops/action-gh-release@v2`), `eosim-sanity.yml` (`actions/checkout@v4`, `actions/setup-python@v5`), `release.yml` (`anchore/sbom-action@v0`, `sigstore/cosign-installer@v3`, `pypa/gh-action-pypi-publish@release/v1`) and `auto-assign.yml` (`actions/github-script@v7`) |
 
 ## Standards the project references
 
