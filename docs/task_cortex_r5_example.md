@@ -1,5 +1,15 @@
 # Add Cortex-R5 Example Firmware Project
 
+> **Status: done.** This page is the original task description, kept for
+> history. The example lives at [`examples/cortex_r5_safety/`](../examples/cortex_r5_safety/)
+> and the template at `ebuild/templates/safety-critical/`
+> (`ebuild new my-app --template safety-critical --board tms570`). Paths in
+> this page are corrected to the current tree. The planned
+> `tests/test_cortex_r5_integration.py` was never added; the
+> `safety-critical` template is covered by `tests/unit/test_new_scaffold.py`,
+> and the test counts in "Acceptance criteria" are from when the task was
+> written.
+
 ## Summary
 
 Create a complete, buildable Cortex-R5 example firmware project that demonstrates
@@ -10,14 +20,14 @@ tooling.
 Today a developer can run `ebuild new my-app --template bare-metal --board tms570`
 and get a project scaffolded with the correct toolchain/arch/core, but the generated
 `main.c` uses generic GPIO/UART calls that don't showcase R5-specific capabilities.
-There is also no standalone example under `ebuild/examples/` for Cortex-R5, and no
+There is also no standalone example under `examples/` for Cortex-R5, and no
 matching `ebuild new` template that demonstrates safety-critical patterns.
 
 ---
 
 ## Deliverables
 
-### 1. Example project: `ebuild/examples/cortex_r5_safety/`
+### 1. Example project: `examples/cortex_r5_safety/`
 
 A self-contained example (like `hello_world` or `rtos_firmware`) that can be
 built with `ebuild build` or directly with CMake + the R5 cross-compiler.
@@ -88,7 +98,7 @@ Minimal startup code (~60 lines):
 - Build instructions (ebuild and CMake)
 - Flash instructions (CCS UniFlash / OpenOCD + XDS110)
 - Key differences from Cortex-M examples (no Thumb, no SysTick, no NVIC, DWD watchdog)
-- Memory map reference (link to `eboot/boards/cortex_r5/board_cortex_r5.h`)
+- Memory map reference (link to `core/eboot/boards/cortex_r5/board_cortex_r5.h`)
 
 ---
 
@@ -140,8 +150,7 @@ With `{{PROJECT_NAME}}` and `{{BOARD_NAME}}` placeholders.
 
 ### 3. Register the template in `ebuild/cli/commands.py`
 
-Add `"safety-critical"` to the `--template` choice list in the `new` command
-(line 946):
+Add `"safety-critical"` to the `--template` choice list in the `new` command:
 
 ```python
 type=click.Choice(["bare-metal", "ble-sensor", "rtos-app", "linux-app",
@@ -232,9 +241,9 @@ class TestCortexR5Example:
 
 ## References
 
-- Board port: `eboot/boards/cortex_r5/board_cortex_r5.c` (SCI, RTI, DWD register patterns)
-- Board header: `eboot/boards/cortex_r5/board_cortex_r5.h` (memory map, register bases)
-- Board YAML: `eos/boards/tms570.yaml` (core, features, peripherals)
-- Existing template pattern: `ebuild/templates/bare-metal/` (4-file structure)
-- Existing example pattern: `ebuild/examples/rtos_firmware/` (build.yaml with firmware section)
-- CLI board_map: `ebuild/cli/commands.py` line 1006 (tms570 already registered)
+- Board port: `core/eboot/boards/cortex_r5/board_cortex_r5.c` (SCI, RTI, DWD register patterns)
+- Board header: `core/eboot/boards/cortex_r5/board_cortex_r5.h` (memory map, register bases)
+- Board YAML: `core/eos/boards/tms570.yaml` (core, features, peripherals)
+- Existing template pattern: `ebuild/templates/bare-metal/` (5 files: README, build.yaml, eos.yaml, main.c and test_main.c templates)
+- Existing example pattern: `examples/rtos_firmware/` (build.yaml with firmware section)
+- CLI board_map: the `board_map` in the `new` command of `ebuild/cli/commands.py` (tms570 already registered)
