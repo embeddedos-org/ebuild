@@ -300,7 +300,10 @@ class EWeb(ttk.Frame):
 
             self.after(0, lambda: self._render_page(url, parser))
         except Exception as e:
-            self.after(0, lambda: self._render_error(url, str(e)))
+            # Python unbinds e when the except block ends, before Tk runs
+            # the callback, so pass the message in, not e itself.
+            error = str(e)
+            self.after(0, lambda: self._render_error(url, error))
 
     def _render_page(self, url, parser):
         self.content.config(state=tk.NORMAL)
@@ -409,7 +412,8 @@ class EWeb(ttk.Frame):
 
                 popup.after(0, render)
             except Exception as e:
-                popup.after(0, lambda: status.config(text=f"Error: {e}"))
+                error = str(e)
+                popup.after(0, lambda: status.config(text=f"Error: {error}"))
 
         threading.Thread(target=fetch, daemon=True).start()
 
