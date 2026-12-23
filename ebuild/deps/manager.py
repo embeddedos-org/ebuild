@@ -149,10 +149,7 @@ class DepsManager:
         Returns:
             The resolved local path of the repository.
         """
-        repo_cfg = self._config.setdefault("repos", {}).setdefault(
-            repo_name,
-            {},
-        )
+        repo_cfg = self._repo_cfg(repo_name)
 
         if url:
             repo_cfg["url"] = url
@@ -243,7 +240,7 @@ class DepsManager:
                     return path
 
         # 3. Config path override
-        repo_cfg = self._config.get("repos", {}).get(repo_name, {})
+        repo_cfg = self._repo_cfg_view(repo_name)
         config_path = repo_cfg.get("path")
 
         if config_path:
@@ -316,7 +313,7 @@ class DepsManager:
                 results[name] = "not cloned"
                 continue
 
-            repo_cfg = self._config.get("repos", {}).get(name, {})
+            repo_cfg = self._repo_cfg_view(name)
 
             if repo_cfg.get("path"):
                 results[name] = "linked (skipped)"
@@ -352,7 +349,7 @@ class DepsManager:
         entries: List[Dict[str, Any]] = []
 
         for name in KNOWN_REPOS:
-            repo_cfg = self._config.get("repos", {}).get(name, {})
+            repo_cfg = self._repo_cfg_view(name)
             cached = self.cache_dir / name
 
             info: Dict[str, Any] = {
@@ -396,26 +393,14 @@ class DepsManager:
                 f"Path does not exist: {path}"
             )
 
-        repo_cfg = self._config.setdefault(
-            "repos",
-            {},
-        ).setdefault(
-            repo_name,
-            {},
-        )
+        repo_cfg = self._repo_cfg(repo_name)
 
         repo_cfg["path"] = str(path)
         self.save_config()
 
     def unlink(self, repo_name: str) -> None:
         """Remove a local path override, reverting to cache."""
-        repo_cfg = self._config.get(
-            "repos",
-            {},
-        ).get(
-            repo_name,
-            {},
-        )
+        repo_cfg = self._repo_cfg_view(repo_name)
 
         repo_cfg.pop("path", None)
         self.save_config()
@@ -430,13 +415,7 @@ class DepsManager:
         url: str,
     ) -> None:
         """Change the git URL for a repository."""
-        repo_cfg = self._config.setdefault(
-            "repos",
-            {},
-        ).setdefault(
-            repo_name,
-            {},
-        )
+        repo_cfg = self._repo_cfg(repo_name)
 
         repo_cfg["url"] = url
         self.save_config()
@@ -447,13 +426,7 @@ class DepsManager:
         branch: str,
     ) -> None:
         """Change the branch/tag for a repository."""
-        repo_cfg = self._config.setdefault(
-            "repos",
-            {},
-        ).setdefault(
-            repo_name,
-            {},
-        )
+        repo_cfg = self._repo_cfg(repo_name)
 
         repo_cfg["branch"] = branch
         self.save_config()
@@ -461,6 +434,20 @@ class DepsManager:
     # ------------------------------------------------------------------
     # Private helpers
     # ------------------------------------------------------------------
+
+    def _repo_cfg(self, repo_name: str) -> Dict[str, Any]:
+        """Return the repo's config dict, creating it if missing."""
+        return self._config.setdefault("repos", {}).setdefault(
+            repo_name,
+            {},
+        )
+
+    def _repo_cfg_view(self, repo_name: str) -> Dict[str, Any]:
+        """Return the repo's config dict, or a new empty one if missing.
+
+        Unlike ``_repo_cfg`` this never adds keys to the config.
+        """
+        return self._config.get("repos", {}).get(repo_name, {})
 
     @staticmethod
     def _default_url(repo_name: str) -> str:
