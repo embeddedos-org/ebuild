@@ -412,6 +412,17 @@ def _resolve_eboot_board_dir(target, profile=None):
     return None
 
 
+def _profile_info(profile, arch, triplet, cpu, vendor, soc_fallback, cls):
+    """Build one TARGET_ARCH-shaped info dict for _info_from_profile.
+
+    ``soc`` is the profile's ``mcu_family``, or *soc_fallback* when that is
+    missing or empty.
+    """
+    return {"arch": arch, "triplet": triplet, "cpu": cpu, "vendor": vendor,
+            "soc": getattr(profile, "mcu_family", "") or soc_fallback,
+            "class": cls}
+
+
 def _info_from_profile(profile):
     """Derive a TARGET_ARCH-shaped info dict from a detected profile.
 
@@ -432,17 +443,14 @@ def _info_from_profile(profile):
     core = (getattr(profile, "core", None) or "").lower()
     vendor = getattr(profile, "vendor", "") or "Generic"
     if "cortex-m" in core or "cortex-r" in core:
-        return {"arch": "arm", "triplet": "arm-none-eabi",
-                "cpu": core or "cortex-m4", "vendor": vendor,
-                "soc": getattr(profile, "mcu_family", "") or "MCU", "class": "mcu"}
+        return _profile_info(profile, "arm", "arm-none-eabi",
+                             core or "cortex-m4", vendor, "MCU", "mcu")
     if arch in ("aarch64", "arm64"):
-        return {"arch": "aarch64", "triplet": "aarch64-linux-gnu",
-                "cpu": core or "cortex-a53", "vendor": vendor,
-                "soc": getattr(profile, "mcu_family", "") or "SBC", "class": "sbc"}
+        return _profile_info(profile, "aarch64", "aarch64-linux-gnu",
+                             core or "cortex-a53", vendor, "SBC", "sbc")
     if "cortex-a" in core or "arm11" in core:
-        return {"arch": "arm", "triplet": "arm-linux-gnueabihf",
-                "cpu": core or "cortex-a53", "vendor": vendor,
-                "soc": getattr(profile, "mcu_family", "") or "SBC", "class": "sbc"}
+        return _profile_info(profile, "arm", "arm-linux-gnueabihf",
+                             core or "cortex-a53", vendor, "SBC", "sbc")
     if arch == "arm":
         # Classic ARM (ARM7TDMI / ARM9 / StrongARM / XScale): no Cortex core
         # string. Class rule: ``class`` describes the EoS payload tier, not the
@@ -452,9 +460,8 @@ def _info_from_profile(profile):
         # (their eBoot ports are direct-boot), so they land on arm-none-eabi +
         # class: mcu, while Cortex-A application cores keep the hosted triplet
         # + class: sbc (Linux payload) their boards are built for.
-        return {"arch": "arm", "triplet": "arm-none-eabi",
-                "cpu": core or "arm7tdmi", "vendor": vendor,
-                "soc": getattr(profile, "mcu_family", "") or "MCU", "class": "mcu"}
+        return _profile_info(profile, "arm", "arm-none-eabi",
+                             core or "arm7tdmi", vendor, "MCU", "mcu")
     # riscv32 has no toolchain in the repo (only riscv64-* ship), so treat it
     # like xtensa/MIPS: return None and let the caller keep the honest x86_64
     # fallback rather than inventing a 64-bit toolchain for 32-bit silicon.
@@ -463,9 +470,8 @@ def _info_from_profile(profile):
     if arch.startswith("riscv32") or "rv32" in core:
         return None
     if "riscv" in arch:
-        return {"arch": "riscv64", "triplet": "riscv64-linux-gnu",
-                "cpu": core or "rv64gc", "vendor": vendor,
-                "soc": getattr(profile, "mcu_family", "") or "RISC-V", "class": "sbc"}
+        return _profile_info(profile, "riscv64", "riscv64-linux-gnu",
+                             core or "rv64gc", vendor, "RISC-V", "sbc")
     return None
 
 
