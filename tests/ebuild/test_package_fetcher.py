@@ -455,6 +455,25 @@ def test_download_passes_the_configured_timeout(tmp_path, monkeypatch):
     assert seen["timeout"] == 7
 
 
+def test_download_sends_the_package_manager_user_agent(tmp_path, monkeypatch):
+    """Archive downloads identify themselves with the ebuild User-Agent."""
+    seen = {}
+
+    def _urlopen(request, timeout=None):
+        seen["user_agent"] = request.get_header("User-agent")
+        return io.BytesIO(b"")
+
+    monkeypatch.setattr(
+        "ebuild.packages.fetcher.urllib.request.urlopen", _urlopen
+    )
+    fetcher = PackageFetcher(tmp_path / "dl")
+    recipe = make_recipe("littlefs", checksum="sha256:" + "0" * 64)
+    with pytest.raises(FetchError):
+        fetcher.fetch(recipe, tmp_path / "src")
+
+    assert seen["user_agent"] == "ebuild-package-manager/3.0"
+
+
 def test_default_fetcher_gets_the_default_timeout(tmp_path, fake_download):
     """A fetcher constructed with no explicit timeout still times out."""
     from ebuild.packages.fetcher import DEFAULT_DOWNLOAD_TIMEOUT_SECONDS

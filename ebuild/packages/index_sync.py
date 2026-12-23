@@ -36,6 +36,9 @@ MAX_INDEX_SIZE_BYTES = 10 * 1024 * 1024
 # Network timeout in seconds
 DEFAULT_NETWORK_TIMEOUT_SECONDS = 10
 
+# User-Agent sent with index and package archive downloads
+USER_AGENT = "ebuild-package-manager/3.0"
+
 # Cache TTL in seconds (24 hours) for freshness check
 CACHE_TTL_SECONDS = 86400
 
@@ -215,7 +218,7 @@ class IndexSyncManager:
         try:
             req = urllib.request.Request(
                 target_url,
-                headers={"User-Agent": "ebuild-package-manager/3.0"},
+                headers={"User-Agent": USER_AGENT},
             )
             with urllib.request.urlopen(req, timeout=timeout) as response:
                 content_length = response.headers.get("Content-Length")
