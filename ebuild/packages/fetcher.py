@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Optional
 
 from ebuild.hashing import sha256_file
-from ebuild.packages.index_sync import is_offline
+from ebuild.packages.index_sync import USER_AGENT, is_offline
 from ebuild.packages.recipe import PackageRecipe
 
 # Seconds a download may stall before it is abandoned. urlretrieve() carried
@@ -144,7 +144,7 @@ class PackageFetcher:
             try:
                 request = urllib.request.Request(
                     recipe.url,
-                    headers={"User-Agent": "ebuild-package-manager/3.0"},
+                    headers={"User-Agent": USER_AGENT},
                 )
                 with urllib.request.urlopen(
                     request, timeout=self.timeout
