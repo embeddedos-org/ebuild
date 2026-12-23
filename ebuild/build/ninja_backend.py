@@ -15,7 +15,7 @@ import sys
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 from ebuild.build.layout import executable_output_path
 from ebuild.core.config import ConfigError
@@ -35,6 +35,20 @@ class PackagePaths:
 _PIC_FLAGS = {"-fPIC", "-fpic", "-fno-pic", "-fno-PIC"}
 _PIE_FLAGS = {"-fPIE", "-fpie", "-fno-pie", "-fno-PIE"}
 _POSITION_INDEPENDENCE_FLAGS = _PIC_FLAGS | _PIE_FLAGS
+
+
+def _link_variable_lines(ldflags: List[str], libs: List[str]) -> List[str]:
+    """Return the ``ldflags``/``libs`` variable lines for a link edge.
+
+    Each line is emitted only when its list is non-empty, so a link edge with
+    nothing to add carries no empty variable assignments.
+    """
+    lines = []
+    if ldflags:
+        lines.append(f"  ldflags = {' '.join(ldflags)}")
+    if libs:
+        lines.append(f"  libs = {' '.join(libs)}")
+    return lines
 
 
 def _shared_flag() -> str:
@@ -113,6 +127,28 @@ class NinjaBackend:
         if sysroot:
             ldflags.append(f"--sysroot={sysroot}")
         return ldflags
+
+    def _target_link_flags(
+        self, target, toolchain_ldflags: List[str]
+    ) -> Tuple[List[str], List[str]]:
+        """Return ``(ldflags, libs)`` for linking ``target``.
+
+        ldflags are the toolchain ldflags, then the target's own, then one
+        ``-L`` per package library directory; libs is one ``-l`` per package
+        library. Packages are taken in ``target.uses`` order and names with no
+        resolved paths are skipped. Executables, tests and shared libraries
+        all link this way. ``toolchain_ldflags`` is never mutated.
+        """
+        ldflags = toolchain_ldflags + list(target.ldflags)
+        libs = []
+        for pkg_name in target.uses:
+            pkg = self.package_paths.get(pkg_name)
+            if pkg:
+                for lib_dir in pkg.lib_dirs:
+                    ldflags.append(f"-L{lib_dir}")
+                for lib in pkg.libraries:
+                    libs.append(f"-l{lib}")
+        return ldflags, libs
 
     def _resolve_target_cflags(self, target) -> List[str]:
         """Resolve all cflags for a target (toolchain + target + packages).
@@ -295,16 +331,8 @@ class NinjaBackend:
                 lines.append("")
 
             if target.target_type in ("executable", "test"):
-                ldflags = toolchain_ldflags + list(target.ldflags)
-                libs = []
+                ldflags, libs = self._target_link_flags(target, toolchain_ldflags)
                 dep_archives = []
-                for pkg_name in target.uses:
-                    pkg = self.package_paths.get(pkg_name)
-                    if pkg:
-                        for lib_dir in pkg.lib_dirs:
-                            ldflags.append(f"-L{lib_dir}")
-                        for lib in pkg.libraries:
-                            libs.append(f"-l{lib}")
 
                 # Add internal library dependencies (static_library targets)
                 for dep_name in target.depends:
@@ -320,10 +348,7 @@ class NinjaBackend:
                 lines.append(
                     f"build {out}: link " f"{' '.join(link_inputs)}"
                 )
-                if ldflags:
-                    lines.append(f"  ldflags = {' '.join(ldflags)}")
-                if libs:
-                    lines.append(f"  libs = {' '.join(libs)}")
+                lines.extend(_link_variable_lines(ldflags, libs))
             elif target.target_type in ("static_library", "shared_library"):
                 if target.target_type == "static_library":
                     ext = ".a"
@@ -342,21 +367,10 @@ class NinjaBackend:
                     # get, which the rule preamble alone does not supply. The
                     # "build a shared object" flag itself lives in the
                     # link_shared rule, so it must not be repeated here.
-                    ldflags = toolchain_ldflags + list(target.ldflags)
-                    libs = []
-                    for pkg_name in target.uses:
-                        pkg = self.package_paths.get(pkg_name)
-                        if pkg:
-                            for lib_dir in pkg.lib_dirs:
-                                ldflags.append(f"-L{lib_dir}")
-                            for lib in pkg.libraries:
-                                libs.append(f"-l{lib}")
+                    ldflags, libs = self._target_link_flags(target, toolchain_ldflags)
 
                     lines.append(f"build {out}: link_shared " f"{' '.join(obj_files)}")
-                    if ldflags:
-                        lines.append(f"  ldflags = {' '.join(ldflags)}")
-                    if libs:
-                        lines.append(f"  libs = {' '.join(libs)}")
+                    lines.extend(_link_variable_lines(ldflags, libs))
 
             lines.append("")
 
