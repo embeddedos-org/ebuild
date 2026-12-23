@@ -19,6 +19,21 @@ class KernelError(Exception):
     """Raised when kernel build fails."""
 
 
+def _kernel_env(arch: str, cross_compile: str) -> dict:
+    """Return the make variables that select the target architecture."""
+    env = {"ARCH": arch}
+    if cross_compile:
+        env["CROSS_COMPILE"] = cross_compile
+    return env
+
+
+def _run_make(cmd: List[str], env: dict, what: str) -> None:
+    """Run *cmd* on top of the host environment; raise KernelError on failure."""
+    result = subprocess.run(cmd, capture_output=True, env={**dict(os.environ), **env})
+    if result.returncode != 0:
+        raise KernelError(f"{what} failed: {result.stderr.decode()}")
+
+
 class KernelBuilder:
     """Orchestrates Linux kernel builds."""
 
@@ -35,14 +50,10 @@ class KernelBuilder:
         cross_compile: str = "",
     ) -> None:
         """Run kernel configuration (make defconfig)."""
-        env = {"ARCH": arch}
-        if cross_compile:
-            env["CROSS_COMPILE"] = cross_compile
+        env = _kernel_env(arch, cross_compile)
 
         cmd = ["make", "-C", str(source_dir), f"O={self.kernel_dir}", defconfig]
-        result = subprocess.run(cmd, capture_output=True, env={**dict(os.environ), **env})
-        if result.returncode != 0:
-            raise KernelError(f"Kernel configure failed: {result.stderr.decode()}")
+        _run_make(cmd, env, "Kernel configure")
 
     def build(
         self,
@@ -56,9 +67,7 @@ class KernelBuilder:
         if targets is None:
             targets = ["Image"]
 
-        env = {"ARCH": arch}
-        if cross_compile:
-            env["CROSS_COMPILE"] = cross_compile
+        env = _kernel_env(arch, cross_compile)
 
         cmd = [
             "make", "-C", str(source_dir),
@@ -66,9 +75,7 @@ class KernelBuilder:
             f"-j{jobs}",
         ] + targets
 
-        result = subprocess.run(cmd, capture_output=True, env={**dict(os.environ), **env})
-        if result.returncode != 0:
-            raise KernelError(f"Kernel build failed: {result.stderr.decode()}")
+        _run_make(cmd, env, "Kernel build")
 
         return self.kernel_dir
 
@@ -81,9 +88,7 @@ class KernelBuilder:
         jobs: int = 4,
     ) -> None:
         """Build and install kernel modules."""
-        env = {"ARCH": arch}
-        if cross_compile:
-            env["CROSS_COMPILE"] = cross_compile
+        env = _kernel_env(arch, cross_compile)
 
         cmd = [
             "make", "-C", str(source_dir),
@@ -91,9 +96,7 @@ class KernelBuilder:
             f"-j{jobs}",
             "modules",
         ]
-        result = subprocess.run(cmd, capture_output=True, env={**dict(os.environ), **env})
-        if result.returncode != 0:
-            raise KernelError(f"Module build failed: {result.stderr.decode()}")
+        _run_make(cmd, env, "Module build")
 
         cmd = [
             "make", "-C", str(source_dir),
@@ -101,9 +104,7 @@ class KernelBuilder:
             f"INSTALL_MOD_PATH={install_dir}",
             "modules_install",
         ]
-        result = subprocess.run(cmd, capture_output=True, env={**dict(os.environ), **env})
-        if result.returncode != 0:
-            raise KernelError(f"Module install failed: {result.stderr.decode()}")
+        _run_make(cmd, env, "Module install")
 
     def get_image_path(self, arch: str = "arm64") -> Path:
         """Get path to the built kernel image."""
