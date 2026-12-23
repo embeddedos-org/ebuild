@@ -562,32 +562,16 @@ class DepsManager:
     @staticmethod
     def _git_current_branch(repo_dir: Path) -> str:
         """Return the current git branch name."""
-        try:
-            result = subprocess.run(
-                [
-                    "git",
-                    "-C",
-                    str(repo_dir),
-                    "rev-parse",
-                    "--abbrev-ref",
-                    "HEAD",
-                ],
-                capture_output=True,
-                text=True,
-                check=True,
-            )
-
-            return result.stdout.strip()
-
-        except (
-            subprocess.CalledProcessError,
-            FileNotFoundError,
-        ):
-            return "(unknown)"
+        return DepsManager._git_rev_parse(repo_dir, "--abbrev-ref")
 
     @staticmethod
     def _git_head_commit(repo_dir: Path) -> str:
         """Return the abbreviated current git commit."""
+        return DepsManager._git_rev_parse(repo_dir, "--short")
+
+    @staticmethod
+    def _git_rev_parse(repo_dir: Path, flag: str) -> str:
+        """Return ``git rev-parse <flag> HEAD``, or "(unknown)" on failure."""
         try:
             result = subprocess.run(
                 [
@@ -595,7 +579,7 @@ class DepsManager:
                     "-C",
                     str(repo_dir),
                     "rev-parse",
-                    "--short",
+                    flag,
                     "HEAD",
                 ],
                 capture_output=True,
