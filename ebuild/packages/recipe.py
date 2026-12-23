@@ -138,6 +138,24 @@ class PackageRecipe:
         return data
 
 
+def _field_or_fallback(
+    raw: Dict[str, Any],
+    field_name: str,
+    fallback_field: Optional[str],
+    missing: Any,
+) -> Any:
+    """Return ``raw[field_name]``, else ``raw[fallback_field]``, else ``missing``.
+
+    A key that is present wins even when its value is null, so a preferred
+    field set to null is not replaced by the fallback field.
+    """
+    if field_name in raw:
+        return raw[field_name]
+    if fallback_field is not None and fallback_field in raw:
+        return raw[fallback_field]
+    return missing
+
+
 def _parse_string_list(
     raw: Dict[str, Any],
     field_name: str,
@@ -157,12 +175,7 @@ def _parse_string_list(
     Raises:
         RecipeError: If the field is not a list or contains non-string items.
     """
-    if field_name in raw:
-        value = raw[field_name]
-    elif fallback_field is not None and fallback_field in raw:
-        value = raw[fallback_field]
-    else:
-        value = []
+    value = _field_or_fallback(raw, field_name, fallback_field, [])
 
     if not isinstance(value, list):
         raise RecipeError(f"'{field_name}' must be a list.")
@@ -190,12 +203,7 @@ def _parse_string(
     Raises:
         RecipeError: If the field holds a value that is not a string.
     """
-    if field_name in raw:
-        value = raw[field_name]
-    elif fallback_field is not None and fallback_field in raw:
-        value = raw[fallback_field]
-    else:
-        value = None
+    value = _field_or_fallback(raw, field_name, fallback_field, None)
 
     if value is None:
         return default
