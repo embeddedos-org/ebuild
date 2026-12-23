@@ -129,22 +129,15 @@ class PackageRegistry:
         """
         count = 0
         for rank, search_path in enumerate(self._search_paths):
-            for recipe_file in sorted(search_path.glob("*.yaml")):
-                try:
-                    recipe = load_recipe(recipe_file)
-                    self._register(recipe, rank=rank)
-                    count += 1
-                except (RecipeError, OSError) as e:
-                    logger.warning("Skipping recipe %s: %s", recipe_file, e)
-                    continue
-            for recipe_file in sorted(search_path.glob("*.yml")):
-                try:
-                    recipe = load_recipe(recipe_file)
-                    self._register(recipe, rank=rank)
-                    count += 1
-                except (RecipeError, OSError) as e:
-                    logger.warning("Skipping recipe %s: %s", recipe_file, e)
-                    continue
+            for pattern in ("*.yaml", "*.yml"):
+                for recipe_file in sorted(search_path.glob(pattern)):
+                    try:
+                        recipe = load_recipe(recipe_file)
+                        self._register(recipe, rank=rank)
+                        count += 1
+                    except (RecipeError, OSError) as e:
+                        logger.warning("Skipping recipe %s: %s", recipe_file, e)
+                        continue
         return count
 
     def _register(self, recipe: PackageRecipe, rank: int = 0) -> None:
