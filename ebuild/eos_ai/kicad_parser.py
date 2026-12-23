@@ -288,6 +288,10 @@ def _get_property(node: List, name: str) -> str:
     return ""
 
 
+# Schematic node tags that name a net at their position.
+_LABEL_TAGS = ("label", "global_label", "hierarchical_label")
+
+
 def _get_at(node: List) -> Tuple[float, float]:
     """Extract (x, y) position from an 'at' node."""
     at = _find_node(node, "at")
@@ -406,8 +410,8 @@ class KiCadParser:
             for pin_node in _find_nodes(item, "pin"):
                 if len(pin_node) >= 3:
                     pin = KiCadPin(
-                        number=str(pin_node[1]) if len(pin_node) > 1 else "",
-                        name=str(pin_node[2]) if len(pin_node) > 2 else "",
+                        number=str(pin_node[1]),
+                        name=str(pin_node[2]),
                         position=_get_at(pin_node),
                     )
                     comp.pins.append(pin)
@@ -433,28 +437,20 @@ class KiCadParser:
     def _extract_nets(self, tree: List, result: KiCadParseResult) -> None:
         """Extract net labels and global labels to build connectivity."""
         net_map: Dict[str, KiCadNet] = {}
+        label_positions: List[Tuple[str, Tuple[float, float]]] = []
 
-        # Find net labels (local)
+        # Find net labels (local, global, hierarchical) and where they sit
         for item in tree:
             if not isinstance(item, list):
                 continue
-            if item[0] in ("label", "global_label", "hierarchical_label"):
-                if len(item) >= 2:
-                    net_name = str(item[1])
-                    if net_name not in net_map:
-                        net_map[net_name] = KiCadNet(name=net_name)
+            if item[0] in _LABEL_TAGS and len(item) >= 2:
+                net_name = str(item[1])
+                if net_name not in net_map:
+                    net_map[net_name] = KiCadNet(name=net_name)
+                if net_name:
+                    label_positions.append((net_name, _get_at(item)))
 
         # Match labels to nearby component pins by position proximity
-        label_positions: List[Tuple[str, Tuple[float, float]]] = []
-        for item in tree:
-            if not isinstance(item, list):
-                continue
-            if item[0] in ("label", "global_label", "hierarchical_label"):
-                name = str(item[1]) if len(item) >= 2 else ""
-                pos = _get_at(item)
-                if name:
-                    label_positions.append((name, pos))
-
         # For each component pin, check if any label is at the same position
         for comp in result.components:
             for pin in comp.pins:
