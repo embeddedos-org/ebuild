@@ -20,7 +20,6 @@ from typing import Optional
 from ebuild.cli.logger import Logger
 
 IS_WINDOWS = sys.platform == "win32"
-IS_MACOS = sys.platform == "darwin"
 
 
 #: Directories in a Linux rootfs whose contents must be executable. A rootfs
@@ -35,6 +34,18 @@ _TARGET_EXEC_DIRS = frozenset({
 #: Files in a Linux rootfs only root may read: they hold password hashes.
 #: Synthesising 0644 for them on Windows shipped /etc/shadow world-readable.
 _TARGET_PRIVATE_FILES = frozenset({"etc/shadow", "etc/gshadow"})
+
+
+def _write_sparse(output: Path, size_mb: int) -> None:
+    """Create *output* as a *size_mb* MiB file by seeking past the end."""
+    with open(str(output), "wb") as f:
+        f.seek(size_mb * 1024 * 1024 - 1)
+        f.write(b"\0")
+
+
+def _stderr_text(stderr: bytes) -> str:
+    """Decode a tool's stderr for an error message, tolerating non-UTF-8."""
+    return stderr.decode(errors="replace").strip()
 
 
 def _private_archive_paths(rootfs_dir: Path) -> frozenset[str]:
@@ -207,9 +218,7 @@ class ImageBuilder:
                 )
             except (subprocess.CalledProcessError, FileNotFoundError):
                 # Python fallback — works everywhere
-                with open(str(output), "wb") as f:
-                    f.seek(size_mb * 1024 * 1024 - 1)
-                    f.write(b"\0")
+                _write_sparse(output, size_mb)
         else:
             # Unix: try dd, fall back to Python
             try:
@@ -219,9 +228,7 @@ class ImageBuilder:
                     capture_output=True, check=True,
                 )
             except (subprocess.CalledProcessError, FileNotFoundError):
-                with open(str(output), "wb") as f:
-                    f.seek(size_mb * 1024 * 1024 - 1)
-                    f.write(b"\0")
+                _write_sparse(output, size_mb)
 
     def _create_raw(
         self,
@@ -260,7 +267,7 @@ class ImageBuilder:
         result = subprocess.run(cmd, capture_output=True)
         if result.returncode != 0:
             raise ImageError(
-                f"qemu-img failed: {result.stderr.decode(errors='replace').strip()}"
+                f"qemu-img failed: {_stderr_text(result.stderr)}"
             )
 
         return output
@@ -288,7 +295,7 @@ class ImageBuilder:
                 # ext4 image; do not leave it where it looks like one.
                 output.unlink(missing_ok=True)
                 raise ImageError(
-                    f"mkfs.ext4 failed: {result.stderr.decode(errors='replace').strip()}"
+                    f"mkfs.ext4 failed: {_stderr_text(result.stderr)}"
                 )
         else:
             raise ImageError(
@@ -322,7 +329,7 @@ class ImageBuilder:
         result = subprocess.run(cmd, capture_output=True)
         if result.returncode != 0:
             raise ImageError(
-                f"mksquashfs failed: {result.stderr.decode(errors='replace').strip()}"
+                f"mksquashfs failed: {_stderr_text(result.stderr)}"
             )
 
         return output
