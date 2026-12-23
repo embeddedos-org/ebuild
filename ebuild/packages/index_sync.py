@@ -95,6 +95,14 @@ def sanitize_package_name(name: str) -> str:
     return cleaned
 
 
+def _atomic_write_text(path: Path, text: str) -> None:
+    """Write text to a sibling ``.tmp`` file, then move it over ``path``."""
+    temp_path = path.with_suffix(".tmp")
+    with open(temp_path, "w", encoding="utf-8") as f:
+        f.write(text)
+    temp_path.replace(path)
+
+
 class IndexSyncManager:
     """Coordinates remote index fetching, integrity validation, and local caching."""
 
@@ -285,13 +293,7 @@ class IndexSyncManager:
             )
             msg = f"Remote package index contained no usable entries; keeping {cached_count} cached recipes"
             logger.warning(msg)
-            cached_meta_sha = None
-            if self.meta_json.is_file():
-                try:
-                    with open(self.meta_json, "r", encoding="utf-8") as mf:
-                        cached_meta_sha = json.load(mf).get("sha256")
-                except Exception:
-                    pass
+            cached_meta_sha = cached_meta.get("sha256")
             cached_entries = self.load_cached_entries()
             return SyncResult(
                 package_count=len(cached_entries),
@@ -302,18 +304,12 @@ class IndexSyncManager:
             )
 
         # Write cached packages.json atomically with sanitized entries only
-        temp_json = self.packages_json.with_suffix(".tmp")
-        with open(temp_json, "w", encoding="utf-8") as f:
-            json.dump(valid_entries, f, indent=2)
-        temp_json.replace(self.packages_json)
+        _atomic_write_text(self.packages_json, json.dumps(valid_entries, indent=2))
 
         # 5. Record SHA-256 digest of the downloaded index for integrity visibility
         index_sha256 = hashlib.sha256(raw_bytes).hexdigest()
         sha_file = self.packages_json.with_name(self.packages_json.name + ".sha256")
-        temp_sha = sha_file.with_suffix(".tmp")
-        with open(temp_sha, "w", encoding="utf-8") as sf:
-            sf.write(f"{index_sha256}  packages.json\n")
-        temp_sha.replace(sha_file)
+        _atomic_write_text(sha_file, f"{index_sha256}  packages.json\n")
 
         # Write index metadata (origin URL, digest, sync time)
         meta_data = {
@@ -321,10 +317,7 @@ class IndexSyncManager:
             "sha256": index_sha256,
             "synced_at": time.time(),
         }
-        temp_meta = self.meta_json.with_suffix(".tmp")
-        with open(temp_meta, "w", encoding="utf-8") as mf:
-            json.dump(meta_data, mf, indent=2)
-        temp_meta.replace(self.meta_json)
+        _atomic_write_text(self.meta_json, json.dumps(meta_data, indent=2))
 
         logger.info("Remote index SHA-256 digest: %s", index_sha256)
 

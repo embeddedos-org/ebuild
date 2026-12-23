@@ -587,3 +587,33 @@ def test_changelog_trailing_newline():
     content = changelog_path.read_bytes()
     assert content.endswith(b"\n")
 
+
+
+@pytest.mark.parametrize(
+    "meta_text, expected_sha",
+    [
+        (json.dumps({"url": "https://other.example/i.json", "sha256": "abc"}), "abc"),
+        ("[]", None),
+        ("not json", None),
+        (None, None),
+    ],
+    ids=["dict", "list", "invalid", "missing"],
+)
+def test_index_sync_empty_index_reports_cached_meta_sha(tmp_path, meta_text, expected_sha):
+    """An index with no usable entries reports the sha256 recorded in index-meta.json."""
+    mgr = IndexSyncManager(index_dir=tmp_path)
+    mgr.ensure_directories()
+    if meta_text is not None:
+        mgr.meta_json.write_text(meta_text, encoding="utf-8")
+
+    raw_json = json.dumps([]).encode("utf-8")
+    mock_resp = MagicMock()
+    mock_resp.read.return_value = raw_json
+    mock_resp.headers = {}
+    mock_resp.__enter__.return_value = mock_resp
+
+    with patch("urllib.request.urlopen", return_value=mock_resp):
+        res = mgr.sync(url="https://example.com/index.json", force=True)
+
+    assert res.is_fallback is True
+    assert res.sha256 == expected_sha
