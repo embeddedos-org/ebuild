@@ -76,17 +76,20 @@ Output:
 
 ```
 eos
-  URL:    https://github.com/spatchava/eos.git
-  Branch: main
+  URL:    https://github.com/embeddedos-org/eos.git
+  Branch: master
   Cached: /home/user/.ebuild/repos/eos
-  Git:    main @ a1b2c3d
+  Git:    master @ a1b2c3d
 
 eboot
-  URL:    https://github.com/spatchava/eboot.git
-  Branch: main
+  URL:    https://github.com/embeddedos-org/eBoot.git
+  Branch: master
   Cached: /home/user/.ebuild/repos/eboot
-  Git:    main @ e4f5g6h
+  Git:    master @ e4f5g6h
 ```
+
+A repo set with `ebuild repos link` also shows a `Linked:` line, and a repo
+that has not been cloned shows `Cached: no`.
 
 ### Update repos (git pull)
 
@@ -178,20 +181,30 @@ cmake -B build -DEBOOT_SOURCE_DIR=/path/to/eboot
 
 ## Configuration File
 
-`~/.ebuild/config.yaml` stores persistent settings:
+`~/.ebuild/config.yaml` stores persistent settings. Any ebuild command that
+uses the repo cache creates it with these defaults the first time it runs:
 
 ```yaml
 repos:
   eos:
-    url: "https://github.com/spatchava/eos.git"
-    branch: "main"
+    url: "https://github.com/embeddedos-org/eos.git"
+    branch: "master"
     path: null          # null = use cache, or absolute path to local repo
   eboot:
-    url: "https://github.com/spatchava/eboot.git"
-    branch: "main"
+    url: "https://github.com/embeddedos-org/eBoot.git"
+    branch: "master"
     path: null
-cache_dir: "~/.ebuild/repos"
+  efirmware:            # eFirmware (efwtool) for `ebuild package`
+    url: "https://github.com/embeddedos-org/eFirmware.git"
+    branch: "master"
+    path: null
+cache_dir: "~/.ebuild/repos"   # written as the absolute path; ~ is also accepted
 ```
+
+`ebuild setup`, `ebuild repos status` and `ebuild repos update` cover only
+`eos` and `eboot`. Nothing
+clones the `efirmware` entry: `ebuild package` uses `efwtool` from `PATH`,
+or builds it from a checkout you place at `~/.ebuild/repos/efirmware`.
 
 Edit this file directly or use `ebuild repos set-url` / `ebuild repos set-branch` / `ebuild repos link`.
 
