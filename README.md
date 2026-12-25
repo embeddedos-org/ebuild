@@ -71,7 +71,8 @@ Observed in the source tree:
   or Eagle schematic, or BOM CSV and generates `board.yaml`, `boot.yaml`,
   `build.yaml`, and `eos_product_config.h` (`ebuild/eos_ai/`).
 - **Layers & recipes** — EoS component trees under `layers/` (added to the
-  top-level CMake build) and package recipes under `ebuild/recipes/`.
+  top-level CMake build only when their `EOS_WITH_*` option is turned on) and
+  package recipes under `ebuild/recipes/`.
 
 ## Pinned ePhysicalAI-PCB-Hardware-Designs validation gate
 
@@ -199,7 +200,7 @@ CI (`.github/workflows/ci.yml`) also runs `ruff check .`, `yamllint .`, and
 | `ebuild/templates/` | Project templates used by `ebuild new` / `ebuild init` (shipped in the wheel) |
 | `ebuild/recipes/` | Shipped package recipes (shipped in the wheel) |
 | `core/` | Vendored snapshots of the `eos` and `eBoot` repositories, pinned in `core/UPSTREAM.yaml` and checked by `scripts/check_vendor_drift.py` |
-| `layers/` | `eai`, `eni`, `eipc`, `eosuite` — component trees added to the top-level CMake build when present (`CMakeLists.txt`) |
+| `layers/` | `eai`, `eni`, `eipc`, `eosuite` — component trees the top-level CMake build adds only when enabled with `-DEOS_WITH_EAI=ON`, `-DEOS_WITH_ENI=ON`, `-DEOS_WITH_EIPC=ON` (builds `layers/eipc/sdk/c`), `-DEOS_WITH_EOSUITE=ON` (skipped on Windows), or `-DEOS_WITH_ALL=ON`; all default to `OFF`, and a layer whose `CMakeLists.txt` is missing is skipped (`CMakeLists.txt`) |
 | `examples/` | `hello_world`, `linux_image`, `multi_target`, `rtos_firmware`, `cortex_r5_safety`, `eradar360`, `with_packages` |
 | `hardware/` | Design-intake folder for `ebuild analyze` (see `hardware/README.md`); sample board files in `hardware/board/`, the other subfolders are empty placeholders |
 | `sdk/` | SDK generation support |
