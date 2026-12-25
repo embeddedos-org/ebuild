@@ -67,16 +67,25 @@ while (running) {
 | **simulator** | BCI signal simulator for testing without hardware | ✅ Implemented |
 | **generic** | Generic neural signal decoder — vendor-agnostic | ✅ Implemented |
 
-New adapters can be added by implementing the `eni_provider_ops_t` interface:
+New adapters can be added by implementing the `eni_provider_ops_t` interface
+(`common/include/eni/provider_contract.h`):
 
 ```c
+typedef eni_status_t (*eni_provider_poll_fn)(eni_provider_t *prov, eni_event_t *ev);
+
 typedef struct {
-    const char *name;
-    int  (*init)(void *ctx);
-    int  (*read)(void *ctx, void *buf, int len);
-    void (*deinit)(void *ctx);
+    const char          *name;
+    eni_status_t       (*init)(eni_provider_t *prov, const void *config);
+    eni_provider_poll_fn poll;
+    eni_status_t       (*start)(eni_provider_t *prov);
+    eni_status_t       (*stop)(eni_provider_t *prov);
+    void               (*shutdown)(eni_provider_t *prov);
 } eni_provider_ops_t;
 ```
+
+`poll` fills one `eni_event_t` per call. Set up an adapter with
+`eni_provider_init(&prov, &my_ops, "name", &config)`, then call
+`eni_provider_start()` and `eni_provider_poll()`.
 
 ## Architecture
 
@@ -91,7 +100,7 @@ typedef struct {
 │         │                  │                  │                │
 │  ┌──────▼──────────────────▼──────────────────▼───────────┐   │
 │  │              Provider Framework                         │   │
-│  │         eni_provider_ops_t (init/read/deinit)          │   │
+│  │  eni_provider_ops_t (init/poll/start/stop/shutdown)    │   │
 │  └──────────────────────┬─────────────────────────────────┘   │
 │                         │                                      │
 │  ┌──────────────────────▼─────────────────────────────────┐   │
