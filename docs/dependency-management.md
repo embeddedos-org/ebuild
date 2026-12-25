@@ -388,9 +388,10 @@ back first, so the next resolution lands on the same artifacts:
 ### Offline & Air-Gapped Operation
 
 For isolated CI/CD pipelines and field deployments:
-- Set environment variable `EBUILD_OFFLINE=1` or pass `--offline` to `ebuild update-index` to use cached remote indices without attempting network synchronization.
-- Note: Package archive source fetching (`ebuild build`) currently verifies archive integrity against pinned SHA-256 checksums but is not yet gated by the `--offline` flag.
-- ebuild automatically searches local directories first and gracefully falls back to cached indices in `~/.ebuild/index/` if the network is unreachable.
+- Set environment variable `EBUILD_OFFLINE=1` (`true`, `yes` and `on` also work) or pass `--offline` to `ebuild update-index` to use cached remote indices without attempting network synchronization.
+- `EBUILD_OFFLINE` also gates package archive fetching (`ebuild install`, `ebuild build`, `ebuild configure`): an archive already in the project's download cache (`<build-dir>/packages/_downloads/`) is reused, and one that is not stops the command with an error instead of downloading. Only the environment variable does this; `--offline` exists only on `ebuild update-index`.
+- ebuild automatically searches local directories first. If `ebuild update-index` cannot reach the network, it falls back to the cached index in `~/.ebuild/index/` but still exits `1` with a warning; with no cached index it fails.
+- The index cache moves with `EBUILD_INDEX_PATH` (used as the index directory) or `EBUILD_CACHE_DIR` (uses `$EBUILD_CACHE_DIR/index`).
 - All downloads are validated against SHA-256 integrity pins before extraction.
 
 
