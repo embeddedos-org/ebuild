@@ -45,10 +45,14 @@ backend exits 2 with the harness hook noted.
 
 ## Registry
 
-Quantized artifacts are registered next to the package registry in the
-project-local `.ebuild/models.json`, with their content hash, target,
-format, and calibration-data hash, so a build can pin `model@sha256:…`
-the way it pins packages:
+Quantized artifacts are registered in `.ebuild/models.json` under the
+directory you run `ebuild model` from (the current working directory; the
+command does not look for `build.yaml`), with their content hash, target,
+format, calibration-data hash, source path and registration time. Run
+every `ebuild model` command from the same directory: from a subdirectory
+they read a different, usually empty, registry. `ebuild model pin` prints
+a `model@sha256:…` string for a build to pin the way it pins packages;
+no build step or `build.yaml` key reads that pin or `models.json` yet.
 
 ```
 ebuild model register --file mobilenet.quant.int8.tflite --target cmsis-nn \
