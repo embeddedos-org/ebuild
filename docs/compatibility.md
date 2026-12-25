@@ -17,13 +17,16 @@ Supported versions of toolchains, host operating systems, and dependencies for e
 
 ## Python
 
+`pyproject.toml` declares `requires-python = ">=3.8"`. CI (`ci.yml`,
+`nightly.yml`) runs the test suite on 3.11, 3.12 and 3.13 only.
+
 | Version | Status |
 |---------|--------|
-| Python 3.12 | ✅ Recommended |
-| Python 3.11 | ✅ Supported |
-| Python 3.10 | ✅ Supported |
-| Python 3.9 | ✅ Minimum supported |
-| Python 3.8 | ❌ Not supported |
+| Python 3.13 | ✅ Tested in CI |
+| Python 3.12 | ✅ Tested in CI (also used by the release and weekly workflows) |
+| Python 3.11 | ✅ Tested in CI |
+| Python 3.8 – 3.10 | ⚠️ Installable (`requires-python >=3.8`), not tested in CI |
+| Python 3.7 and older | ❌ Not supported (pip refuses to install) |
 
 ## Build Tools
 
