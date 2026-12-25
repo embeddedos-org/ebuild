@@ -214,14 +214,17 @@ case.
 
 ### Layer System
 
-Layers are optional components activated via `--with`:
+Layers are optional components of the top-level CMake build
+(`CMakeLists.txt`). Each is off by default and is turned on with its CMake
+option, or all at once with `-DEOS_WITH_ALL=ON`; the `ebuild` CLI has no
+`--with` option:
 
-| Layer | Directory | Build System | Notes |
-|-------|-----------|--------------|-------|
-| EAI | `layers/eai/` | CMake | 12 LLM models, agent loop, Ebot server |
-| ENI | `layers/eni/` | CMake | Neuralink adapter, BCI framework |
-| EIPC | `layers/eipc/` | Make (Go) + CMake (C SDK) | Go server + C client SDK |
-| eOSuite | `layers/eosuite/` | CMake | Excluded on Windows |
+| Layer | Directory | CMake Option | Build System | Notes |
+|-------|-----------|--------------|--------------|-------|
+| EAI | `layers/eai/` | `EOS_WITH_EAI` | CMake | 12 LLM models, agent loop, Ebot server |
+| ENI | `layers/eni/` | `EOS_WITH_ENI` | CMake | Neuralink adapter, BCI framework |
+| EIPC | `layers/eipc/` | `EOS_WITH_EIPC` | Make (Go) + CMake (C SDK) | Go server + C client SDK; the option adds only `layers/eipc/sdk/c` |
+| eOSuite | `layers/eosuite/` | `EOS_WITH_EOSUITE` | CMake | Excluded on Windows |
 
 ### Templates
 
