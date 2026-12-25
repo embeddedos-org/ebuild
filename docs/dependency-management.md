@@ -362,10 +362,17 @@ ebuild includes a curated suite of pre-packaged recipes under `ebuild/recipes/`:
 
 ### `ebuild.lock` — Reproducible Package Resolution
 
-Every resolution (`ebuild configure`, `ebuild build`, `ebuild package`) writes
-`ebuild.lock` next to `build.yaml`, recording for each resolved package the
-exact `version`, `url`, `checksum` and `build` system it used — and reads it
-back first, so the next resolution lands on the same artifacts:
+Every package resolution writes `ebuild.lock` next to `build.yaml`, recording
+for each resolved package the exact `version`, `url`, `checksum` and `build`
+system it used — and reads it back first, so the next resolution lands on the
+same artifacts. Packages are resolved by `ebuild install`, by
+`ebuild configure` and `ebuild build` when they use ebuild's own Ninja
+backend (for `ebuild build`, only when `build.yaml` declares `targets` and
+`--board` is not given; a dispatcher backend such as CMake or Cargo skips
+package resolution), and by `ebuild test` when it builds native `test`
+targets. `ebuild package` does not resolve packages. The lock is written
+only after every package has built, and not at all when `build.yaml`
+declares no packages:
 
 - **Precedence:** a version named in `build.yaml` wins; otherwise the version
   in `ebuild.lock` wins; only a package in neither is resolved to the newest
