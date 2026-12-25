@@ -51,5 +51,6 @@ yamllint will still see CRLF locally.
 
     type(scope): description
 
-Types: feat, fix, docs, test, build, refactor, perf, ci
-Scopes: eos, eboot, eai, eni, eipc, eosuite, sdk, ebuild
+Types: feat, fix, docs, style, test, build, refactor, perf, ci, chore
+Scopes: eos, eboot, eai, eni, eipc, eosuite, sdk, ebuild, core, docs, ci, or
+the ebuild subsystem you changed (for example cli, packages, ninja, eos_ai)
