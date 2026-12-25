@@ -7,29 +7,27 @@ Cross-platform: **Windows** • **macOS** • **Linux**
 ![Python](https://img.shields.io/badge/Python-3.10+-blue?logo=python)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-green)
 ![License](https://img.shields.io/badge/License-MIT-yellow)
-![CI](https://github.com/embeddedos-org/EoSuite/actions/workflows/ci.yml/badge.svg)
-![Release](https://img.shields.io/github/v/release/embeddedos-org/EoSuite?label=Release)
-![Downloads](https://img.shields.io/github/downloads/embeddedos-org/EoSuite/total?label=Downloads)
 
 ---
 
-## 📥 Download
+## 📥 Get EoSuite
 
-| Platform | Download | Install |
-|----------|----------|---------|
-| 🪟 **Windows x64** | [EoSuite-windows-x64.exe](https://github.com/embeddedos-org/EoSuite/releases/latest/download/EoSuite-windows-x64.exe) | Run directly — portable, no install needed |
-| 🍎 **macOS ARM64** (M1/M2/M3) | [EoSuite-macos-arm64.dmg](https://github.com/embeddedos-org/EoSuite/releases/latest/download/EoSuite-macos-arm64.dmg) | Open DMG → drag to Applications |
-| 🐧 **Linux x64** (.deb) | [EoSuite-linux-x64.deb](https://github.com/embeddedos-org/EoSuite/releases/latest/download/EoSuite-linux-x64.deb) | `sudo dpkg -i EoSuite-linux-x64.deb` |
-| 🐧 **Linux x64** (binary) | [EoSuite-linux-x64](https://github.com/embeddedos-org/EoSuite/releases/latest/download/EoSuite-linux-x64) | `chmod +x EoSuite-linux-x64 && ./EoSuite-linux-x64` |
+EoSuite is developed in the [ebuild](https://github.com/embeddedos-org/ebuild)
+repository, under `layers/eosuite/`. There is no separate EoSuite repository,
+and no prebuilt EoSuite binaries are published; build them yourself with the
+scripts in this directory:
 
-> **All releases:** [github.com/embeddedos-org/EoSuite/releases](https://github.com/embeddedos-org/EoSuite/releases)
-> **Checksums:** Each release includes `SHA256SUMS.txt` for verification.
+| Platform | Script | Output |
+|----------|--------|--------|
+| 🪟 **Windows** | `build_installer.bat` | `dist\EoSuite.exe` |
+| 🍎 **macOS** | `./build_macos.sh` | `.app` bundle and `.dmg` |
+| 🐧 **Linux** | `./build_linux.sh` | `dist/EoSuite` binary, `.deb` and `.AppImage` |
 
-### Run from Source (no download needed)
+### Run from Source
 
 ```bash
-git clone https://github.com/embeddedos-org/EoSuite.git
-cd EoSuite
+git clone https://github.com/embeddedos-org/ebuild.git
+cd ebuild/layers/eosuite
 python EoSuite_GUI.py
 ```
 
@@ -155,18 +153,12 @@ python -m pytest tests/test_eweb.py -v
 
 ## 🔧 CI/CD
 
-| Pipeline | Trigger | Jobs |
-|----------|---------|------|
-| **EoSuite CI** | Push to `master`/`main`, Pull Requests | Lint (flake8) → Tests (3 OS × 2 Python) |
-| **EoSuite Release** | Tag `v*` push | Build Win/Mac/Linux + Publish GitHub Release |
-
-The CI pipeline runs on every pull request:
-
-1. **Lint** — `flake8` checks all `gui/` source files
-2. **Test** — Full pytest suite across a 3×2 matrix:
-   - **OS:** Ubuntu, Windows, macOS
-   - **Python:** 3.11, 3.12
-   - Linux uses `xvfb-run` for headless GUI testing
+EoSuite has no CI or release workflow of its own. The ebuild workflow
+(`.github/workflows/ci.yml` at the repository root) runs `ruff check .`, which
+excludes `layers/eosuite` (`[tool.ruff]` in the root `pyproject.toml`), and
+`python -m pytest tests/` from the repository root, which does not collect
+`layers/eosuite/tests/`. Run the EoSuite tests locally as shown in
+[Testing](#-testing).
 
 ---
 
@@ -188,4 +180,4 @@ MIT License — see LICENSE file.
 
 ---
 
-**Built with ❤️ by the EoS team** · [github.com/embeddedos-org/EoSuite](https://github.com/embeddedos-org/EoSuite)
+**Built with ❤️ by the EoS team** · [github.com/embeddedos-org/ebuild](https://github.com/embeddedos-org/ebuild/tree/master/layers/eosuite)
