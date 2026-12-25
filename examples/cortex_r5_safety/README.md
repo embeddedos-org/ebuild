@@ -36,12 +36,15 @@ cortex_r5_safety/
 
 ## Build
 
-```bash
-# Via ebuild:
-cd examples/cortex_r5_safety
-ebuild build
+`ebuild build` does not build this example yet. `build.yaml` lists its
+sources as `src/*.c`, but ebuild passes each `sources` entry to the compiler
+as a file name and does not expand wildcards, so ninja stops with
+`'src/*.c', needed by '.../src/*.c.o', missing and no known rule to make it`.
+`build.yaml` also uses `include_dirs`, a key ebuild does not read (the target
+key is `includes`), so `-Iinclude` would not reach the compiler either. Build
+it directly with GCC:
 
-# Or directly with GCC:
+```bash
 arm-none-eabi-gcc -mcpu=cortex-r5 -mfloat-abi=hard -mfpu=vfpv3-d16 -Os \
     -Iinclude -T linker/tms570_app.ld -nostartfiles \
     src/main.c src/r5_startup.c -o r5_safety_demo.elf
