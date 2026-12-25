@@ -94,9 +94,11 @@ Download from [ARM Developer](https://developer.arm.com/downloads/-/gnu-rm) and 
 |---------|---------|---------|
 | `click` | ≥8.0 | CLI framework |
 | `pyyaml` | ≥6.0 | YAML parsing (recipes, board configs) |
-| `ninja` | ≥1.11 | Ninja build backend (Python bindings) |
+| `ninja` | ≥1.11 | Ninja executable (wheel), used by the Ninja backend when no `ninja` is on PATH |
+| `jsonschema` | ≥4.18, <5 | JSON Schema validation (`eos_ai/hardware_verifier.py`) |
 | `pytest` | ≥7.0 | Testing (dev dependency) |
 | `pytest-cov` | ≥4.0 | Coverage reporting (dev dependency) |
+| `flake8` | ≥6.0 | Linting (dev dependency) |
 
 ## Known Limitations
 
