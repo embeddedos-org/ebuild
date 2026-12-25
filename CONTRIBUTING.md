@@ -19,6 +19,10 @@
 6. Run what CI runs: `ruff check .` and `python -m pytest tests/`; for the C/CMake side, `cmake -B build -DEOS_BUILD_TESTS=ON && cmake --build build && cd build && ctest`
 7. Commit with DCO sign-off: `git commit -s`
 8. Push and create Pull Request
+9. Link an issue in this repository from the pull request description with a
+   closing keyword (`Fixes #123`, `Closes #123`). The `Linked issue policy`
+   check (`.github/workflows/linked-issue.yml`) fails on an open pull request
+   that has no linked same-repository closing issue.
 
 **Windows contributors:** `.gitattributes` pins `*.yml` and `*.yaml` to LF so
 yamllint sees the same bytes on every platform. The attribute governs future
