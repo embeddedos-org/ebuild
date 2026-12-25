@@ -163,10 +163,23 @@ ebuild generate-board --mcu nrf52840 --product ble-sensor --output ./config/
 
 ## CMake Integration
 
-The root `CMakeLists.txt` now auto-resolves repo paths. You can also override at configure time:
+The root `CMakeLists.txt` auto-resolves repo paths on its own; it does not
+call ebuild, so its order differs from the table above. When
+`EOS_SOURCE_DIR` / `EBOOT_SOURCE_DIR` is empty it takes the first of these
+that contains a `CMakeLists.txt`:
+
+1. Sibling directory: `../eos/`; for eBoot `../eBoot/`, then `../eboot/`
+2. Cached clone: `$HOME/.ebuild/repos/<name>/`, then
+   `%USERPROFILE%\.ebuild\repos\<name>\`
+3. Embedded `core/<name>/` (prints a deprecation warning)
+
+A sibling checkout therefore wins over the cache. `EBUILD_EOS_PATH` /
+`EBUILD_EBOOT_PATH`, `EBUILD_REPOS_DIR`, `cache_dir` and the `path:` set by
+`ebuild repos link` or `ebuild setup --eos-path` are not read by CMake; pass
+the path explicitly instead:
 
 ```bash
-# Use cached repos (default after `ebuild setup`)
+# Auto-resolve (sibling, then ~/.ebuild/repos, then core/)
 cmake -B build
 
 # Override eos source
