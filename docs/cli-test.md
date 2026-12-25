@@ -8,7 +8,10 @@ that issue.
 ## What it does
 
 1. If the project has a `build.yaml` with native `test` targets, those are
-   built and run first (scaffolded projects with no external test setup).
+   built and run instead of any runner (scaffolded projects with no external
+   test setup). `--filter` selects targets whose name contains the text;
+   `--runner` and arguments after `--` are ignored on this path. A target
+   that fails to build or exits non-zero fails the command.
 2. Otherwise `ebuild test` drives the project's own runner — auto-detected
    from the project layout, in this order:
    1. **ctest** — if `<build-dir>/CTestTestfile.cmake` exists (a configured
@@ -41,3 +44,7 @@ ebuild test --runner ctest -- --output-on-failure
 
 The runner's exit code is propagated unchanged; a non-zero run prints an
 error and exits with the same code. Detection failure exits `1`.
+
+Native `test` targets are different: if ninja fails to build them, the
+command exits with ninja's code; if any target binary exits non-zero, the
+command exits `1`, not that binary's code.
