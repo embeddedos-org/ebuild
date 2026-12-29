@@ -489,8 +489,6 @@ def _record_board_selection(board: str, log: Logger) -> None:
         )
         raise SystemExit(1)
 
-    import yaml
-
     try:
         data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except yaml.YAMLError as e:
@@ -532,7 +530,6 @@ def _read_yaml_mapping(path: Path) -> Optional[Dict[str, Any]]:
     if not path.is_file():
         return None
     try:
-        import yaml
         data = yaml.safe_load(path.read_text(encoding="utf-8"))
     except Exception:
         return None
