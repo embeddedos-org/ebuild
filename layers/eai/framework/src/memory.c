@@ -147,7 +147,11 @@ eai_status_t eai_fw_mem_load(eai_fw_memory_t *mem)
     char line[EAI_FW_MEM_NS_MAX + EAI_FW_MEM_KEY_MAX + EAI_FW_MEM_VALUE_MAX + 4];
     while (fgets(line, sizeof(line), fp)) {
         char ns[EAI_FW_MEM_NS_MAX], key[EAI_FW_MEM_KEY_MAX], val[EAI_FW_MEM_VALUE_MAX];
-        if (sscanf(line, "%31[^|]|%127[^|]|%2047[^\n]", ns, key, val) == 3) {
+        int val_pos = -1;
+        /* %n rather than a third conversion: an empty value is still a value */
+        if (sscanf(line, "%31[^|]|%127[^|]|%n", ns, key, &val_pos) == 2 && val_pos >= 0) {
+            snprintf(val, sizeof(val), "%.*s",
+                     (int)strcspn(line + val_pos, "\n"), line + val_pos);
             eai_fw_mem_set(mem, ns, key, val, 0);
         }
     }

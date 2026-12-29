@@ -58,6 +58,27 @@ static void test_observability_counters(void)
     PASS();
 }
 
+static void test_memory_empty_value_survives_reload(void)
+{
+    TEST(memory_empty_value_survives_reload);
+    static eai_fw_memory_t saved, loaded;
+    eai_fw_mem_init(&saved, ".");
+    eai_fw_mem_set(&saved, "agent", "note", "", 0);
+    eai_fw_mem_set(&saved, "agent", "mode", "auto", 0);
+    if (eai_fw_mem_save(&saved) != EAI_OK) { FAIL("save failed"); return; }
+
+    eai_fw_mem_init(&loaded, ".");
+    if (eai_fw_mem_load(&loaded) != EAI_OK) { FAIL("load failed"); return; }
+    remove("./memory.dat");
+
+    const char *note = eai_fw_mem_get(&loaded, "agent", "note");
+    if (!note || note[0] != '\0') { FAIL("empty value lost on reload"); return; }
+    const char *mode = eai_fw_mem_get(&loaded, "agent", "mode");
+    if (!mode || strcmp(mode, "auto") != 0) { FAIL("value changed on reload"); return; }
+    if (loaded.count != 2) { FAIL("expected 2 entries"); return; }
+    PASS();
+}
+
 int main(void)
 {
     printf("=== EAI Framework Tests ===\n\n");
@@ -65,6 +86,7 @@ int main(void)
     test_policy_init();
     test_policy_check();
     test_observability_counters();
+    test_memory_empty_value_survives_reload();
 
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
