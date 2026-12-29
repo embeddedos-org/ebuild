@@ -65,10 +65,13 @@ jobs:
           fi
           echo "has_book=true" >> $GITHUB_OUTPUT
           LINES=$(wc -l < docs/book/book.md)
-          IMAGES=$(grep -c '!\[' docs/book/book.md || echo 0)
-          TABLES=$(grep -c '^|' docs/book/book.md || echo 0)
-          CODE=$(grep -c '```' docs/book/book.md || echo 0)
-          CHAPTERS=$(grep -c '^## ' docs/book/book.md || echo 0)
+          # grep -c already prints 0 when nothing matches; it also exits 1,
+          # so `|| echo 0` captured "0" twice, on two lines, which broke
+          # $((CODE/2)) and $GITHUB_OUTPUT. `|| true` keeps only grep's 0.
+          IMAGES=$(grep -c '!\[' docs/book/book.md || true)
+          TABLES=$(grep -c '^|' docs/book/book.md || true)
+          CODE=$(grep -c '```' docs/book/book.md || true)
+          CHAPTERS=$(grep -c '^## ' docs/book/book.md || true)
           echo "lines=$LINES" >> $GITHUB_OUTPUT
           echo "images=$IMAGES" >> $GITHUB_OUTPUT
           echo "tables=$TABLES" >> $GITHUB_OUTPUT
