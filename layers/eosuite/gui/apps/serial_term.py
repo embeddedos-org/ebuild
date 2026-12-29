@@ -73,9 +73,9 @@ class SerialDialog(tk.Toplevel):
         ttk.Label(port_row, text="Port:", width=12).pack(side=tk.LEFT)
         ports = detect_serial_ports()
         self.port_var = tk.StringVar(value=ports[0] if ports else "")
-        port_combo = ttk.Combobox(port_row, textvariable=self.port_var,
-                                  values=ports)
-        port_combo.pack(fill=tk.X, expand=True, side=tk.LEFT)
+        self.port_combo = ttk.Combobox(port_row, textvariable=self.port_var,
+                                       values=ports)
+        self.port_combo.pack(fill=tk.X, expand=True, side=tk.LEFT)
 
         # Refresh ports
         ttk.Button(port_row, text="↻", width=3,
@@ -137,7 +137,10 @@ class SerialDialog(tk.Toplevel):
 
     def _refresh_ports(self):
         ports = detect_serial_ports()
-        self.port_var.set(ports[0] if ports else "")
+        self.port_combo["values"] = ports
+        # Keep the chosen port while it is still connected
+        if self.port_var.get() not in ports:
+            self.port_var.set(ports[0] if ports else "")
 
     def _build_command(self):
         port = self.port_var.get().strip()
