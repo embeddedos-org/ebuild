@@ -107,14 +107,15 @@ def validate_receipts(
     reasons: List[str] = []
 
     # --- The pin itself must be a pin (no moving refs). ---
-    if not _HEX40.match(pin.ecad_commit or ""):
+    # fullmatch, not match: "$" also matches before a trailing newline.
+    if not _HEX40.fullmatch(pin.ecad_commit or ""):
         reasons.append(
             f"pin ecad_commit {pin.ecad_commit!r} is not a full 40-hex commit SHA "
             "(branches, tags and aliases are moving refs and cannot pin a receipt)"
         )
     for field_name in ("schema_digest", "bundle_digest"):
         value = getattr(pin, field_name)
-        if not _HEX64.match(value or ""):
+        if not _HEX64.fullmatch(value or ""):
             reasons.append(f"pin {field_name} {value!r} is not a bare SHA-256 hex digest")
 
     # --- Load the receipt. ---
