@@ -89,7 +89,8 @@ int eni_neuralink_read_packet(eni_nl_packet_t *pkt) {
     if (pkt->channel_count > ENI_NEURALINK_PACKET_SIZE)
         pkt->channel_count = ENI_NEURALINK_PACKET_SIZE;
     pkt->sample_index = (uint32_t)(g_nl.packet_idx & 0xFFFFFFFF);
-    pkt->timestamp_us = g_nl.packet_idx * (1000000ULL / g_nl.cfg.sample_rate);
+    /* multiply first: 1000000 / 30000 Hz truncates to 33 us, losing 1% */
+    pkt->timestamp_us = g_nl.packet_idx * 1000000ULL / g_nl.cfg.sample_rate;
     pkt->signal_quality = 0.95f;
 
     /* Generate simulated neural data (realistic spike patterns) */
