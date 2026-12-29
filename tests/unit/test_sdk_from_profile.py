@@ -713,3 +713,32 @@ def test_rp2040_eboot_board_matches_its_core():
     not samd51 (which is Cortex-M4F)."""
     board = _resolve_eboot_board_dir("rp2040")
     assert board == "cortex_m0plus", f"rp2040 -> {board}, expected cortex_m0plus"
+
+
+def test_info_from_profile_dict_shape_per_branch():
+    """Pin every dict _info_from_profile can return: key order, each value,
+    and the ``soc`` fallback used when the profile has no mcu_family."""
+    def info(arch, core, family=""):
+        p = HardwareProfile()
+        p.arch = arch
+        p.core = core
+        p.vendor = "V"
+        p.mcu_family = family
+        r = _info_from_profile(p)
+        return list(r.items())
+
+    def row(arch, triplet, cpu, soc, cls):
+        return [("arch", arch), ("triplet", triplet), ("cpu", cpu),
+                ("vendor", "V"), ("soc", soc), ("class", cls)]
+
+    assert info("arm", "Cortex-M4") == row("arm", "arm-none-eabi", "cortex-m4", "MCU", "mcu")
+    assert info("arm", "cortex-m4", "STM32F4") == row(
+        "arm", "arm-none-eabi", "cortex-m4", "STM32F4", "mcu")
+    assert info("arm64", "") == row("aarch64", "aarch64-linux-gnu", "cortex-a53", "SBC", "sbc")
+    assert info("aarch64", "cortex-a72", "BCM2711") == row(
+        "aarch64", "aarch64-linux-gnu", "cortex-a72", "BCM2711", "sbc")
+    assert info("arm", "cortex-a7") == row("arm", "arm-linux-gnueabihf", "cortex-a7", "SBC", "sbc")
+    assert info("arm", "") == row("arm", "arm-none-eabi", "arm7tdmi", "MCU", "mcu")
+    assert info("riscv64", "") == row("riscv64", "riscv64-linux-gnu", "rv64gc", "RISC-V", "sbc")
+    assert info("riscv64", "u74", "JH7110") == row(
+        "riscv64", "riscv64-linux-gnu", "u74", "JH7110", "sbc")
