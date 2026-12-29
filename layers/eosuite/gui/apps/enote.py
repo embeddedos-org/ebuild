@@ -182,9 +182,15 @@ class ENote(ttk.Frame):
     def _open(self):
         path = filedialog.askopenfilename(filetypes=[("Text files", "*.txt"), ("All files", "*.*")])
         if path:
-            with open(path, "r", encoding="utf-8") as f:
-                self.text.delete("1.0", tk.END)
-                self.text.insert("1.0", f.read())
+            # Read the file first: if that fails, the open document stays.
+            try:
+                with open(path, "r", encoding="utf-8") as f:
+                    content = f.read()
+            except (OSError, UnicodeDecodeError) as e:
+                messagebox.showerror("Open", f"Could not open {os.path.basename(path)}:\n{e}")
+                return
+            self.text.delete("1.0", tk.END)
+            self.text.insert("1.0", content)
             self._filepath = path
             self.file_label.config(text=f"  {os.path.basename(path)}")
 
