@@ -117,3 +117,43 @@ class TestChessGame:
         c._board[4][4] = "R"
         moves = c._get_moves(4, 4)
         assert len(moves) > 10
+
+
+@pytest.mark.gui
+class TestChessPawnPromotion:
+    """A pawn that reaches the last rank becomes a queen."""
+
+    def _make(self, tk_root):
+        return TestChessGame()._make(tk_root)
+
+    def _empty_board_with(self, c, pieces):
+        c._board = [[""] * 8 for _ in range(8)]
+        for (row, col), piece in pieces.items():
+            c._board[row][col] = piece
+
+    def test_white_pawn_on_eighth_rank_becomes_queen(self, tk_root):
+        c = self._make(tk_root)
+        self._empty_board_with(c, {(1, 0): "P", (7, 4): "K", (0, 7): "k"})
+        c._make_move(1, 0, 0, 0)
+        assert c._board[0][0] == "Q"
+        assert c._move_history[-1].endswith("=\u2655")
+
+    def test_black_pawn_on_first_rank_becomes_queen(self, tk_root):
+        c = self._make(tk_root)
+        self._empty_board_with(c, {(6, 3): "p", (7, 7): "K", (0, 4): "k"})
+        c._turn = "black"
+        c._make_move(6, 3, 7, 3)
+        assert c._board[7][3] == "q"
+
+    def test_promoted_pawn_can_move_again(self, tk_root):
+        c = self._make(tk_root)
+        self._empty_board_with(c, {(1, 0): "P", (7, 4): "K", (0, 7): "k"})
+        c._make_move(1, 0, 0, 0)
+        c._turn = "white"
+        assert (0, 3) in c._get_moves(0, 0)
+
+    def test_pawn_short_of_last_rank_stays_a_pawn(self, tk_root):
+        c = self._make(tk_root)
+        self._empty_board_with(c, {(2, 0): "P", (7, 4): "K", (0, 7): "k"})
+        c._make_move(2, 0, 1, 0)
+        assert c._board[1][0] == "P"
