@@ -335,6 +335,12 @@ class EosHardwareAnalyzer:
         "ultrasparc_t2": {"arch": "sparc64", "core": "sparc-v9", "vendor": "Sun", "family": "UltraSPARC"},
     }
 
+    # Keys that are also the start of an unrelated word or part number, so a
+    # plain substring test misfires: "atom" is in "atomic" and "anatomy", and
+    # Panasonic's "am33" is the start of TI's AM335x ("AM3358"). These match
+    # only as a whole word.
+    MCU_WHOLE_WORD_KEYS = frozenset({"atom", "am33"})
+
     PERIPHERAL_KEYWORDS = {
         "uart": "uart", "usart": "uart", "serial": "uart",
         "spi": "spi", "i2c": "i2c", "iic": "i2c",
@@ -403,6 +409,10 @@ class EosHardwareAnalyzer:
         # Match the longest key first: some entries are prefixes of longer,
         # more specific ones ("nrf52" of "nrf52840", "sa110" of "sa1100").
         for mcu_key in sorted(self.MCU_DATABASE, key=len, reverse=True):
+            if mcu_key in self.MCU_WHOLE_WORD_KEYS and not re.search(
+                r"(?<![a-z0-9])" + re.escape(mcu_key) + r"(?![a-z0-9])", text
+            ):
+                continue
             if mcu_key in text:
                 props = self.MCU_DATABASE[mcu_key]
                 profile.mcu = mcu_key.upper()
