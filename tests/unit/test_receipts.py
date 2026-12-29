@@ -122,6 +122,18 @@ def test_non_pass_gate_status_is_denied(bundle, status):
     assert not verdict.authorized
 
 
+def test_duplicate_gate_is_denied(bundle):
+    # A failing V2 followed by a passing V2: the failing entry must not be
+    # silently replaced by the later one.
+    tmp_path, bundle_dir, receipt_path, receipt, pin = bundle
+    failing = {"gate": "V2", "status": "FAIL", "checks": [{"id": "V2-0", "status": "FAIL"}]}
+    receipt["gates"].insert(2, failing)
+    receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+    verdict = validate_receipts(receipt_path, bundle_dir, pin)
+    assert not verdict.authorized
+    assert any("gate V2 is declared more than once" in r for r in verdict.reasons)
+
+
 def test_missing_gate_is_denied(bundle):
     tmp_path, bundle_dir, receipt_path, receipt, pin = bundle
     receipt["gates"] = receipt["gates"][:4]

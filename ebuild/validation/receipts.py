@@ -199,6 +199,11 @@ def validate_receipts(
     by_gate: Dict[str, Any] = {}
     for gate in gates:
         if isinstance(gate, dict) and isinstance(gate.get("gate"), str):
+            # A repeated gate is denied, not resolved: keeping either copy
+            # would let one entry hide the other's result.
+            if gate["gate"] in by_gate:
+                reasons.append(f"gate {gate['gate']} is declared more than once")
+                continue
             by_gate[gate["gate"]] = gate
     for name in GATES:
         gate = by_gate.get(name)
