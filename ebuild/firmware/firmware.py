@@ -11,13 +11,20 @@ from __future__ import annotations
 
 import subprocess
 from pathlib import Path
-from typing import Dict, Optional
+from typing import Dict, List, Optional
 
 from ebuild.cli.logger import Logger
 
 
 class FirmwareError(Exception):
     """Raised when firmware build fails."""
+
+
+def _run_step(cmd: List[str], what: str) -> None:
+    """Run one build command; raise FirmwareError with its stderr on failure."""
+    result = subprocess.run(cmd, capture_output=True)
+    if result.returncode != 0:
+        raise FirmwareError(f"{what} failed: {result.stderr.decode()}")
 
 
 class FirmwareBuilder:
@@ -72,9 +79,7 @@ class FirmwareBuilder:
             for key, val in extra_args.items():
                 cmd.extend([f"-D{key}={val}"])
 
-        result = subprocess.run(cmd, capture_output=True)
-        if result.returncode != 0:
-            raise FirmwareError(f"Zephyr build failed: {result.stderr.decode()}")
+        _run_step(cmd, "Zephyr build")
 
         return output_dir / "zephyr" / "zephyr.bin"
 
@@ -89,15 +94,9 @@ class FirmwareBuilder:
             f"-DCMAKE_C_COMPILER={toolchain}gcc",
             f"-DBOARD={board}",
         ]
-        result = subprocess.run(cmd, capture_output=True)
-        if result.returncode != 0:
-            raise FirmwareError(f"FreeRTOS cmake failed: {result.stderr.decode()}")
+        _run_step(cmd, "FreeRTOS cmake")
 
-        result = subprocess.run(
-            ["cmake", "--build", str(output_dir)], capture_output=True
-        )
-        if result.returncode != 0:
-            raise FirmwareError(f"FreeRTOS build failed: {result.stderr.decode()}")
+        _run_step(["cmake", "--build", str(output_dir)], "FreeRTOS build")
 
         return output_dir
 
@@ -109,9 +108,7 @@ class FirmwareBuilder:
 
         cmd = ["make", "-C", str(source_dir), f"BOARD={board}",
                f"CROSSDEV={toolchain}", f"O={output_dir}"]
-        result = subprocess.run(cmd, capture_output=True)
-        if result.returncode != 0:
-            raise FirmwareError(f"NuttX build failed: {result.stderr.decode()}")
+        _run_step(cmd, "NuttX build")
 
         return output_dir / "nuttx.bin"
 
@@ -124,14 +121,8 @@ class FirmwareBuilder:
             f"-DCMAKE_C_COMPILER={toolchain}gcc",
             "-DCMAKE_BUILD_TYPE=Release",
         ]
-        result = subprocess.run(cmd, capture_output=True)
-        if result.returncode != 0:
-            raise FirmwareError(f"Generic cmake failed: {result.stderr.decode()}")
+        _run_step(cmd, "Generic cmake")
 
-        result = subprocess.run(
-            ["cmake", "--build", str(output_dir)], capture_output=True
-        )
-        if result.returncode != 0:
-            raise FirmwareError(f"Generic build failed: {result.stderr.decode()}")
+        _run_step(["cmake", "--build", str(output_dir)], "Generic build")
 
         return output_dir
