@@ -90,6 +90,9 @@ class HardwareProfile:
             "dma": "EOS_ENABLE_DMA", "flash": "EOS_ENABLE_FLASH",
             "nfc": "EOS_ENABLE_NFC", "gps": "EOS_ENABLE_GNSS",
             "imu": "EOS_ENABLE_IMU", "audio": "EOS_ENABLE_AUDIO",
+            # ComponentDB types I2S parts (MAX98357A, SPH0645) by their bus,
+            # "i2s"; PERIPHERAL_KEYWORDS already treats I2S as audio.
+            "i2s": "EOS_ENABLE_AUDIO",
         }
         enables = {}
         for p in self.peripherals:
