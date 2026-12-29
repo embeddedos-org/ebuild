@@ -4,6 +4,8 @@
 """
 Unit tests for EPaint — Drawing canvas tool/color state management.
 """
+import re
+
 import pytest
 
 
@@ -102,3 +104,78 @@ class TestEPaint:
         for tool in ["brush", "rect", "oval", "line", "eraser"]:
             p._tool = tool
             assert p._tool == tool
+
+
+def _event(x, y):
+    return type("Event", (), {"x": x, "y": y})()
+
+
+def _fills(postscript):
+    """Return the (r, g, b) fill and stroke colours in drawing order, 0 to 255."""
+    found = re.findall(
+        r"^([\d.]+) ([\d.]+) ([\d.]+) setrgbcolor", postscript, re.MULTILINE)
+    return [tuple(round(float(v) * 255) for v in rgb) for rgb in found]
+
+
+@pytest.mark.gui
+class TestEPaintSave:
+    """The saved picture has the background that the canvas shows."""
+
+    @pytest.fixture
+    def paint(self, tk_root, tmp_path, monkeypatch):
+        import gui.apps.epaint as epaint
+
+        self.target = tmp_path / "drawing.ps"
+        monkeypatch.setattr(
+            epaint.filedialog, "asksaveasfilename",
+            lambda **_kwargs: str(self.target))
+        paint = _make_paint(tk_root)
+        paint.place(x=0, y=0, width=900, height=400)
+        tk_root.update()
+        yield paint
+        paint.destroy()
+
+    def _save(self, paint):
+        paint._save()
+        return self.target.read_text(encoding="latin-1")
+
+    def test_default_white_pen_is_saved_on_the_dark_background(self, paint):
+        paint._on_press(_event(50, 60))
+        paint._on_drag(_event(120, 90))
+        fills = _fills(self._save(paint))
+        assert fills[0] == (12, 12, 12)
+        assert fills[1:] and set(fills[1:]) == {(255, 255, 255)}
+
+    def test_background_covers_the_whole_canvas(self, paint, monkeypatch):
+        canvas = paint.canvas
+        export = canvas.postscript
+        lowest = []
+
+        def record(**kwargs):
+            lowest.append(canvas.coords(canvas.find_all()[0]))
+            return export(**kwargs)
+
+        paint._on_press(_event(50, 60))
+        monkeypatch.setattr(canvas, "postscript", record)
+        self._save(paint)
+        assert lowest == [[0, 0, canvas.winfo_width(), canvas.winfo_height()]]
+
+    def test_saving_does_not_change_the_drawing(self, paint):
+        paint._on_press(_event(50, 60))
+        paint._on_drag(_event(120, 90))
+        before = paint.canvas.find_all()
+        self._save(paint)
+        assert paint.canvas.find_all() == before
+
+    def test_failed_save_does_not_change_the_drawing(self, paint, monkeypatch):
+        import tkinter as tk
+
+        def fail(**_kwargs):
+            raise tk.TclError("no space left")
+
+        paint._on_press(_event(50, 60))
+        before = paint.canvas.find_all()
+        monkeypatch.setattr(paint.canvas, "postscript", fail)
+        with pytest.raises(tk.TclError):
+            paint._save()
+        assert paint.canvas.find_all() == before
