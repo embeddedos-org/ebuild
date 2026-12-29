@@ -90,3 +90,39 @@ class TestEPlay:
         p = _make_player(tk_root)
         for method in ["_play_pause", "_stop", "_rewind", "_forward", "_prev", "_next"]:
             assert hasattr(p, method), f"EPlay missing {method}"
+
+
+@pytest.mark.gui
+class TestEPlayNextPrev:
+    """Next and Previous change the file that Play opens."""
+
+    def _loaded(self, tk_root, monkeypatch):
+        from gui.apps import eplay
+        files = ("/music/a.mp3", "/music/b.mp3", "/music/c.mp3")
+        monkeypatch.setattr(eplay.filedialog, "askopenfilenames",
+                            lambda **_k: files)
+        p = _make_player(tk_root)
+        p._open_file()
+        return p
+
+    def test_next_after_open_moves_to_second_file(self, tk_root, monkeypatch):
+        p = self._loaded(tk_root, monkeypatch)
+        p._next()
+        assert p._filepath == "/music/b.mp3"
+        assert p.playlist.curselection() == (1,)
+
+    def test_next_then_prev_follow_the_selection(self, tk_root, monkeypatch):
+        p = self._loaded(tk_root, monkeypatch)
+        p.playlist.selection_set(1)
+        p._next()
+        assert p._filepath == "/music/c.mp3"
+        p._prev()
+        assert p._filepath == "/music/b.mp3"
+
+    def test_next_stops_at_the_end(self, tk_root, monkeypatch):
+        p = self._loaded(tk_root, monkeypatch)
+        p.playlist.selection_set(2)
+        p._play_selected()
+        p._next()
+        assert p._filepath == "/music/c.mp3"
+        assert p.playlist.curselection() == (2,)
