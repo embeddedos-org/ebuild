@@ -2953,7 +2953,14 @@ def _run_native_tests(
             continue
 
         log.step(f"Running {target.name}...")
-        run = subprocess.run([str(binary)])
+        try:
+            run = subprocess.run([str(binary)])
+        except OSError as e:
+            # Typically a test target built with a cross toolchain: the host
+            # cannot execute it (ENOEXEC on POSIX, WinError 193/216 on Windows).
+            log.error(f"  {target.name}: cannot be run on this host: {e}")
+            failures.append(target.name)
+            continue
         if run.returncode == 0:
             log.success(f"  {target.name}: passed")
         else:
