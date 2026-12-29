@@ -184,3 +184,44 @@ def test_setup_uses_remote_default_branch_when_unconfigured(
     assert "https://example.invalid/eos.git" in clone_command
     assert "--branch" not in clone_command
     assert "master" not in clone_command
+
+
+def test_setters_create_missing_repo_entries(
+    isolated_deps,
+):
+    """set_url/set_branch/link add the repo entry when it is missing."""
+    manager = DepsManager()
+    del manager._config["repos"]
+    local = isolated_deps / "local-eos"
+    local.mkdir()
+
+    manager.set_url("extra", "https://example.invalid/extra.git")
+    manager.set_branch("extra", "dev")
+    manager.link("eos", str(local))
+
+    assert manager.config["repos"] == {
+        "extra": {
+            "url": "https://example.invalid/extra.git",
+            "branch": "dev",
+        },
+        "eos": {"path": str(local.resolve())},
+    }
+
+
+def test_readers_do_not_create_repo_entries(
+    isolated_deps,
+):
+    """status() and unlink() must not add repo entries to the config."""
+    manager = DepsManager()
+    del manager._config["repos"]
+
+    manager.status()
+    manager.unlink("eos")
+
+    assert "repos" not in manager.config
+
+    manager._config["repos"] = {"eos": {"path": "/somewhere", "url": "u"}}
+    manager.unlink("eos")
+    manager.unlink("eboot")
+
+    assert manager.config["repos"] == {"eos": {"url": "u"}}
