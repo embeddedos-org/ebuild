@@ -78,10 +78,6 @@ class ReceiptVerdict:
     gate_statuses: Dict[str, str] = field(default_factory=dict)
 
 
-def _sha256_bytes(data: bytes) -> str:
-    return hashlib.sha256(data).hexdigest()
-
-
 def _bundle_digest(entries: List[Tuple[str, str]]) -> str:
     """Canonical bundle digest over (path, sha256) pairs, path-sorted.
 
