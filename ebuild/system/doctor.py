@@ -18,6 +18,7 @@ diagnostic tool starts doing damage.
 
 from __future__ import annotations
 
+import os
 import platform
 import re
 import shutil
@@ -25,7 +26,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import List
+from typing import Any, Dict, List, Tuple
 
 OK, MISSING, WARN = "ok", "missing", "warn"
 
@@ -114,13 +115,56 @@ def toolchain_checks() -> List[Check]:
     return out
 
 
+def _repo_locations() -> Tuple[Path, Dict[str, Path]]:
+    """The repo cache and any linked repos, as DepsManager resolves them.
+
+    `ebuild setup --eos-path`, `ebuild repos link`, EBUILD_EOS_PATH and a
+    `cache_dir` in ~/.ebuild/config.yaml all move where the build finds a
+    repo; checking only the default cache reported a linked repo as missing
+    and failed the doctor on a working setup. The config is only read here:
+    DepsManager() would create ~/.ebuild and write a config file.
+    """
+    import yaml
+
+    from ebuild.deps import EBUILD_CONFIG_PATH, EBUILD_REPOS_DIR
+    from ebuild.deps.manager import ENV_PATH_VARS
+
+    config: Dict[str, Any] = {}
+    try:
+        with open(EBUILD_CONFIG_PATH, encoding="utf-8") as f:
+            loaded = yaml.safe_load(f)
+        if isinstance(loaded, dict):
+            config = loaded
+    except (OSError, yaml.YAMLError):
+        pass
+
+    cache = os.environ.get("EBUILD_REPOS_DIR") or os.path.expanduser(
+        str(config.get("cache_dir") or EBUILD_REPOS_DIR))
+
+    repos = config.get("repos")
+    linked: Dict[str, Path] = {}
+    for name in ("eos", "eboot"):
+        repo_cfg = repos.get(name) if isinstance(repos, dict) else None
+        configured = repo_cfg.get("path") if isinstance(repo_cfg, dict) else None
+        # Same order as DepsManager.get_repo_path: environment, then config.
+        for candidate in (os.environ.get(ENV_PATH_VARS[name]), configured):
+            if candidate and Path(candidate).resolve().is_dir():
+                linked[name] = Path(candidate).resolve()
+                break
+    return Path(cache), linked
+
+
 def repo_checks() -> List[Check]:
-    """The cached eos and eboot checkouts `uses: [eos]` resolves against."""
-    from ebuild.deps import EBUILD_REPOS_DIR
+    """The eos and eboot checkouts `uses: [eos]` resolves against."""
+    cache, linked = _repo_locations()
 
     out = []
     for name in ("eos", "eboot"):
-        root = Path(EBUILD_REPOS_DIR) / name
+        if name in linked:
+            # The developer's own checkout: never advise removing it.
+            out.append(Check(f"{name} repo", OK, f"{linked[name]} (linked)"))
+            continue
+        root = cache / name
         if not root.is_dir():
             out.append(Check(f"{name} repo", MISSING,
                              f"not cloned at {root}", "run `ebuild setup`"))
