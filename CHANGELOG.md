@@ -22,6 +22,11 @@
   `cjson` (v1.7.18), `nanopb` (v0.4.9.1), `lvgl` (v9.2.2), `tinyusb` (v0.18.0), and `unity` (v2.6.1).
 
 ### Fixed
+- **The refresh button of the EoSuite serial dialog refreshes the port list.**
+  `SerialDialog._refresh_ports()` looked for the ports again but left the
+  drop-down list as it was, so an adapter connected while the dialog was open
+  could not be picked, and it replaced the chosen port with the first one. The
+  list is now updated, and the chosen port stays while it is still connected.
 - **`toolchain.compiler` selects the compiler again when `toolchain.target` is set.**
   Since `target:` was honoured (#171), a config that named a target ran `gcc`
   whatever `compiler:` said, so `{target: host, compiler: clang}` built with

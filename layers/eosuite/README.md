@@ -97,7 +97,7 @@ python -m pytest tests/ -v
 | Test File | Module | Tests | Coverage |
 |-----------|--------|:-----:|----------|
 | `test_ssh_client.py` | SSH Client | 17 | Quick-connect parsing (`user@host:port`), command building, key file, session naming |
-| `test_serial_term.py` | Serial Terminal | 4 | Port detection, baud rate list, platform-specific COM format |
+| `test_serial_term.py` | Serial Terminal | 8 | Port detection, baud rate list, platform-specific COM format, refresh of the port list |
 | `test_etunnel.py` | eTunnel | 22 | Local/Remote/Dynamic forward command preview, custom port, state management, `on_close` |
 | `test_eftp.py` | eFTP | 17 | `_format_size` (B/KB/MB/GB), initial state, disconnect, log, protocol defaults |
 | `test_session_manager.py` | Session Manager | 12 | Add/remove/search sessions, JSON persistence, corrupted file handling |
