@@ -322,11 +322,15 @@ class EWeb(ttk.Frame):
 
         self.content.config(state=tk.DISABLED)
 
-        # Update history
-        if self._history_idx < len(self._history) - 1:
-            self._history = self._history[:self._history_idx + 1]
-        self._history.append(url)
-        self._history_idx = len(self._history) - 1
+        # Update history. Back, Forward and Refresh load the entry at the
+        # current position again: keep the history as it is for those, so
+        # the pages ahead are not dropped and no duplicate is added.
+        current = self._history[self._history_idx] if self._history_idx >= 0 else None
+        if url != current:
+            if self._history_idx < len(self._history) - 1:
+                self._history = self._history[:self._history_idx + 1]
+            self._history.append(url)
+            self._history_idx = len(self._history) - 1
 
         title = parser.title or url
         self.status_label.config(text=f"Loaded: {title}")
