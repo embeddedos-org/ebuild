@@ -191,7 +191,7 @@ TABLE OF CONTENTS
   --------------------------------------------------------------------------
     Prevents screen sleep / screensaver activation
     Windows: Uses SetThreadExecutionState API
-    macOS/Linux: Background thread activity
+    macOS: Uses caffeinate. Linux: Uses systemd-inhibit
     Toggle: Click Activate/Deactivate button
     Status indicator: Green circle = active
 

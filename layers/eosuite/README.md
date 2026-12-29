@@ -111,7 +111,7 @@ python -m pytest tests/ -v
 | `test_enote.py` | eNote | 8 | New/save file ops, status bar (Ln/Col/chars), undo, toolbar methods |
 | `test_eviewer.py` | eViewer | 12 | Hex rendering, ASCII display, non-printable dots, offset goto, byte classification |
 | `test_econverter.py` | eConverter | 18 | Text transforms (upper/lower/sort/unique/reverse), Base64 roundtrip, CSV↔JSON, PDF generation (header/EOF/multipage/special chars) |
-| `test_eguard.py` | eGuard | 8 | Toggle activate/deactivate, status labels, button text, `on_close` cleanup |
+| `test_eguard.py` | eGuard | 13 | Toggle activate/deactivate, status labels, button text, `on_close` cleanup, keep-awake tool on macOS and Linux |
 | `test_eweb.py` | eWeb | 30 | `RichHTMLParser` (20 tests: headings, bold, italic, underline, links, entities, `<script>`/`<style>` skip, `<pre>`, lists, images, blockquote), URL resolution, browser state |
 | `test_ezip.py` | eZip | 10 | Zip create/read/extract/append, `is_zipfile` validation, GUI tree population |
 | `test_ecleaner.py` | eCleaner | 15 | `_fmt_size` (B→TB), category definitions, `_scan_dir` (empty/files/nonexistent), log scanning, GUI state |

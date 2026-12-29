@@ -80,9 +80,17 @@ EoSuite eGuard — Keep-awake utility with toggle and status indicator.
 """
 import sys
 import ctypes
-import threading
+import subprocess
 import tkinter as tk
 from tkinter import ttk
+
+# Each tool keeps the system awake for as long as "cat" runs. "cat" ends when its
+# input is closed, which also happens when EoSuite exits without closing the tab.
+if sys.platform == "darwin":
+    KEEP_AWAKE = ["caffeinate", "-d", "-i", "cat"]
+else:
+    KEEP_AWAKE = ["systemd-inhibit", "--what=idle:sleep", "--who=EoSuite",
+                  "--why=eGuard active", "cat"]
 
 
 class EGuard(ttk.Frame):
@@ -92,8 +100,10 @@ class EGuard(ttk.Frame):
         super().__init__(parent)
         self.app = app
         self._active = False
-        self._thread = None
+        self._helper = None
+        self._timer = None
         self._build()
+        self.bind("<Destroy>", self._on_destroy)
 
     def _build(self):
         c = self.app.theme.colors
@@ -130,7 +140,7 @@ class EGuard(ttk.Frame):
 
         # Info
         ttk.Label(container,
-                  text="Prevents sleep by simulating activity\n"
+                  text="Asks the system not to sleep\n"
                        "Works on Windows, macOS, and Linux",
                   foreground="#888888", justify=tk.CENTER,
                   font=("Segoe UI", 9)).pack(pady=(16, 0))
@@ -158,6 +168,10 @@ class EGuard(ttk.Frame):
             self._activate()
 
     def _activate(self):
+        if sys.platform != "win32" and not self._start_helper():
+            self._show_unavailable()
+            return
+
         self._active = True
         self._draw_indicator(True)
         self.status_label.config(text="Status: Active ✓")
@@ -174,14 +188,10 @@ class EGuard(ttk.Frame):
                     ES_CONTINUOUS | ES_SYSTEM_REQUIRED | ES_DISPLAY_REQUIRED)
             except Exception:
                 pass
-        else:
-            # For macOS/Linux, use a background thread with mouse jiggle
-            self._thread = threading.Thread(target=self._keep_alive_loop,
-                                            daemon=True)
-            self._thread.start()
 
     def _deactivate(self):
         self._active = False
+        self._stop_helper()
         self._draw_indicator(False)
         self.status_label.config(text="Status: Inactive")
         self.toggle_btn.config(text="▶  Activate eGuard")
@@ -193,11 +203,45 @@ class EGuard(ttk.Frame):
             except Exception:
                 pass
 
-    def _keep_alive_loop(self):
-        import time
-        while self._active:
-            # Simulate minimal activity
-            time.sleep(30)
+    def _start_helper(self) -> bool:
+        if self._helper is not None:
+            return True
+        try:
+            self._helper = subprocess.Popen(
+                KEEP_AWAKE, stdin=subprocess.PIPE,
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        except OSError:
+            return False
+        self._timer = self.after(1000, self._check_helper)
+        return True
+
+    def _check_helper(self):
+        """The tool can fail after it has started, e.g. without a login session."""
+        if self._helper.poll() is None:
+            self._timer = self.after(1000, self._check_helper)
+            return
+        self._deactivate()
+        self._show_unavailable()
+
+    def _stop_helper(self):
+        if self._timer is not None:
+            self.after_cancel(self._timer)
+            self._timer = None
+        if self._helper is not None:
+            self._helper.stdin.close()
+            try:
+                self._helper.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                self._helper.kill()
+            self._helper = None
+
+    def _show_unavailable(self):
+        self.status_label.config(text="Status: Not available")
+        self.app.set_status(f"eGuard: {KEEP_AWAKE[0]} is missing or has stopped")
+
+    def _on_destroy(self, event):
+        if event.widget is self:
+            self._stop_helper()
 
     def on_close(self):
         self._deactivate()

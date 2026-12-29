@@ -482,7 +482,7 @@ class SplitManager:
         spacer = ttk.Frame(toolbar)
         spacer.pack(side=tk.LEFT, fill=tk.X, expand=True)
         ttk.Button(toolbar, text="✕ Close",
-                   command=popup.destroy).pack(side=tk.RIGHT, padx=2, pady=2)
+                   command=lambda: self._on_popup_close(popup, widget, text)).pack(side=tk.RIGHT, padx=2, pady=2)
 
         ttk.Separator(popup, orient=tk.HORIZONTAL).pack(fill=tk.X)
         widget.pack_forget()
