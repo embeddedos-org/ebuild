@@ -23,6 +23,7 @@ from __future__ import annotations
 import argparse
 import filecmp
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -81,6 +82,16 @@ def fetch_upstream(repository: str, revision: str, dest: Path) -> None:
     except subprocess.CalledProcessError:
         # Some servers refuse single-commit fetches; fall back to full history.
         run("git", "fetch", "-q", "origin")
+    # The snapshot under core/ was checked out with this repository's
+    # .gitattributes (it pins *.yaml to LF), the upstream copy with none. Under
+    # core.autocrlf=true -- the Windows default -- that made every YAML file
+    # LF on one side and CRLF on the other, and the check reported them all as
+    # drift. Check the upstream copy out with the same rules.
+    attributes = REPO_ROOT / ".gitattributes"
+    if attributes.is_file():
+        info = dest / ".git" / "info"
+        info.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(attributes, info / "attributes")
     run("git", "checkout", "-q", revision)
 
 
