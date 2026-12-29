@@ -4,6 +4,7 @@
 """
 EoSuite Terminal Tab — Embedded terminal using subprocess.
 """
+import codecs
 import os
 import sys
 import subprocess
@@ -25,11 +26,20 @@ class TerminalTab(ttk.Frame):
         "96": "#34e2e2", "97": "#eeeeec",
     }
 
+    # A complete CSI sequence. Only the "m" ones (colour, bold) change the text;
+    # the others move a cursor this widget does not have and are dropped.
+    ANSI_RE = re.compile(r"\x1b\[([0-9;?]*)([@-~])")
+    # The start of a sequence whose end has not arrived yet.
+    ANSI_PARTIAL_RE = re.compile(r"\x1b(?:\[[0-9;?]*)?\Z")
+
     def __init__(self, parent, app, command=None):
         super().__init__(parent)
         self.app = app
         self.process = None
         self._running = False
+        self._ansi_partial = ""
+        self._ansi_color = None
+        self._ansi_bold = False
         self._build()
         self._start_process(command)
 
@@ -116,39 +126,66 @@ class TerminalTab(ttk.Frame):
             self._append_text(f"[Error starting process: {e}]\n")
 
     def _read_output(self):
+        # The pipe is unbuffered, so read() returns what is there. A character
+        # can be cut in two between reads; the decoder keeps the first half.
+        decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
         try:
-            while self._running and self.process and self.process.poll() is None:
-                data = self.process.stdout.read(1)
-                if data:
-                    text = data.decode("utf-8", errors="replace")
+            while True:
+                data = self.process.stdout.read(4096)
+                text = decoder.decode(data, final=not data)
+                if text:
                     self.after(0, self._append_text, text)
-            if self.process:
-                remaining = self.process.stdout.read()
-                if remaining:
-                    text = remaining.decode("utf-8", errors="replace")
-                    self.after(0, self._append_text, text)
+                if not data:
+                    break
+            self.process.wait()
             self.after(0, self._append_text, "\n[Process exited]\n")
         except Exception:
             pass
 
+    def _set_ansi_style(self, params: str):
+        for code in params.split(";"):
+            code = code.lstrip("0")
+            if code == "":
+                self._ansi_color = None
+                self._ansi_bold = False
+            elif code == "1":
+                self._ansi_bold = True
+            elif code == "22":
+                self._ansi_bold = False
+            elif code == "39":
+                self._ansi_color = None
+            elif code in self.ANSI_COLORS:
+                self._ansi_color = f"ansi_{code}"
+            elif code in ("38", "48"):
+                # 256-colour and RGB values follow; they are not codes.
+                break
+
+    def _insert_styled(self, text: str):
+        if not text:
+            return
+        tags = []
+        if self._ansi_color:
+            tags.append(self._ansi_color)
+        if self._ansi_bold:
+            tags.append("bold")
+        self.output.insert(tk.END, text, tuple(tags))
+
     def _append_text(self, text: str):
-        ansi_re = re.compile(r'\x1b\[([0-9;]*)m')
-        pos = 0
+        text = self._ansi_partial + text
+        self._ansi_partial = ""
+        partial = self.ANSI_PARTIAL_RE.search(text)
+        if partial:
+            self._ansi_partial = partial.group()
+            text = text[:partial.start()]
+
         self.output.config(state=tk.NORMAL)
-        for match in ansi_re.finditer(text):
-            before = text[pos:match.start()]
-            if before:
-                self.output.insert(tk.END, before)
+        pos = 0
+        for match in self.ANSI_RE.finditer(text):
+            self._insert_styled(text[pos:match.start()])
             pos = match.end()
-            codes = match.group(1).split(";")
-            for code in codes:
-                if code in self.ANSI_COLORS:
-                    self.output.tag_add(f"ansi_{code}",
-                                        f"{tk.END}-1c linestart",
-                                        tk.END)
-        remaining = text[pos:]
-        if remaining:
-            self.output.insert(tk.END, remaining)
+            if match.group(2) == "m":
+                self._set_ansi_style(match.group(1))
+        self._insert_styled(text[pos:])
         self.output.see(tk.END)
 
     def _on_enter(self, _event):
