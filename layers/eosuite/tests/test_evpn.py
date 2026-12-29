@@ -109,3 +109,44 @@ class TestEVpn:
     def test_proxy_type_default(self, tk_root):
         vpn = _make_vpn(tk_root)
         assert vpn.proxy_type_var.get() == "socks5"
+
+
+class _RunNow:
+    """Stands in for threading.Thread: runs the target at start()."""
+
+    def __init__(self, target=None, args=(), daemon=None):
+        self._target = target
+        self._args = args
+
+    def start(self):
+        self._target(*self._args)
+
+
+@pytest.mark.gui
+class TestEVpnReportsNetworkErrors:
+    """The error text is shown later via after(); it must still exist then."""
+
+    def _run(self, vpn, monkeypatch, action):
+        import gui.apps.evpn as evpn
+
+        def fail(*_a, **_k):
+            raise OSError("network unreachable")
+
+        later = []
+        monkeypatch.setattr(evpn.threading, "Thread", _RunNow)
+        monkeypatch.setattr(evpn.urllib.request, "urlopen", fail)
+        monkeypatch.setattr(vpn, "after", lambda _ms, fn: later.append(fn))
+        action()
+        for fn in later:
+            fn()
+
+    def test_check_ip_failure_is_logged(self, tk_root, monkeypatch):
+        vpn = _make_vpn(tk_root)
+        self._run(vpn, monkeypatch, vpn._check_ip)
+        assert "Error: network unreachable" in vpn.vpn_log.get("1.0", tk.END)
+
+    def test_fetch_proxies_failure_is_shown(self, tk_root, monkeypatch):
+        vpn = _make_vpn(tk_root)
+        self._run(vpn, monkeypatch, vpn._fetch_proxies)
+        assert vpn.status_var.get() == \
+            "Error fetching proxies: network unreachable"
