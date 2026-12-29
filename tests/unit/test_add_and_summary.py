@@ -115,6 +115,18 @@ class TestAddRefusesWhatItCannotResolve:
         assert len(_packages(project)) == 1
 
 
+    def test_a_missing_version_names_the_versions_there_are(self, project):
+        """The package exists, only the version does not. The message must
+        not say there is no recipe for it and suggest its own name."""
+        r = CliRunner().invoke(cli, ["add", "lwip", "--version", "2.1.0",
+                                     "--config", str(project / "build.yaml")])
+        assert r.exit_code == 1
+        assert "version '2.1.0'" in r.output
+        assert "Available versions: 2.2.0" in r.output
+        assert "Did you mean" not in r.output
+        assert _packages(project) == []
+
+
 class TestBuildSummary:
     """Rendered through the real logger, so the assertions are on what a
     developer actually sees."""
