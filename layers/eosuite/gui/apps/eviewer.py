@@ -83,7 +83,7 @@ class EViewer(ttk.Frame):
             remaining = self.BYTES_PER_ROW - len(chunk)
             if remaining > 0:
                 pad = "   " * remaining
-                if len(chunk) <= 8:
+                if len(chunk) < 8:  # the gap after byte 8 was not drawn
                     pad += " "
                 self.hex_view.insert(tk.END, pad)
 
