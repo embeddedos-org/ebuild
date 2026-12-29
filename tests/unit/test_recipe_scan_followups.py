@@ -88,6 +88,20 @@ def test_legacy_name_and_build_system_keys_still_read() -> None:
     assert (recipe.name, recipe.build_system) == ("a", "make")
 
 
+def test_current_key_wins_over_legacy_key_even_when_blank() -> None:
+    recipe = load_recipe_from_string(
+        f'package: a\nname: legacy\nversion: "1"\nurl: {_URL}\n'
+        "build:\nbuild_system: make\n"
+        "dependencies: [x]\ndepends: [y]\n"
+    )
+
+    assert (recipe.name, recipe.build_system, recipe.dependencies) == (
+        "a",
+        "cmake",
+        ["x"],
+    )
+
+
 def test_blank_text_fields_mean_their_default() -> None:
     recipe = load_recipe_from_string(
         f'package: a\nversion: "1"\nurl: {_URL}\n'
