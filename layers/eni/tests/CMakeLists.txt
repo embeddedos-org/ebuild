@@ -12,4 +12,7 @@ add_test(NAME eni_framework_tests COMMAND eni_test_framework)
 
 add_executable(eni_test_providers test_providers.c)
 target_link_libraries(eni_test_providers PRIVATE eni_common eni_providers)
+if(ENI_PROVIDER_NEURALINK)
+    target_compile_definitions(eni_test_providers PRIVATE ENI_HAS_NEURALINK)
+endif()
 add_test(NAME eni_provider_tests COMMAND eni_test_providers)
