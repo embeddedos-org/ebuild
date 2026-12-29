@@ -245,5 +245,14 @@ class EPaint(ttk.Frame):
             defaultextension=".ps",
             filetypes=[("PostScript", "*.ps"), ("All files", "*.*")])
         if path:
-            self.canvas.postscript(file=path, colormode="color")
+            # Tk leaves the canvas background out of the PostScript, so a white
+            # drawing would be white on white paper. Paint it for the export.
+            background = self.canvas.create_rectangle(
+                0, 0, self.canvas.winfo_width(), self.canvas.winfo_height(),
+                fill=self.canvas.cget("bg"), outline="")
+            self.canvas.tag_lower(background)
+            try:
+                self.canvas.postscript(file=path, colormode="color")
+            finally:
+                self.canvas.delete(background)
             self.app.set_status(f"Canvas saved: {path}")

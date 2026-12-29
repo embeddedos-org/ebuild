@@ -22,6 +22,10 @@
   `cjson` (v1.7.18), `nanopb` (v0.4.9.1), `lvgl` (v9.2.2), `tinyusb` (v0.18.0), and `unity` (v2.6.1).
 
 ### Fixed
+- **EoSuite ePaint saves the picture with its background.** Tk leaves the
+  canvas background out of a PostScript file, so a drawing made with the default
+  white pen was saved as white on white and looked empty. `EPaint._save()` now
+  adds the background of the canvas to the file.
 - **`toolchain.compiler` selects the compiler again when `toolchain.target` is set.**
   Since `target:` was honoured (#171), a config that named a target ran `gcc`
   whatever `compiler:` said, so `{target: host, compiler: clang}` built with

@@ -117,7 +117,7 @@ python -m pytest tests/ -v
 | `test_ecleaner.py` | eCleaner | 15 | `_fmt_size` (B→TB), category definitions, `_scan_dir` (empty/files/nonexistent), log scanning, GUI state |
 | `test_evpn.py` | eVPN | 14 | Free proxy API definitions, VPN connect/disconnect, SSH SOCKS vars, country/protocol defaults |
 | `test_echat.py` | eChat | 13 | Message display, `/help /time /name /clear` commands, username, welcome messages, readonly state |
-| `test_epaint.py` | ePaint | 11 | Tool/color/brush state, press/release coordinates, canvas clear, cursor, all 5 tools |
+| `test_epaint.py` | ePaint | 15 | Tool/color/brush state, press/release coordinates, canvas clear, cursor, all 5 tools, background in the saved picture |
 | `test_eplay.py` | ePlay | 10 | Play/stop state, volume default, playlist, prev/next, rewind/forward status messages |
 | `test_ebuffer.py` | eBuffer | 11 | Slot CRUD, capture dedup, clipboard copy, max slots enforcement, preview |
 | `test_epdf.py` | ePDF | 10 | Page navigation (next/prev/boundary), page label, readonly text view, method existence |
