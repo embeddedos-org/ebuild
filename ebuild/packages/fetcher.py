@@ -19,6 +19,7 @@ import hashlib
 import http.client
 import os
 import re
+import stat
 import tarfile
 import urllib.error
 import urllib.parse
@@ -269,7 +270,18 @@ class PackageFetcher:
         for member in zf.namelist():
             if not self._path_is_within(extract_root, extract_to / member):
                 raise FetchError(f"Zip path traversal detected: {member}")
-        zf.extractall(extract_to)
+        for info in zf.infolist():
+            path = zf.extract(info, extract_to)
+            # zipfile drops the Unix mode an archive records, so a
+            # ``configure`` or helper script extracted from a GitHub .zip
+            # archive could not be executed and the autoconf build failed
+            # with "Permission denied". Restore the execute bits only: never
+            # set-id bits, and never remove write access, which would leave
+            # a tree the next fetch cannot delete.
+            unix_mode = info.external_attr >> 16
+            exec_bits = unix_mode & 0o111
+            if exec_bits and not info.is_dir() and not stat.S_ISLNK(unix_mode):
+                os.chmod(path, os.stat(path).st_mode | exec_bits)
 
     #: Suffixes _extract() can open. Longest-first so ".tar.gz" is not read
     #: as ".gz".
