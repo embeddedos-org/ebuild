@@ -21,16 +21,30 @@ eni_status_t eni_policy_add_rule(eni_policy_engine_t *engine,
                                   eni_action_class_t action_class)
 {
     if (!engine || !action) return ENI_ERR_INVALID;
-    if (engine->count >= ENI_POLICY_MAX_RULES) return ENI_ERR_OVERFLOW;
 
-    eni_policy_rule_t *rule = &engine->rules[engine->count];
+    char name[ENI_POLICY_ACTION_MAX];
     size_t len = strlen(action);
     if (len >= ENI_POLICY_ACTION_MAX) len = ENI_POLICY_ACTION_MAX - 1;
-    memcpy(rule->action, action, len);
-    rule->action[len] = '\0';
+    memcpy(name, action, len);
+    name[len] = '\0';
+
+    /* evaluate() stops at the first rule naming the action, so a second rule
+       for it must replace the first or it would never take effect */
+    eni_policy_rule_t *rule = NULL;
+    for (int i = 0; i < engine->count; i++) {
+        if (strcmp(engine->rules[i].action, name) == 0) {
+            rule = &engine->rules[i];
+            break;
+        }
+    }
+    if (!rule) {
+        if (engine->count >= ENI_POLICY_MAX_RULES) return ENI_ERR_OVERFLOW;
+        rule = &engine->rules[engine->count];
+        memcpy(rule->action, name, len + 1);
+        engine->count++;
+    }
     rule->verdict      = verdict;
     rule->action_class = action_class;
-    engine->count++;
 
     ENI_LOG_DEBUG("policy", "added rule: %s → %s",
                   action,
