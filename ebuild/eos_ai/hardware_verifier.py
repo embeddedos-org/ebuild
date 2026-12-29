@@ -1368,6 +1368,23 @@ def _schema_references(value: Any) -> Sequence[str]:
     return references
 
 
+def _is_junction(path: Path) -> bool:
+    """Return whether ``path`` is a Windows directory junction.
+
+    ``Path.is_symlink()`` is false for junctions, and unlike symlinks any
+    Windows user can create one, so they are checked separately. The
+    reparse tag is read directly because ``Path.is_junction()`` needs
+    Python 3.12. The reparse-tag constants exist only on Windows.
+    """
+    if os.name != "nt":
+        return False
+    try:
+        metadata = os.lstat(path)
+    except OSError:
+        return False
+    return getattr(metadata, "st_reparse_tag", 0) == stat.IO_REPARSE_TAG_MOUNT_POINT
+
+
 def _read_contained_snapshot(root: Path, relative: str) -> bytes:
     """Open a product-bundle file without following path-component symlinks."""
     if not _is_safe_relative_path(relative):
@@ -1383,7 +1400,7 @@ def _read_contained_snapshot(root: Path, relative: str) -> bytes:
         cursor = root
         for part in parts:
             cursor = cursor / part
-            if cursor.is_symlink():
+            if cursor.is_symlink() or _is_junction(cursor):
                 raise OSError(f"path traverses a symbolic link: {relative}")
         return _read_file_snapshot(candidate)
 
