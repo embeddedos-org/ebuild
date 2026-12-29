@@ -94,25 +94,29 @@ class NinjaBackend:
         self._write_ninja()
         self._write_compile_commands()
 
+    def _toolchain_flags_with_sysroot(self, attr: str) -> List[str]:
+        """Return a copy of toolchain flag list ``attr`` plus ``--sysroot``.
+
+        Shared by the cflags and ldflags getters, which differ only in the
+        toolchain attribute they read.
+        """
+        flags = list(getattr(self.toolchain, attr, []))
+        sysroot = getattr(self.toolchain, "sysroot", None)
+        if sysroot:
+            flags.append(f"--sysroot={sysroot}")
+        return flags
+
     def _get_toolchain_cflags(self) -> List[str]:
         """Return toolchain-level cflags including sysroot.
 
         Extracted to avoid duplicating sysroot/cflags logic across
         _write_ninja() and _write_compile_commands().
         """
-        cflags = list(getattr(self.toolchain, "cflags", []))
-        sysroot = getattr(self.toolchain, "sysroot", None)
-        if sysroot:
-            cflags.append(f"--sysroot={sysroot}")
-        return cflags
+        return self._toolchain_flags_with_sysroot("cflags")
 
     def _get_toolchain_ldflags(self) -> List[str]:
         """Return toolchain-level ldflags including sysroot."""
-        ldflags = list(getattr(self.toolchain, "ldflags", []))
-        sysroot = getattr(self.toolchain, "sysroot", None)
-        if sysroot:
-            ldflags.append(f"--sysroot={sysroot}")
-        return ldflags
+        return self._toolchain_flags_with_sysroot("ldflags")
 
     def _resolve_target_cflags(self, target) -> List[str]:
         """Resolve all cflags for a target (toolchain + target + packages).
