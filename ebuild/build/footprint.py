@@ -260,12 +260,25 @@ def _first(mapping: dict, *keys: str):
     return None
 
 
+#: ``2048K``/``1M`` spelling of a size, as the EoS board files
+#: (core/eos/boards/) write it. Binary multiples, as in a linker script.
+_SIZE_WITH_UNIT = re.compile(
+    r"^\s*(?P<number>\d+)\s*(?P<unit>[KMG])(?:i?B)?\s*$", re.IGNORECASE
+)
+_UNIT_BYTES = {"K": 1024, "M": 1024 * 1024, "G": 1024 * 1024 * 1024}
+
+
 def _as_bytes(value) -> Optional[int]:
-    """Board YAMLs write sizes as ints or as hex strings like ``0x200000``."""
+    """Board YAMLs write sizes as ints, as hex strings like ``0x200000``, or
+    with a unit like ``2048K`` or ``1M``."""
     if value is None:
         return None
     if isinstance(value, int):
         return value if value > 0 else None
+    sized = _SIZE_WITH_UNIT.match(str(value))
+    if sized:
+        parsed = int(sized.group("number")) * _UNIT_BYTES[sized.group("unit").upper()]
+        return parsed if parsed > 0 else None
     try:
         parsed = int(str(value), 0)
     except ValueError:
