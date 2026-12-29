@@ -58,6 +58,44 @@ static void test_observability_counters(void)
     PASS();
 }
 
+static void check_two_connectors(const char *name, const eai_connector_ops_t *ops,
+                                 const char *key)
+{
+    static eai_fw_connector_mgr_t mgr;
+    eai_fw_conn_mgr_init(&mgr);
+    eai_fw_conn_add(&mgr, "plant-a", ops);
+    eai_fw_conn_add(&mgr, "plant-b", ops);
+    eai_fw_connector_t *a = &mgr.connectors[0], *b = &mgr.connectors[1];
+
+    eai_kv_t pa = {key, "device-a"}, pb = {key, "device-b"};
+    a->ops->connect(a, &pa, 1);
+    b->ops->connect(b, &pb, 1);
+    if (a->ctx == b->ctx) { FAIL(name); return; }
+
+    /* disconnecting one device must leave the other one usable */
+    a->ops->disconnect(a);
+    char buf[64];
+    size_t n = 0;
+    if (b->ops->read(b, "x", buf, sizeof(buf), &n) != EAI_OK) { FAIL(name); return; }
+    if (a->ops->read(a, "x", buf, sizeof(buf), &n) != EAI_ERR_CONNECT) { FAIL(name); return; }
+    b->ops->disconnect(b);
+}
+
+static void test_connectors_of_one_type_are_independent(void)
+{
+    TEST(connectors_of_one_type_are_independent);
+    int failed = tests_failed;
+    check_two_connectors("mqtt connectors share state", &eai_connector_mqtt_ops, "broker");
+    if (tests_failed != failed) return;
+    check_two_connectors("modbus connectors share state", &eai_connector_modbus_ops, "host");
+    if (tests_failed != failed) return;
+    check_two_connectors("opcua connectors share state", &eai_connector_opcua_ops, "endpoint");
+    if (tests_failed != failed) return;
+    check_two_connectors("can connectors share state", &eai_connector_can_ops, "interface");
+    if (tests_failed != failed) return;
+    PASS();
+}
+
 int main(void)
 {
     printf("=== EAI Framework Tests ===\n\n");
@@ -65,6 +103,7 @@ int main(void)
     test_policy_init();
     test_policy_check();
     test_observability_counters();
+    test_connectors_of_one_type_are_independent();
 
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);

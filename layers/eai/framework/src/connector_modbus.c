@@ -17,12 +17,12 @@ typedef struct {
     bool connected;
 } modbus_ctx_t;
 
-static modbus_ctx_t g_modbus_ctx;
-
 static eai_status_t modbus_connect(eai_fw_connector_t *conn,
                                     const eai_kv_t *params, int param_count)
 {
-    modbus_ctx_t *ctx = &g_modbus_ctx;
+    /* one context per connector, so two modbus devices keep their own settings */
+    modbus_ctx_t *ctx = conn->ctx ? (modbus_ctx_t *)conn->ctx : malloc(sizeof(*ctx));
+    if (!ctx) return EAI_ERR_NOMEM;
     memset(ctx, 0, sizeof(*ctx));
     strncpy(ctx->host, "localhost", sizeof(ctx->host) - 1);
     ctx->port = 502;
@@ -47,7 +47,8 @@ static eai_status_t modbus_connect(eai_fw_connector_t *conn,
 static eai_status_t modbus_disconnect(eai_fw_connector_t *conn)
 {
     modbus_ctx_t *ctx = (modbus_ctx_t *)conn->ctx;
-    if (ctx) ctx->connected = false;
+    free(ctx);
+    conn->ctx = NULL;
     conn->state = EAI_CONN_DISCONNECTED;
     EAI_LOG_INFO(LOG_MOD, "disconnected");
     return EAI_OK;

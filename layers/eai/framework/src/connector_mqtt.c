@@ -17,12 +17,12 @@ typedef struct {
     bool connected;
 } mqtt_ctx_t;
 
-static mqtt_ctx_t g_mqtt_ctx;
-
 static eai_status_t mqtt_connect(eai_fw_connector_t *conn,
                                   const eai_kv_t *params, int param_count)
 {
-    mqtt_ctx_t *ctx = &g_mqtt_ctx;
+    /* one context per connector, so two mqtt devices keep their own settings */
+    mqtt_ctx_t *ctx = conn->ctx ? (mqtt_ctx_t *)conn->ctx : malloc(sizeof(*ctx));
+    if (!ctx) return EAI_ERR_NOMEM;
     memset(ctx, 0, sizeof(*ctx));
     strncpy(ctx->broker, "localhost", sizeof(ctx->broker) - 1);
     ctx->port = 1883;
@@ -47,7 +47,8 @@ static eai_status_t mqtt_connect(eai_fw_connector_t *conn,
 static eai_status_t mqtt_disconnect(eai_fw_connector_t *conn)
 {
     mqtt_ctx_t *ctx = (mqtt_ctx_t *)conn->ctx;
-    if (ctx) ctx->connected = false;
+    free(ctx);
+    conn->ctx = NULL;
     conn->state = EAI_CONN_DISCONNECTED;
     EAI_LOG_INFO(LOG_MOD, "disconnected");
     return EAI_OK;
