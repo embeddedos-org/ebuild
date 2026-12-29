@@ -12,6 +12,9 @@ import threading
 import tkinter as tk
 from tkinter import ttk, messagebox
 
+CONFIG_DIR = os.path.join(os.path.expanduser("~"), ".eosuite")
+CONNECTIONS_FILE = os.path.join(CONFIG_DIR, "vnc_connections.json")
+
 
 class EVnc(ttk.Frame):
     """VNC remote desktop viewer tab."""
@@ -315,7 +318,8 @@ class EVnc(ttk.Frame):
         port = self.port_var.get().strip() or "5900"
         display = self.display_var.get().strip() or "0"
         self.saved_tree.insert("", tk.END, values=(host, port, display))
-        self._log(f"  Saved: {host}:{port}")
+        if self._store_saved_connections():
+            self._log(f"  Saved: {host}:{port}")
 
     def _load_saved(self, event):
         sel = self.saved_tree.selection()
@@ -331,13 +335,32 @@ class EVnc(ttk.Frame):
         sel = self.saved_tree.selection()
         if sel:
             self.saved_tree.delete(sel[0])
+            self._store_saved_connections()
+
+    def _store_saved_connections(self):
+        """Write the saved connections list to the config file that
+        _load_saved_connections reads, so it survives a restart."""
+        connections = []
+        for item in self.saved_tree.get_children():
+            host, port, display = (str(v) for v in
+                                   self.saved_tree.item(item)["values"])
+            connections.append({"host": host, "port": port,
+                                "display": display})
+        try:
+            import json
+            os.makedirs(os.path.dirname(CONNECTIONS_FILE), exist_ok=True)
+            with open(CONNECTIONS_FILE, "w", encoding="utf-8") as f:
+                json.dump(connections, f, indent=2)
+        except OSError as e:
+            self._log(f"  ✗ Could not save connections: {e}")
+            return False
+        return True
 
     def _load_saved_connections(self):
         """Load saved VNC connections from config."""
         try:
             import json
-            config_dir = os.path.join(os.path.expanduser("~"), ".eosuite")
-            config_file = os.path.join(config_dir, "vnc_connections.json")
+            config_file = CONNECTIONS_FILE
             if os.path.exists(config_file):
                 with open(config_file, "r") as f:
                     connections = json.load(f)
