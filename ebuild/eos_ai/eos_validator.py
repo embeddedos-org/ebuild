@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 import yaml
 
@@ -91,15 +91,23 @@ class EosConfigValidator:
         self._validate_boot(Path(path), result)
         return result
 
-    def _validate_board(self, path: Path, result: ValidationResult):
+    def _load_mapping(self, path: Path, file: str, result: ValidationResult) -> Optional[dict]:
+        """Parse *path* as YAML; record an error under *file* and return None
+        unless it holds a mapping."""
         try:
             data = yaml.safe_load(path.read_text(encoding="utf-8"))
         except Exception as e:
-            result.add_error("board.yaml", "", f"Parse error: {e}")
-            return
+            result.add_error(file, "", f"Parse error: {e}")
+            return None
 
         if not isinstance(data, dict):
-            result.add_error("board.yaml", "", "Invalid format: expected YAML mapping")
+            result.add_error(file, "", "Invalid format: expected YAML mapping")
+            return None
+        return data
+
+    def _validate_board(self, path: Path, result: ValidationResult):
+        data = self._load_mapping(path, "board.yaml", result)
+        if data is None:
             return
 
         board = data.get("board", data)
@@ -124,14 +132,8 @@ class EosConfigValidator:
             result.add_warning("board.yaml", "memory.ram", "RAM size not specified or zero")
 
     def _validate_boot(self, path: Path, result: ValidationResult):
-        try:
-            data = yaml.safe_load(path.read_text(encoding="utf-8"))
-        except Exception as e:
-            result.add_error("boot.yaml", "", f"Parse error: {e}")
-            return
-
-        if not isinstance(data, dict):
-            result.add_error("boot.yaml", "", "Invalid format: expected YAML mapping")
+        data = self._load_mapping(path, "boot.yaml", result)
+        if data is None:
             return
 
         boot = data.get("boot", data)
@@ -170,14 +172,8 @@ class EosConfigValidator:
                                f"Unknown sign algo '{sign_algo}'")
 
     def _validate_build(self, path: Path, result: ValidationResult):
-        try:
-            data = yaml.safe_load(path.read_text(encoding="utf-8"))
-        except Exception as e:
-            result.add_error("build.yaml", "", f"Parse error: {e}")
-            return
-
-        if not isinstance(data, dict):
-            result.add_error("build.yaml", "", "Invalid format: expected YAML mapping")
+        data = self._load_mapping(path, "build.yaml", result)
+        if data is None:
             return
 
         project = data.get("project", {})
