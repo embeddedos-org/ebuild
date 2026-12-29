@@ -587,3 +587,19 @@ def test_changelog_trailing_newline():
     content = changelog_path.read_bytes()
     assert content.endswith(b"\n")
 
+
+
+def test_index_sync_sends_the_package_manager_user_agent(tmp_path):
+    """Index downloads identify themselves with the ebuild User-Agent."""
+    mgr = IndexSyncManager(index_dir=tmp_path)
+    raw_json = json.dumps([]).encode("utf-8")
+    mock_resp = MagicMock()
+    mock_resp.read.return_value = raw_json
+    mock_resp.headers = {}
+    mock_resp.__enter__.return_value = mock_resp
+
+    with patch("urllib.request.urlopen", return_value=mock_resp) as mock_url:
+        mgr.sync(url="https://example.com/index.json", force=True)
+
+    request = mock_url.call_args[0][0]
+    assert request.get_header("User-agent") == "ebuild-package-manager/3.0"
