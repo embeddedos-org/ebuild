@@ -15,6 +15,13 @@ eai_status_t eai_platform_init(eai_platform_t *plat, const eai_platform_ops_t *o
     plat->ops = ops;
     plat->initialized = false;
 
+    /* the adapter for another OS is built as a name-only stub */
+    if (!ops->init) {
+        EAI_LOG_ERROR(LOG_MOD, "platform adapter not available: %s",
+                      ops->name ? ops->name : "(unnamed)");
+        return EAI_ERR_UNSUPPORTED;
+    }
+
     eai_status_t s = ops->init(plat);
     if (s == EAI_OK) {
         plat->initialized = true;
