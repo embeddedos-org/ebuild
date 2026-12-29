@@ -217,6 +217,22 @@ def _parse_toolchain_flag_list(
     return list(value)
 
 
+def _optional_mapping(raw: Dict[str, Any], key: str) -> Dict[str, Any]:
+    """Return a copy of optional mapping section ``key`` of ``raw``.
+
+    An absent section and a blank one (YAML null) both give ``{}``.
+
+    Raises:
+        ConfigError: If the section holds a value that is not a mapping.
+    """
+    value = raw.get(key, {})
+    if value is None:
+        value = {}
+    if not isinstance(value, dict):
+        raise ConfigError(f"'{key}' must be a mapping.")
+    return dict(value)
+
+
 def load_config(config_path: str | Path) -> ProjectConfig:
     """Load and validate a build.yaml configuration file.
 
@@ -275,19 +291,9 @@ def load_config(config_path: str | Path) -> ProjectConfig:
 
     # System-image settings are not a compilation backend. Keep them separate
     # so normal backend selection can still auto-detect CMake, Ninja, etc.
-    system_config = raw.get("system", {})
-    if system_config is None:
-        system_config = {}
-    if not isinstance(system_config, dict):
-        raise ConfigError("'system' must be a mapping.")
-    system_config = dict(system_config)
+    system_config = _optional_mapping(raw, "system")
 
-    flash_config = raw.get("flash", {})
-    if flash_config is None:
-        flash_config = {}
-    if not isinstance(flash_config, dict):
-        raise ConfigError("'flash' must be a mapping.")
-    flash_config = dict(flash_config)
+    flash_config = _optional_mapping(raw, "flash")
 
     # For cmake/make/meson builds, pull defines from config
     if raw.get("cmake") and isinstance(raw["cmake"], dict):
@@ -318,11 +324,8 @@ def load_config(config_path: str | Path) -> ProjectConfig:
         )
 
     # validate dependency references
-    known_names = set()
-    for t in targets:
-        if t.name in known_names:
-            raise ConfigError(f"Duplicate target name '{t.name}'.")
-        known_names.add(t.name)
+    # Duplicate names were rejected above, so this set holds every target.
+    known_names = set(target_names)
 
     for t in targets:
         for dep in t.depends:
