@@ -93,10 +93,15 @@ class TestToolDiscovery:
 
 
 class TestMissingToolMessage:
-    def test_it_names_setup_when_the_checkout_is_absent(self, tmp_path):
+    def test_it_gives_the_clone_command_when_the_checkout_is_absent(self, tmp_path):
         """"efwtool not found" leaves the developer guessing at what fetches
-        it."""
-        assert "ebuild setup" in missing_tool_message(tmp_path)
+        it. `ebuild setup` clones only eos and eboot, so the message must not
+        send them there; it names the clone that puts eFirmware where
+        find_efwtool looks."""
+        msg = missing_tool_message(tmp_path)
+        assert "ebuild setup" not in msg
+        assert (f"git clone https://github.com/embeddedos-org/eFirmware.git "
+                f"{tmp_path / 'efirmware'}") in msg
 
     def test_it_gives_the_build_command_when_the_checkout_exists(self, tmp_path):
         (tmp_path / "efirmware").mkdir()
@@ -199,7 +204,8 @@ class TestCommand:
         monkeypatch.setattr("ebuild.deps.EBUILD_REPOS_DIR", tmp_path / "empty")
         result = CliRunner().invoke(cli, ["package"])
         assert result.exit_code == 1
-        assert "ebuild setup" in result.output
+        assert "git clone" in result.output
+        assert "ebuild setup" not in result.output
 
 
 def _efwtool_that_packs(tmp_path, *, verdict="efw v1  node  4128 bytes  OK"):
