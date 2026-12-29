@@ -39,6 +39,11 @@ def _flash_base_for(profile: "HardwareProfile") -> str:
     return "0x08000000"
 
 
+def _write_yaml(path: Path, data: dict) -> None:
+    """Write *data* to *path* as block-style YAML in insertion order."""
+    path.write_text(yaml.dump(data, default_flow_style=False, sort_keys=False))
+
+
 class EosConfigGenerator:
     """Generates build/boot/OS configs from a HardwareProfile."""
 
@@ -81,7 +86,7 @@ class EosConfigGenerator:
         }
 
         path = self.output_dir / "board.yaml"
-        path.write_text(yaml.dump(board, default_flow_style=False, sort_keys=False))
+        _write_yaml(path, board)
         return path
 
     def generate_boot_yaml(self, profile: HardwareProfile) -> Path:
@@ -133,7 +138,7 @@ class EosConfigGenerator:
         }
 
         path = self.output_dir / "boot.yaml"
-        path.write_text(yaml.dump(boot, default_flow_style=False, sort_keys=False))
+        _write_yaml(path, boot)
         return path
 
     def generate_build_yaml(self, profile: HardwareProfile) -> Path:
@@ -171,7 +176,7 @@ class EosConfigGenerator:
         }
 
         path = self.output_dir / "build.yaml"
-        path.write_text(yaml.dump(build, default_flow_style=False, sort_keys=False))
+        _write_yaml(path, build)
         return path
 
     def generate_eos_config_h(self, profile: HardwareProfile) -> Path:
