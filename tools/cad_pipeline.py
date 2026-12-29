@@ -329,10 +329,19 @@ def gen_device_tree(board: BoardDef) -> str:
     ]
 
     for p in board.peripherals:
+        # (irq N) is the GIC interrupt ID, as in the sample board (QEMU virt
+        # wires its PL011 to ID 33). The DT cell after GIC_SPI (0) is the SPI
+        # number, and SPIs start at ID 32; IDs below that are SGIs and PPIs,
+        # never a memory-mapped peripheral's line.
         if p.irq < 0:
             irq_line = ""
+        elif p.irq < 32:
+            raise ValueError(
+                f"Peripheral {p.name}: irq {p.irq} is not a shared peripheral "
+                f"interrupt; give its GIC interrupt ID (32 or above)"
+            )
         else:
-            irq_line = f"\n            interrupts = <0 {p.irq} 4>;"
+            irq_line = f"\n            interrupts = <0 {p.irq - 32} 4>;"
 
         lines += [
             f"        {p.name}: {p.name.split('0')[0]}@{p.base:x} {{",
