@@ -2526,7 +2526,7 @@ def repos_set_branch(log: Logger, repo_name: str, branch: str) -> None:
 
 @repos.command("link")
 @click.argument("repo_name")
-@click.argument("local_path", type=click.Path(exists=True))
+@click.argument("local_path", type=click.Path(exists=True, file_okay=False))
 @click.pass_obj
 def repos_link(log: Logger, repo_name: str, local_path: str) -> None:
     """Link a repo to a local directory (no clone)."""
