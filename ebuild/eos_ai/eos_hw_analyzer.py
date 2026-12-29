@@ -86,6 +86,8 @@ class HardwareProfile:
             "ethernet": "EOS_ENABLE_ETHERNET", "wifi": "EOS_ENABLE_WIFI",
             "ble": "EOS_ENABLE_BLE", "camera": "EOS_ENABLE_CAMERA",
             "display": "EOS_ENABLE_DISPLAY", "motor": "EOS_ENABLE_MOTOR",
+            # PERIPHERAL_KEYWORDS types "sdio" and "sdmmc" as "sdio".
+            "sdio": "EOS_ENABLE_SDIO",
             "watchdog": "EOS_ENABLE_WDT", "rtc": "EOS_ENABLE_RTC",
             "dma": "EOS_ENABLE_DMA", "flash": "EOS_ENABLE_FLASH",
             "nfc": "EOS_ENABLE_NFC", "gps": "EOS_ENABLE_GNSS",
