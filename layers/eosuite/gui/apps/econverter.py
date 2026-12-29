@@ -47,6 +47,8 @@ class EConverter(ttk.Frame):
         "b64": [("Base64 files", "*.b64 *.txt")],
     }
 
+    _auto_output = None  # last output path made from a source file's name
+
     def __init__(self, parent, app):
         super().__init__(parent)
         self.app = app
@@ -145,15 +147,23 @@ class EConverter(ttk.Frame):
                                             filetypes=[(f"{ext.upper()} files", f"*.{ext}"),
                                                        ("All files", "*.*")])
         if path:
+            self._auto_output = None  # from now on the field is the user's choice
             self.out_var.set(path)
 
     def _get_output_path(self, ext):
         out = self.out_var.get().strip()
-        if out and out != "Auto (same folder)" and not out.startswith("No "):
+        # The PDF conversions put the path they wrote in this field. A path made
+        # here is not the user's choice, so it must not serve the next source file.
+        if (out and out != "Auto (same folder)" and not out.startswith("No ")
+                and out != self._auto_output):
+            self._auto_output = None
             return out
         if self._source_path:
             base = os.path.splitext(self._source_path)[0]
-            return f"{base}.{ext}"
+            self._auto_output = f"{base}.{ext}"
+            # A conversion that fails would leave the previous path in the field.
+            self.out_var.set("Auto (same folder)")
+            return self._auto_output
         return None
 
     def _log(self, text):
