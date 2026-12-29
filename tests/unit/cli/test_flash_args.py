@@ -241,3 +241,36 @@ def test_flash_extra_args_positioning_via_cli(
     ]
 
     assert captured_cmd == expected_cmd
+
+
+@pytest.mark.parametrize(
+    "address, expected",
+    [
+        ("0x08000000", 0x08000000),
+        ("0X10000", 0x10000),
+        # --address is documented as hex, so a value without 0x is still hex.
+        ("10000", 0x10000),
+        ("08000000", 0x08000000),
+    ],
+)
+def test_flash_address_is_read_as_hex(tmp_path, monkeypatch, address, expected):
+    """--address 10000 must flash at 0x10000, not at decimal 10000 (0x2710)."""
+    called = {}
+
+    def mock_flash(*args, **kwargs):
+        called.update(kwargs)
+
+    monkeypatch.setattr(ebuild.firmware.flash, "flash", mock_flash)
+    monkeypatch.delenv("EBUILD_FLASH_RUNNER_ARGS", raising=False)
+
+    image = tmp_path / "dummy.bin"
+    image.touch()
+
+    result = CliRunner().invoke(
+        flash,
+        [str(image), "--tool", "esptool", "--address", address,
+         "--config", str(tmp_path / "missing.yaml")],
+        obj=DummyLogger(),
+    )
+    assert result.exit_code == 0, result.output
+    assert called["address"] == expected
