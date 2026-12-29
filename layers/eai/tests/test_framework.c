@@ -58,6 +58,43 @@ static void test_observability_counters(void)
     PASS();
 }
 
+static void test_observability_long_names(void)
+{
+    TEST(observability_long_names);
+    static eai_fw_observability_t obs;
+    eai_fw_obs_init(&obs, true);
+
+    char name[EAI_OBS_METRIC_NAME + 8];
+    memset(name, 'm', sizeof(name) - 1);
+    name[sizeof(name) - 1] = '\0';
+
+    /* a name that cannot be stored whole must be refused, not truncated */
+    if (eai_fw_obs_counter_inc(&obs, name, 1.0) != EAI_ERR_INVALID) {
+        FAIL("over-long metric name accepted"); return;
+    }
+    if (eai_fw_obs_gauge_set(&obs, name, 1.0) != EAI_ERR_INVALID) {
+        FAIL("over-long gauge name accepted"); return;
+    }
+    if (obs.metric_count != 0) { FAIL("truncated metric created"); return; }
+    if (eai_fw_obs_span_start(&obs, name, NULL) != EAI_ERR_INVALID) {
+        FAIL("over-long span name accepted"); return;
+    }
+    if (obs.span_count != 0) { FAIL("truncated span created"); return; }
+
+    /* the longest name that fits keeps working */
+    name[EAI_OBS_METRIC_NAME - 1] = '\0';
+    eai_fw_obs_counter_inc(&obs, name, 1.0);
+    eai_fw_obs_counter_inc(&obs, name, 1.0);
+    if (obs.metric_count != 1 || obs.metrics[0].value != 2.0) {
+        FAIL("longest metric name did not accumulate"); return;
+    }
+    if (eai_fw_obs_span_start(&obs, name, NULL) != EAI_OK ||
+        eai_fw_obs_span_end(&obs, name) != EAI_OK) {
+        FAIL("longest span name could not be ended"); return;
+    }
+    PASS();
+}
+
 int main(void)
 {
     printf("=== EAI Framework Tests ===\n\n");
@@ -65,6 +102,7 @@ int main(void)
     test_policy_init();
     test_policy_check();
     test_observability_counters();
+    test_observability_long_names();
 
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
