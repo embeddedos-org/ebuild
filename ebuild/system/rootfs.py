@@ -10,6 +10,7 @@ init system configuration, and user setup.
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -326,7 +327,14 @@ class RootfsBuilder:
                     rel = item.relative_to(pkg_dir)
                     dest = self.rootfs_dir / rel
                     dest.parent.mkdir(parents=True, exist_ok=True)
-                    dest.write_bytes(item.read_bytes())
+                    # Replace rather than overwrite: an earlier install may
+                    # have left a read-only file.
+                    if dest.is_file() or dest.is_symlink():
+                        dest.unlink()
+                    shutil.copyfile(item, dest)
+                    # Programs must stay executable. Windows has no such bit;
+                    # there the image writer sets one from the target layout.
+                    shutil.copymode(item, dest)
 
     def assemble(
         self,

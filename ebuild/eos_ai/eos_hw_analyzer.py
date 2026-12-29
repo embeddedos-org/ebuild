@@ -518,7 +518,9 @@ class EosHardwareAnalyzer:
         if result.errors:
             # Fallback to text-based extraction on parse errors
             content = path.read_text(encoding="utf-8", errors="replace")
-            return self.interpret_text(content)
+            profile = self.interpret_text(content)
+            profile.source_files.append(filepath)
+            return profile
 
         # Extract MCU from parsed components
         mcu_comp = result.find_mcu()
@@ -599,7 +601,9 @@ class EosHardwareAnalyzer:
 
         if result.errors:
             content = path.read_text(encoding="utf-8", errors="replace")
-            return self.interpret_text(content)
+            profile = self.interpret_text(content)
+            profile.source_files.append(filepath)
+            return profile
 
         # Extract MCU
         mcu_comp = result.find_mcu()
