@@ -116,3 +116,58 @@ class TestEZipGUI:
         children = z.tree.get_children()
         assert len(children) == 2
         assert "ZIP" in z.info_label.cget("text")
+
+
+def _tar_with(path, entries):
+    """Write a tar at path holding (name, data) entries."""
+    import io
+    import tarfile
+    with tarfile.open(path, "w") as tf:
+        for name, data in entries:
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tf.addfile(info, io.BytesIO(data))
+
+
+@pytest.mark.gui
+class TestEZipTarExtractStaysInDestination:
+    """Extract All must not write a tar entry outside the chosen folder."""
+
+    def _extract(self, tk_root, tmp_path, monkeypatch, entries):
+        from gui.apps import ezip
+        archive = tmp_path / "in.tar"
+        _tar_with(str(archive), entries)
+        dest = tmp_path / "out"
+        dest.mkdir()
+        errors = []
+        monkeypatch.setattr(ezip.filedialog, "askdirectory",
+                            lambda **_k: str(dest))
+        monkeypatch.setattr(ezip.messagebox, "showinfo", lambda *a, **k: None)
+        monkeypatch.setattr(ezip.messagebox, "showerror",
+                            lambda *a, **k: errors.append(a))
+        z = TestEZipGUI()._make_ezip(tk_root)
+        z._archive_path = str(archive)
+        z._extract_all()
+        return dest, errors
+
+    def test_parent_dir_entry_is_refused(self, tk_root, tmp_path, monkeypatch):
+        _dest, errors = self._extract(
+            tk_root, tmp_path, monkeypatch, [("../escaped.txt", b"x")])
+        assert not (tmp_path / "escaped.txt").exists()
+        assert errors
+
+    def test_parent_dir_entry_is_refused_without_filters(
+            self, tk_root, tmp_path, monkeypatch):
+        import tarfile
+        monkeypatch.delattr(tarfile, "data_filter", raising=False)
+        _dest, errors = self._extract(
+            tk_root, tmp_path, monkeypatch,
+            [("ok.txt", b"ok"), ("../escaped.txt", b"x")])
+        assert not (tmp_path / "escaped.txt").exists()
+        assert errors
+
+    def test_normal_tar_still_extracts(self, tk_root, tmp_path, monkeypatch):
+        dest, errors = self._extract(
+            tk_root, tmp_path, monkeypatch, [("sub/a.txt", b"AAA")])
+        assert (dest / "sub" / "a.txt").read_bytes() == b"AAA"
+        assert errors == []
