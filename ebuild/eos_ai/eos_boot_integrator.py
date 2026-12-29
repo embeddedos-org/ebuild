@@ -142,7 +142,7 @@ class EosBootIntegrator:
             "import struct, hashlib, sys",
             "fw = open(sys.argv[1], 'rb').read()",
             f"h = hashlib.{hash_algo}(fw).digest()",
-            "header = struct.pack('<4sII32s', b'EBOOT', 1, len(fw), h)",
+            "header = struct.pack(f'<4sII{len(h)}s', b'EBOOT', 1, len(fw), h)",
             "out = open(sys.argv[2], 'wb')",
             "out.write(header)",
             "out.write(fw)",
