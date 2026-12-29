@@ -31,7 +31,7 @@ from ebuild.packages.recipe import (
     load_recipe_from_string,
     parse_recipe,
 )
-from ebuild.packages.registry import create_registry
+from ebuild.packages.registry import PackageRegistry, create_registry
 from ebuild.packages.repository import PackageRepository
 
 _GOOD = 'package: zlib\nversion: "1.3.1"\nurl: https://example.com/z.tgz\n'
@@ -230,3 +230,35 @@ def test_scan_is_quiet_when_every_recipe_loads(
         create_registry(tmp_path)
 
     assert caplog.records == []
+
+
+def test_scan_loads_yml_after_sorted_yaml(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    """``*.yml`` files load too, after every ``*.yaml`` file, each in name order.
+
+    Within one search path the first recipe registered for a name and version
+    wins, so this order decides which of two duplicates is used.
+    """
+    for filename in ("z.yaml", "m.yaml", "a.yml"):
+        (tmp_path / filename).write_text(
+            f'package: zlib\nversion: "1.3.1"\nurl: {_URL}\n'
+            f"description: from {filename}\n",
+            encoding="utf-8",
+        )
+    (tmp_path / "lz4.yml").write_text(
+        f'package: lz4\nversion: "1.9.4"\nurl: {_URL}\n', encoding="utf-8"
+    )
+    (tmp_path / "broken.yml").write_text("package: [unclosed\n", encoding="utf-8")
+
+    registry = PackageRegistry()
+    registry.add_search_path(tmp_path)
+    with caplog.at_level(logging.WARNING, logger="ebuild.packages.registry"):
+        count = registry.scan()
+
+    assert count == 4
+    assert registry.get("zlib", "1.3.1").description == "from m.yaml"
+    assert registry.get("lz4") is not None
+    skipped = [r.getMessage() for r in caplog.records]
+    assert len(skipped) == 1
+    assert "broken.yml" in skipped[0]
