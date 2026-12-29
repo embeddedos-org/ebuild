@@ -89,6 +89,31 @@ class TestNinjaBackendSharedLibrary(unittest.TestCase):
             self.assertNotIn(": link ", edge)
 
 
+@pytest.mark.parametrize("target_type", ["executable", "test"])
+def test_link_edge_carries_toolchain_target_and_package_flags(tmp_path, target_type):
+    """Executables and tests link with toolchain ldflags, then the target's,
+    then -L per package lib dir, plus -l per package library. A `uses` name
+    with no resolved package paths contributes nothing."""
+    lib_dir = tmp_path / "zlib-lib"
+    package_paths = {
+        "zlib": SimpleNamespace(include_dirs=[], lib_dirs=[lib_dir], libraries=["z"])
+    }
+    target = TargetConfig(
+        name="app", target_type=target_type, sources=["main.c"],
+        ldflags=["-static"], uses=["zlib", "missing"],
+    )
+    config = ProjectConfig(name="proj", version="1.0", targets=[target], source_dir=tmp_path)
+    toolchain = SimpleNamespace(cc="cc", cxx="c++", ar="ar", ldflags=["-Wl,--gc-sections"])
+    NinjaBackend(config, tmp_path / "build", toolchain, package_paths=package_paths).generate()
+    manifest = (tmp_path / "build" / "build.ninja").read_text(encoding="utf-8")
+
+    edge = next(block for block in manifest.split("\n\n") if ": link " in block)
+    assert edge.splitlines()[1:] == [
+        f"  ldflags = -Wl,--gc-sections -static -L{lib_dir}",
+        "  libs = -lz",
+    ]
+
+
 class TestNinjaPathEscapingContract(unittest.TestCase):
     """Ninja splits build statements on unescaped spaces and colons.
 
