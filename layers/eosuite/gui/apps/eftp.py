@@ -6,6 +6,7 @@ eFTP — FileZilla-style FTP/SFTP file transfer client.
 Dual-pane layout: local files (left) ↔ remote files (right).
 """
 import os
+import shlex
 import subprocess
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
@@ -230,6 +231,16 @@ class EFTP(ttk.Frame):
         self.status_var.set("Disconnected")
         self._log("Disconnected.")
 
+    def _ssh_command(self, remote_cmd, path):
+        """argv for running ``remote_cmd path`` over ssh.
+
+        The remote shell parses what ssh sends it, so the path is quoted for
+        that shell: a name with a space or ";" must name exactly that file.
+        """
+        return ["ssh", "-p", str(self.remote_port),
+                f"{self.remote_user}@{self.remote_host}",
+                f"{remote_cmd} {shlex.quote(path)}"]
+
     def _refresh_remote(self):
         self.remote_tree.delete(*self.remote_tree.get_children())
         rpath = self.remote_path_var.get()
@@ -238,11 +249,11 @@ class EFTP(ttk.Frame):
             self._log("Not connected.")
             return
 
-        cmd = f'ssh -p {self.remote_port} {self.remote_user}@{self.remote_host} "ls -la {rpath}" 2>&1'
-        self._log(f"$ {cmd}")
+        cmd = self._ssh_command("ls -la --", rpath)
+        self._log(f"$ {shlex.join(cmd)}")
 
         try:
-            result = subprocess.run(cmd, shell=True, capture_output=True, text=True, timeout=15)
+            result = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
             output = result.stdout.strip()
 
             if result.returncode != 0:
@@ -376,9 +387,9 @@ class EFTP(ttk.Frame):
 
         rpath = self.remote_path_var.get()
         for name in names:
-            cmd = f'ssh -p {self.remote_port} {self.remote_user}@{self.remote_host} "rm -rf {rpath}/{name}" 2>&1'
+            cmd = self._ssh_command("rm -rf --", f"{rpath}/{name}")
             self._log(f"Deleting: {name}")
-            subprocess.run(cmd, shell=True, capture_output=True, timeout=15)
+            subprocess.run(cmd, capture_output=True, timeout=15)
 
         self._refresh_remote()
 
@@ -390,9 +401,9 @@ class EFTP(ttk.Frame):
         if not name:
             return
         rpath = self.remote_path_var.get()
-        cmd = f'ssh -p {self.remote_port} {self.remote_user}@{self.remote_host} "mkdir -p {rpath}/{name}" 2>&1'
+        cmd = self._ssh_command("mkdir -p --", f"{rpath}/{name}")
         self._log(f"Creating directory: {name}")
-        subprocess.run(cmd, shell=True, capture_output=True, timeout=15)
+        subprocess.run(cmd, capture_output=True, timeout=15)
         self._refresh_remote()
 
     def on_close(self):
