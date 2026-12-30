@@ -3,7 +3,8 @@
 
 """OS image builder module.
 
-Handles disk image creation (raw, qcow2, tar) for embedded Linux systems.
+Handles image creation (raw, qcow2, tar, ext4, squashfs) for embedded Linux
+systems.
 Cross-platform: uses Python stdlib where possible, shell tools as fallback.
 """
 
