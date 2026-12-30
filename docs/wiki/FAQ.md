@@ -24,7 +24,7 @@ No. If the project has a `CMakeLists.txt`, `Makefile`, `meson.build`, `Cargo.tom
 
 ### Does it work on Windows and macOS?
 
-CI runs the test suite on Linux, macOS and Windows. The eOSuite layer is excluded on Windows.
+CI runs the test suite (`tests/`) on Linux, macOS and Windows. No layer is excluded on Windows; a handful of individual tests skip themselves there. The eOSuite layer's own tests under `layers/eosuite/` are not run by CI on any platform, and `mypy` skips `layers/` on all three.
 
 ### What is finished?
 
