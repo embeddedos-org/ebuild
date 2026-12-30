@@ -1,0 +1,134 @@
+name: PR policy
+
+# Pull-request metadata checks for ebuild: the linked-issue policy and its
+# gate (was linked-issue.yml) and assigning a pull request to its author (was
+# auto-assign.yml). These are review-stage checks: they run on every pull
+# request, approved or not.
+#
+# governance/workflows.json in embeddedos-org/.github limits this repository
+# to a fixed set of workflow files; add a job to an existing file instead of
+# adding a file.
+#
+# Plain `pull_request`, not `pull_request_target`: since 2026-12-02 GitHub
+# blocks `pull_request_target` by default in public repositories without an
+# Actions event policy allowlisting it, and blocked runs end in
+# `startup_failure` with zero jobs (embeddedos-org/.github#29). Every run of
+# this workflow had been failing that way. This policy needs no secrets and
+# no write token and never runs PR code -- read-only permissions, grader
+# pinned by SHA -- so `pull_request` is sufficient.
+# Tradeoff: a PR can edit this trigger file, so reviewers eyeball changes
+# under .github/workflows/; the grading logic stays pinned.
+#
+# The merged workflows disagreed on permissions and concurrency, so both are
+# set on each job.
+on:
+  pull_request:
+    # linked-issue.yml: opened, edited, reopened, synchronize.
+    # auto-assign.yml: opened (gated on its job).
+    types: [opened, edited, reopened, synchronize]
+
+jobs:
+  # Was linked-issue.yml.
+  policy:
+    # The `if: state == 'open'` guard that used to live here now lives in
+    # the reusable job itself, so bumping the pin below carries it.
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    # `edited` fires on every body change, so two runs can be in flight for one
+    # pull request at once. They do not grade a body snapshot -- the policy takes
+    # only owner/name/number/author from the event payload and resolves the
+    # verdict from a live GraphQL query of `closingIssuesReferences` -- but the
+    # two runs still query at different moments, so the one that started earlier
+    # can answer from earlier state and publish it last. Keyed on the pull
+    # request number, so unrelated pull requests never cancel each other, with
+    # cancel-in-progress so the superseded run is withdrawn instead of
+    # overwriting a fresher verdict with an older one. This was workflow-level
+    # concurrency in linked-issue.yml; it is on the jobs here so that a later
+    # event never cancels the `assign` job of an `opened` run.
+    concurrency:
+      group: linked-issue-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    uses: embeddedos-org/.github/.github/workflows/linked-issue-policy.yml@9c70a2440f2cfca5551523fc0a18d7e77bf31ab3
+    with:
+      policy_ref: 9c70a2440f2cfca5551523fc0a18d7e77bf31ab3
+
+  # Was linked-issue.yml.
+  # A reusable-workflow caller reports to GitHub under the composed name
+  # "policy / Policy / Linked Issue", which moves whenever the called job is
+  # renamed in embeddedos-org/.github -- so it is not a name a maintainer can
+  # safely pin in branch protection. This job is an ordinary job, so its name
+  # is its own and stays requirable, and `if: always()` keeps it reporting
+  # when `policy` fails instead of being skipped: a skipped required check
+  # never arrives, and the merge waits for a status forever.
+  linked-issue-gate:
+    name: Linked Issue Gate
+    runs-on: ubuntu-22.04
+    needs: [policy]
+    # `!cancelled()` rather than `always()`. `always()` runs the gate even
+    # when the run itself was cancelled, and the gate treats a cancelled
+    # `policy` as a failure -- so a run superseded by the concurrency group
+    # above would publish a red check, which can land after the replacement
+    # run's green one and become the latest result. `!cancelled()` still
+    # runs the gate when `policy` *fails*, which is the case it exists for.
+    # The `state == 'open'` half mirrors the reusable job's own guard:
+    # `edited` fires on merged pull requests too, the policy job skips
+    # itself there, and a gate that treats `skipped` as failure would turn
+    # that skip into a red check on an already-merged pull request.
+    if: ${{ !cancelled() && github.event.pull_request.state == 'open' }}
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    # Its own group, keyed on the pull request number like `policy`'s: a
+    # newer run's gate withdraws an older run's gate that is still pending or
+    # running. Sharing `policy`'s group would let an older gate cancel a
+    # newer `policy`.
+    concurrency:
+      group: linked-issue-gate-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    steps:
+      - name: Every job in this workflow must have succeeded
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          printf '%s\n' "$RESULTS"
+          bad=$(printf '%s' "$RESULTS" | jq -r '
+            to_entries[]
+            | select(.value.result != "success")
+            | "  \(.key): \(.value.result)"')
+          if [ -n "$bad" ]; then
+            echo "::error::Linked Issue Gate failed. These jobs did not succeed:"
+            printf '%s\n' "$bad"
+            exit 1
+          fi
+          echo "All jobs succeeded."
+
+  # Was auto-assign.yml, which ran on `opened` only.
+  assign:
+    # Skip the cases where assignment can never succeed, rather than failing:
+    #   * Fork PRs get a read-only GITHUB_TOKEN, so addAssignees returns 403
+    #     'Resource not accessible by integration' regardless of the
+    #     permissions granted below.
+    #   * Bot accounts such as dependabot[bot] are not assignable and return
+    #     403 Forbidden.
+    if: >-
+      github.event.action == 'opened'
+      && github.event.pull_request.head.repo.full_name == github.repository
+      && github.event.pull_request.user.type != 'Bot'
+    permissions:
+      issues: write
+      pull-requests: write
+    runs-on: ubuntu-latest
+    steps:
+      - name: Assign PR to author
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.issues.addAssignees({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              issue_number: context.payload.pull_request.number,
+              assignees: [context.payload.pull_request.user.login]
+            });

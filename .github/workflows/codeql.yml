@@ -1,15 +1,29 @@
 name: CodeQL
 
+# CodeQL code scanning for ebuild.
+#
+# governance/workflows.json in embeddedos-org/.github limits this repository
+# to a fixed set of workflow files; add a job to an existing file instead of
+# adding a file.
+#
+# Pull requests get the analysis only after an approving review, as in
+# ci.yml: the approval itself (pull_request_review) starts it. Push and
+# schedule runs are not gated.
 on:
   push:
     branches: [main, master, develop]
   pull_request:
     branches: [main, master, develop]
+    types: [opened, synchronize, reopened, ready_for_review]
+  pull_request_review:
+    types: [submitted]
   schedule:
     - cron: '30 5 * * 1'
 
+# A review that is not an approval starts a run whose jobs all skip; give it
+# its own group so it never cancels an analysis that is in progress.
 concurrency:
-  group: codeql-${{ github.ref }}
+  group: codeql-${{ github.ref }}${{ github.event_name == 'pull_request_review' && github.event.review.state != 'approved' && format('-review-{0}', github.run_id) || '' }}
   cancel-in-progress: true
 
 permissions:
@@ -18,8 +32,26 @@ permissions:
   security-events: write
 
 jobs:
+  # CI/CD gate: 'true' for every non-pull-request event, and for a pull
+  # request with an approving review.
+  approval:
+    name: Approval gate (CodeQL)
+    if: github.event_name != 'pull_request_review' || github.event.review.state == 'approved'
+    # The gate reads the pull request's reviews; a called workflow cannot
+    # have more permissions than its caller grants.
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: embeddedos-org/.github/.github/workflows/reusable-approval-gate.yml@master
+
   analyze:
     name: Analyze (Python)
+    needs: approval
+    # pull_request_review cannot filter on the base branch, so the
+    # pull_request branch filter is repeated here.
+    if: >-
+      needs.approval.outputs.approved == 'true'
+      && (github.event.pull_request == null || contains(fromJSON('["main","master","develop"]'), github.event.pull_request.base.ref))
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

@@ -45,7 +45,7 @@ ebuild executes compilers, build systems and scripts on your machine. Keep these
 | Lint and types | `ruff`, `yamllint`, `mypy` in `ci.yml` |
 | SBOM | `sbom.json` (CycloneDX), validated nightly |
 | Lockfile check | Nightly |
-| Vendor drift | `vendor-drift.yml` |
+| Vendor drift | `ci.yml` (`drift` job) |
 | License metadata | SPDX headers; DCO sign-off on commits |
 | Pinned actions | Most workflow actions are pinned by commit SHA; a few (artifact upload and download, SBOM, PyPI publish) still use version tags |
 
