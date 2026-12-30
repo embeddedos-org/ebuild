@@ -101,24 +101,27 @@ HTTP/JSON AI assistant server at `192.168.1.100:8420`:
 
 ## Built-in Tools
 
+`eai_tools_register_builtins()` registers three tools:
+
 | Tool | Description |
 |---|---|
 | `mqtt.publish` | Publish to MQTT broker |
 | `device.read_sensor` | Read sensor value via HAL |
 | `http.get` | HTTP GET request |
-| `gpio.write` | Write GPIO pin |
-| `system.info` | Get system information |
 
 ## Profiles
 
-Pre-configured EAI profiles for common use cases:
+Pre-configured EAI profiles for common use cases. They are built into
+`eai_config_load_profile()` (`common/src/config.c`, loaded by `eai profile <name>`)
+and written out in `profiles/<name>/profile.yaml`. A profile sets the variant,
+runtime providers, tools and connectors; it does not pick a model.
 
-| Profile | Model | Tools | Use Case |
-|---|---|---|---|
-| `robot-controller` | phi-mini-q4 | sensor, motor, mqtt | Robotic control |
-| `smart-camera` | smollm-360m-q5 | http, mqtt | Vision inference |
-| `industrial-gateway` | qwen2-1.5b-q4 | mqtt, sensor, gpio | Industrial IoT |
-| `mobile-edge` | phi-1.5-q4 | http, system | Mobile edge AI |
+| Profile | Variant | Runtime | Tools | Connectors | Use Case |
+|---|---|---|---|---|---|
+| `robot-controller` | framework | onnxruntime, tflite | device.read_sensor, mqtt.publish | can, mqtt | Robotic control |
+| `smart-camera` | framework | onnxruntime | device.read_sensor, http.get | — | Vision inference |
+| `industrial-gateway` | framework | onnxruntime, llama.cpp | mqtt.publish, device.read_sensor, http.get | mqtt, opcua, modbus | Industrial IoT |
+| `mobile-edge` | min | llama.cpp | http.get, device.read_sensor | — | Mobile edge AI |
 
 ## Build
 
