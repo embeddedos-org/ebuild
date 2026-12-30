@@ -48,8 +48,11 @@ def config_path(tmp_path, monkeypatch):
     monkeypatch.delenv("EBUILD_EBOOT_PATH", raising=False)
 
     git_config = tmp_path / "gitconfig"
+    # pull.rebase=false: a plain `git pull` would merge diverged history, so
+    # only update()'s own --ff-only can be what refuses it.
     git_config.write_text(
-        "[user]\n\tname = Test\n\temail = test@example.invalid\n",
+        "[user]\n\tname = Test\n\temail = test@example.invalid\n"
+        "[pull]\n\trebase = false\n",
         encoding="utf-8",
     )
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", str(git_config))
@@ -142,8 +145,12 @@ def test_update_fast_forwards_the_clone(remote, clone):
     assert _git(clone, "rev-parse", "HEAD") == new_head
 
 
-def test_update_without_a_name_reports_every_known_repo(clone):
+def test_update_without_a_name_covers_every_known_repo(remote, clone):
+    new_head = _commit(remote, "second")
+
     assert DepsManager().update() == {"eos": "updated", "eboot": "not cloned"}
+
+    assert _git(clone, "rev-parse", "HEAD") == new_head
 
 
 def test_update_leaves_a_linked_repo_alone(remote, clone, tmp_path):
@@ -177,15 +184,20 @@ def test_status_before_setup_shows_the_defaults():
     entry = _status_of("eboot")
 
     assert entry["url"] == DEFAULT_EBOOT_REPO_URL
+    assert entry["branch"] == "master"
     assert entry["cached"] is False
     assert entry["cache_location"] is None
     assert "git_commit" not in entry
 
 
 def test_status_describes_the_clone(remote, clone):
+    """The configured branch and the checked-out one are reported apart."""
+    DepsManager().set_branch("eos", "develop")
+
     entry = _status_of("eos")
 
     assert entry["url"] == str(remote)
+    assert entry["branch"] == "develop"
     assert entry["cached"] is True
     assert entry["cache_location"] == str(clone)
     assert entry["git_branch"] == "master"
