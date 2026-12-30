@@ -35,20 +35,55 @@ int main(void) {
 
 ## Installation
 
-**Option 1: Copy header**
+`eos_sdk.h` lives in this repository at `sdk/include/eos_sdk.h`. It is an
+umbrella header: it always includes `eos/eos_config.h` and, for each module you
+enable, that module's header from the EoS sources under `core/eos/` (for
+example `eos/kernel.h` from `core/eos/kernel/include/`). Copying `eos_sdk.h` on
+its own does not compile; put `sdk/include` and the module include
+directories on the include path.
+
+**Option 1: Include paths (any build system)**
+
+Paths are relative to the ebuild checkout. `core/eos/include` (for
+`eos/eos_config.h`) is always needed; add the directory for each module you
+enable:
+
+| Module define | Include directory |
+|---|---|
+| (always) | `core/eos/include` |
+| `EOS_SDK_HAL` | `core/eos/hal/include` |
+| `EOS_SDK_KERNEL` | `core/eos/kernel/include` |
+| `EOS_SDK_CRYPTO` | `core/eos/services/crypto/include` |
+| `EOS_SDK_OTA` | `core/eos/services/ota/include` |
+| `EOS_SDK_SENSOR` | `core/eos/services/sensor/include` |
+| `EOS_SDK_MOTOR` | `core/eos/services/motor/include` |
+| `EOS_SDK_FILESYSTEM` | `core/eos/services/filesystem/include` |
+| `EOS_SDK_LOGGING` | `core/eos/core/include` |
+| `EOS_SDK_DEBUG` | `core/eos/debug/include` |
+| `EOS_SDK_DRIVERS` | `core/eos/drivers/include` |
+| `EOS_SDK_DEVICETREE` | `core/eos/drivers/devicetree` |
+| `EOS_SDK_SERVICES` | `core/eos/services/init/include` |
+| `EOS_SDK_NET` | `core/eos/net/include` |
+| `EOS_SDK_POWER` | `core/eos/power/include` |
+| `EOS_SDK_SECURITY` | `core/eos/services/security/include` |
+
 ```bash
-cp eos-sdk/include/eos_sdk.h your_project/include/
+# main.c defines EOS_SDK_KERNEL only
+gcc -c main.c -Isdk/include -Icore/eos/include -Icore/eos/kernel/include
 ```
 
-**Option 2: CMake FetchContent**
+**Option 2: CMake**
 ```cmake
-include(FetchContent)
-FetchContent_Declare(eos-sdk
-    GIT_REPOSITORY https://github.com/embeddedos-org/eos-sdk.git
-    GIT_TAG v0.1.0)
-FetchContent_MakeAvailable(eos-sdk)
-target_include_directories(myapp PRIVATE ${eos-sdk_SOURCE_DIR}/include)
+set(EBUILD_DIR /path/to/ebuild)
+target_include_directories(myapp PRIVATE
+    ${EBUILD_DIR}/sdk/include
+    ${EBUILD_DIR}/core/eos/include
+    ${EBUILD_DIR}/core/eos/kernel/include   # one line per enabled module
+)
 ```
+
+The headers only declare the APIs. The implementations are in the EoS sources
+(`core/eos/`), which your firmware must build and link.
 
 **Option 3: ebuild SDK generator (for cross-compilation)**
 ```bash
