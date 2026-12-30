@@ -4,7 +4,9 @@
 """Packages installed into the rootfs keep the modes they were built with."""
 
 import os
+import shutil
 import stat
+from pathlib import Path
 
 import pytest
 
@@ -13,7 +15,7 @@ from ebuild.system.rootfs import RootfsBuilder
 
 @pytest.mark.skipif(os.name == "nt", reason="Windows has no POSIX exec bit")
 @pytest.mark.parametrize("mode", [0o755, 0o644, 0o444])
-def test_install_packages_preserves_file_modes(tmp_path, mode):
+def test_install_packages_preserves_file_modes(tmp_path: Path, mode: int) -> None:
     prog = tmp_path / "pkg" / "opt" / "tool"
     prog.parent.mkdir(parents=True)
     prog.write_bytes(b"#!/bin/sh\n")
@@ -31,7 +33,7 @@ def test_install_packages_preserves_file_modes(tmp_path, mode):
     assert stat.S_IMODE(installed.stat().st_mode) == mode
 
 
-def test_install_packages_refuses_to_put_a_file_inside_a_directory(tmp_path):
+def test_install_packages_refuses_to_put_a_file_inside_a_directory(tmp_path: Path) -> None:
     """A package file whose target is a directory is a conflict, not a file to
     drop inside it as opt/tool/tool."""
     (tmp_path / "pkg" / "opt").mkdir(parents=True)
@@ -44,3 +46,45 @@ def test_install_packages_refuses_to_put_a_file_inside_a_directory(tmp_path):
     with pytest.raises(OSError):
         builder.install_packages([tmp_path / "pkg"])
     assert list(target.iterdir()) == []
+    assert [p.name for p in target.parent.iterdir()] == ["tool"]
+
+
+@pytest.mark.parametrize("step", ["copyfile", "copymode"])
+def test_install_packages_keeps_the_installed_file_when_the_copy_fails(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: str
+) -> None:
+    """The old file goes only once the new one is ready."""
+    prog = tmp_path / "pkg" / "opt" / "tool"
+    prog.parent.mkdir(parents=True)
+    prog.write_bytes(b"old")
+    builder = RootfsBuilder(tmp_path / "build")
+    builder.create_skeleton()
+    builder.install_packages([tmp_path / "pkg"])
+    prog.write_bytes(b"new")
+
+    def fail(*_args: object, **_kwargs: object) -> None:
+        raise PermissionError("unreadable")
+
+    monkeypatch.setattr(shutil, step, fail)
+    with pytest.raises(PermissionError):
+        builder.install_packages([tmp_path / "pkg"])
+    installed = builder.rootfs_dir / "opt" / "tool"
+    assert installed.read_bytes() == b"old"
+    assert [p.name for p in installed.parent.iterdir()] == ["tool"]
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows needs a privilege to create symlinks")
+def test_install_packages_replaces_a_symlink_not_its_target(tmp_path: Path) -> None:
+    (tmp_path / "pkg" / "opt").mkdir(parents=True)
+    (tmp_path / "pkg" / "opt" / "tool").write_bytes(b"new")
+    outside = tmp_path / "outside"
+    outside.write_bytes(b"untouched")
+    builder = RootfsBuilder(tmp_path / "build")
+    builder.create_skeleton()
+    installed = builder.rootfs_dir / "opt" / "tool"
+    installed.parent.mkdir(exist_ok=True)
+    installed.symlink_to(outside)
+    builder.install_packages([tmp_path / "pkg"])
+    assert not installed.is_symlink()
+    assert installed.read_bytes() == b"new"
+    assert outside.read_bytes() == b"untouched"

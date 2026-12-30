@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import os
 import shutil
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -327,14 +328,27 @@ class RootfsBuilder:
                     rel = item.relative_to(pkg_dir)
                     dest = self.rootfs_dir / rel
                     dest.parent.mkdir(parents=True, exist_ok=True)
-                    # Replace rather than overwrite: an earlier install may
-                    # have left a read-only file.
-                    if dest.is_file() or dest.is_symlink():
-                        dest.unlink()
-                    shutil.copyfile(item, dest)
-                    # Programs must stay executable. Windows has no such bit;
-                    # there the image writer sets one from the target layout.
-                    shutil.copymode(item, dest)
+                    self._install_file(item, dest)
+
+    @staticmethod
+    def _install_file(source: Path, dest: Path) -> None:
+        """Copy *source* to *dest* with its mode, replacing an earlier install.
+
+        The copy is made beside *dest* and then moved over it: an installed
+        file may be read-only, and it must stay if the copy fails. A directory
+        at *dest* is an error.
+        """
+        fd, name = tempfile.mkstemp(prefix=".install-", dir=str(dest.parent))
+        os.close(fd)
+        try:
+            shutil.copyfile(source, name)
+            # Programs must stay executable. Windows has no such bit; there the
+            # image writer sets one from the target layout.
+            shutil.copymode(source, name)
+            os.replace(name, dest)
+        except BaseException:
+            os.unlink(name)
+            raise
 
     def assemble(
         self,

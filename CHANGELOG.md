@@ -29,8 +29,9 @@
   flag click. Windows and Linux are unchanged
   (`layers/eosuite/gui/apps/minesweeper.py`).
 - **`ebuild system` reports what it really made.** It warns that `raw` and
-  `qcow2` images are created blank, rejects a non-positive `--size`, and leaves
-  no file behind when `mkfs.ext4` is missing or cannot be started.
+  `qcow2` images are created blank, rejects a non-positive `--size` for `raw`,
+  `qcow2` and `ext4` images, and leaves no file behind when `mkfs.ext4` is
+  missing or cannot be started.
 - **Packages installed into a rootfs keep their file modes** on hosts that have
   them, so programs stay executable (`ebuild/system/rootfs.py`).
 - **Build profiles with an empty or wrongly typed `packages`, `exclude` or
