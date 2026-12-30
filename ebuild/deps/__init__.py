@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: MIT
 # Copyright (c) 2026 EoS Project
 
-"""ebuild.deps — Dependency management for eos/eboot repositories.
+"""ebuild.deps — Dependency management for eos/eboot/eFirmware repositories.
 
-Auto-creates the ``~/.ebuild/`` directory structure on first import and
-provides the default configuration template for ``config.yaml``.
+Defines the ``~/.ebuild/`` paths and the default configuration template for
+``config.yaml``. Importing this package creates nothing on disk: the
+directories are created by :func:`ensure_ebuild_home`, which
+``DepsManager()`` calls on construction and again before writing
+``config.yaml``.
 """
 
 from __future__ import annotations
