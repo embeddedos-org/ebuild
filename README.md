@@ -202,7 +202,7 @@ CI (`.github/workflows/ci.yml`) also runs `ruff check .`, `yamllint .`, and
 | `layers/` | `eai`, `eni`, `eipc`, `eosuite` — component trees added to the top-level CMake build when present (`CMakeLists.txt`) |
 | `examples/` | `hello_world`, `linux_image`, `multi_target`, `rtos_firmware`, `cortex_r5_safety`, `eradar360`, `with_packages` |
 | `hardware/` | Design-intake folder for `ebuild analyze` (see `hardware/README.md`); sample board files in `hardware/board/`, the other subfolders are empty placeholders |
-| `sdk/` | SDK generation support |
+| `sdk/` | Header-only EoS C SDK (`sdk/include/eos_sdk.h`) with its compliance and QMS documents. `ebuild sdk` does not use it; that command's generator is `ebuild/sdk_generator.py` |
 | `tools/`, `scripts/` | Helper scripts (golden-path timing, CAD pipeline, vendor-drift check) |
 | `tests/` | pytest suite: `unit/`, `functional/`, `ebuild/`, `performance/`, `simulation/` |
 | `docs/` | Documentation (published with MkDocs) |
