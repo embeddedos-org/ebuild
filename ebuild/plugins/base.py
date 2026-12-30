@@ -3,8 +3,12 @@
 
 """Plugin base class and data types for ebuild plugins.
 
-Plugins extend ebuild by hooking into build lifecycle events,
-adding CLI commands, and intercepting package resolution.
+Plugins hook into build lifecycle events, can add CLI commands, and are
+notified of package resolution. The hooks run only when a caller invokes the
+dispatchers in :mod:`ebuild.plugins` (``discover_plugins()``, the
+``notify_*`` functions and ``register_plugin_commands()``). The ebuild CLI
+does not call any of them, so an installed plugin's hooks do not run during
+``ebuild`` commands.
 """
 
 from __future__ import annotations
@@ -66,6 +70,10 @@ class PluginBase(ABC):
     All hooks have default no-op implementations so you only need
     to override the ones relevant to your plugin.
 
+    The dispatchers in :mod:`ebuild.plugins` ignore every hook's return
+    value and log and swallow any exception a hook raises, so a hook cannot
+    stop the operation it is notified about.
+
     Class attributes:
         name: Plugin name (must be unique).
         version: Plugin version string.
@@ -77,17 +85,18 @@ class PluginBase(ABC):
     description: str = ""
 
     def on_pre_build(self, context: BuildContext) -> None:
-        """Called before the build orchestrator dispatches the build.
+        """Called by ``ebuild.plugins.notify_pre_build()``.
 
-        Use this to validate configuration, inject build flags,
-        modify the build context, or perform pre-build tasks.
+        Use this to inspect or modify the build context, or to perform
+        pre-build tasks. Raising does not stop the build: the dispatcher
+        logs the exception and continues.
 
         Args:
             context: Build context with target, config, and paths.
         """
 
     def on_post_build(self, context: BuildContext, result: BuildResult) -> None:
-        """Called after the build completes (success or failure).
+        """Called by ``ebuild.plugins.notify_post_build()``.
 
         Use this for post-processing, artifact collection,
         notifications, or cleanup.
@@ -98,9 +107,10 @@ class PluginBase(ABC):
         """
 
     def on_package_resolve(self, package_name: str, version: str) -> None:
-        """Called when a package dependency is resolved.
+        """Called by ``ebuild.plugins.notify_package_resolve()``.
 
-        Use this to log, validate, or modify package resolution.
+        Notification only: the return value is ignored and an exception is
+        logged and swallowed, so this cannot change or veto the resolution.
 
         Args:
             package_name: Name of the resolved package.
@@ -108,7 +118,7 @@ class PluginBase(ABC):
         """
 
     def on_hardware_analyze(self, profile) -> None:
-        """Called after hardware analysis produces a HardwareProfile.
+        """Called by ``ebuild.plugins.notify_hardware_analyze()``.
 
         Use this to extend or modify hardware detection results.
 
@@ -117,7 +127,7 @@ class PluginBase(ABC):
         """
 
     def register_commands(self, cli) -> None:
-        """Register custom CLI commands with the ebuild CLI.
+        """Register custom CLI commands; called by ``register_plugin_commands()``.
 
         Use this to add new subcommands to the ``ebuild`` CLI.
         The ``cli`` parameter is a Click group.
