@@ -3,8 +3,9 @@
 
 """Component Part Number Database — maps IC part numbers to peripheral types and specs.
 
-Provides lookup for 200+ common embedded components so the hardware analyzer
-can identify peripherals from BOM entries, schematic symbols, and datasheets.
+Provides lookup for about 110 common embedded part numbers so the hardware
+analyzer can identify peripherals from BOM entries, schematic symbols, and
+datasheets. ``ComponentDB().total_components`` reports the exact count.
 
 Usage:
     from ebuild.eos_ai.component_db import ComponentDB
@@ -42,8 +43,9 @@ class ComponentInfo:
 class ComponentDB:
     """Embedded component part number database.
 
-    Recognizes 200+ common ICs used in embedded designs and maps them
-    to EoS peripheral types, bus interfaces, and configuration details.
+    Recognizes about 110 common part numbers used in embedded designs
+    (see :attr:`total_components`) and maps them to EoS peripheral types,
+    bus interfaces, and configuration details.
     """
 
     def __init__(self) -> None:
