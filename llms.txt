@@ -6,8 +6,10 @@
 
 ebuild is the build tool for the EmbeddedOS ecosystem: it builds
 eos, eBoot and application firmware from declarative project
-files, manages pinned dependencies, and carries the model
-quantize/convert step of the Track 1 tightly-coupled AI path.
+files, manages pinned dependencies, and defines the CLI contract
+for the model quantize step of the Track 1 tightly-coupled AI
+path (`ebuild quantize`; its backends are not implemented yet,
+so it writes nothing and exits 2).
 The `core/` tree holds vendored mirrors of eos/eBoot and is not
 part of this documentation set.
 
