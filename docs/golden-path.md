@@ -36,7 +36,8 @@ cd my-blink
 ```
 
 `init` is `new` under the getting-started guide's spelling
-(`ebuild/cli/golden_path.py`, registered in `ebuild/cli/__init__.py`).
+(`ebuild/cli/golden_path.py`, registered by the `register_commands()`
+call at the end of `ebuild/cli/commands.py`).
 Guide template names map to `ebuild new` templates: `rtos` →
 `rtos-app`, `bare-metal` → `bare-metal`, `ble-sensor` →
 `ble-sensor`, `linux` → `linux-app`, `secure-boot` →
