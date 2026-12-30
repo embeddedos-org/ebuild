@@ -55,13 +55,8 @@ def _shown(pdf):
     """The text a reader shows, one string for each line drawn."""
     data = pdf.read_bytes()
     assert b"/BaseFont /Courier /Encoding /WinAnsiEncoding" in data
-
-    def char(match):
-        code = match.group(1)
-        return bytes([int(code, 8)]) if len(code) == 3 else code
-
     return [
-        re.sub(rb"\\([0-7]{3}|.)", char, line).decode("cp1252")
+        re.sub(rb"\\(.)", rb"\1", line).decode("cp1252")
         for line in re.findall(rb"\((.*)\) Tj", data)
     ]
 
@@ -76,6 +71,13 @@ def test_text_is_shown_as_written(conv, tmp_path, text):
     out = tmp_path / "out.pdf"
     assert conv._text_to_pdf_file(text, str(out)) == 0
     assert _shown(out) == [text]
+
+
+def test_accents_are_single_bytes_epdf_can_read(conv, tmp_path):
+    # ePDF's built-in reader decodes the bytes as Latin-1, without unescaping.
+    out = tmp_path / "out.pdf"
+    conv._text_to_pdf_file("café", str(out))
+    assert "(café) Tj" in out.read_bytes().decode("latin-1")
 
 
 def test_decomposed_accent_is_shown_as_one_character(conv, tmp_path):

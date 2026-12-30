@@ -319,12 +319,9 @@ class EConverter(ttk.Frame):
             stream_text = "BT\n/F1 10 Tf\n36 756 Td\n12 TL\n"
             for line in page_lines_chunk:
                 safe = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
-                # Octal escapes keep the file ASCII, one byte per character.
-                safe = "".join(ch if ch < "\x80" else f"\\{ch.encode('cp1252')[0]:03o}"
-                               for ch in safe)
                 stream_text += f"({safe}) Tj T*\n"
             stream_text += "ET"
-            stream_id = add_obj(f"<< /Length {len(stream_text.encode())} >>\nstream\n{stream_text}\nendstream")
+            stream_id = add_obj(f"<< /Length {len(stream_text.encode('cp1252'))} >>\nstream\n{stream_text}\nendstream")
             stream_ids.append(stream_id)
             page_id = add_obj(None)
             page_ids.append(page_id)
@@ -351,7 +348,7 @@ class EConverter(ttk.Frame):
             offsets = {}
             for oid, content in objects:
                 offsets[oid] = f.tell()
-                f.write(f"{oid} 0 obj\n{content}\nendobj\n".encode())
+                f.write(f"{oid} 0 obj\n{content}\nendobj\n".encode("cp1252"))
             xref_pos = f.tell()
             f.write(b"xref\n")
             f.write(f"0 {len(objects) + 1}\n".encode())
