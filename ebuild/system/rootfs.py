@@ -342,9 +342,11 @@ class RootfsBuilder:
         os.close(fd)
         try:
             shutil.copyfile(source, name)
-            # Programs must stay executable. Windows has no such bit; there the
-            # image writer sets one from the target layout.
-            shutil.copymode(source, name)
+            # Programs must stay executable. Windows has no such bit, and there
+            # the image writer sets one from the target layout. Its read-only
+            # flag must not be copied: it would block the next install.
+            if os.name != "nt":
+                shutil.copymode(source, name)
             os.replace(name, dest)
         except BaseException:
             os.unlink(name)

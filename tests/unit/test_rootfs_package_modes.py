@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+from ebuild.system import rootfs
 from ebuild.system.rootfs import RootfsBuilder
 
 
@@ -33,6 +34,43 @@ def test_install_packages_preserves_file_modes(tmp_path: Path, mode: int) -> Non
     assert stat.S_IMODE(installed.stat().st_mode) == mode
 
 
+class _WindowsOs:
+    """``os`` as on Windows: a read-only file can be neither replaced nor removed."""
+
+    name = "nt"
+
+    def __getattr__(self, attribute: str) -> object:
+        return getattr(os, attribute)
+
+    @staticmethod
+    def _check_writable(path: str) -> None:
+        if os.path.exists(path) and not os.stat(path).st_mode & stat.S_IWUSR:
+            raise PermissionError(path)
+
+    def replace(self, source: str, dest: str) -> None:
+        self._check_writable(dest)
+        os.replace(source, dest)
+
+    def unlink(self, path: str) -> None:
+        self._check_writable(path)
+        os.unlink(path)
+
+
+def test_install_packages_twice_on_windows_with_a_read_only_file(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    prog = tmp_path / "pkg" / "opt" / "tool"
+    prog.parent.mkdir(parents=True)
+    prog.write_bytes(b"x")
+    prog.chmod(0o444)
+    builder = RootfsBuilder(tmp_path / "build")
+    builder.create_skeleton()
+    monkeypatch.setattr(rootfs, "os", _WindowsOs())
+    builder.install_packages([tmp_path / "pkg"])
+    builder.install_packages([tmp_path / "pkg"])
+    assert [p.name for p in (builder.rootfs_dir / "opt").iterdir()] == ["tool"]
+
+
 def test_install_packages_refuses_to_put_a_file_inside_a_directory(tmp_path: Path) -> None:
     """A package file whose target is a directory is a conflict, not a file to
     drop inside it as opt/tool/tool."""
@@ -49,7 +87,16 @@ def test_install_packages_refuses_to_put_a_file_inside_a_directory(tmp_path: Pat
     assert [p.name for p in target.parent.iterdir()] == ["tool"]
 
 
-@pytest.mark.parametrize("step", ["copyfile", "copymode"])
+@pytest.mark.parametrize(
+    "step",
+    [
+        "copyfile",
+        pytest.param(
+            "copymode",
+            marks=pytest.mark.skipif(os.name == "nt", reason="Windows copies no mode"),
+        ),
+    ],
+)
 def test_install_packages_keeps_the_installed_file_when_the_copy_fails(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, step: str
 ) -> None:
