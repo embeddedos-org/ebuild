@@ -4,7 +4,7 @@
 """Flash and deploy utilities.
 
 Provides functions to flash firmware images to target devices
-using common flash tools (openocd, pyocd, nrfjprog, esptool).
+using common flash tools (openocd, pyocd, nrfjprog, esptool, st-flash).
 """
 
 from __future__ import annotations
