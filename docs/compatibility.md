@@ -78,15 +78,16 @@ Download from [ARM Developer](https://developer.arm.com/downloads/-/gnu-rm) and 
 
 ### Supported QEMU Machines
 
-| Machine | QEMU Binary | Board Target |
-|---------|-------------|-------------|
-| `lm3s6965evb` | `qemu-system-arm` | stm32f4 (Cortex-M testing) |
-| `mps2-an385` | `qemu-system-arm` | nrf52 (Cortex-M testing) |
-| `raspi3b` | `qemu-system-aarch64` | raspi3 |
-| `raspi4b` | `qemu-system-aarch64` | raspi4 |
-| `virt` | `qemu-system-aarch64` | imx8m, am64x |
-| `virt` | `qemu-system-riscv64` | riscv_virt, sifive_u |
-| `malta` | `qemu-system-mips` | malta |
+These are the machines ebuild commands boot. For `ebuild sim` the machine
+is read from the eos checkout's `sim/<target>/sim.yaml`.
+
+| Machine | QEMU Binary | Used By |
+|---------|-------------|---------|
+| `lm3s6965evb` | `qemu-system-arm` | `ebuild sim` for stm32f4, stm32h7, stm32l4, nrf52, nrf52840, rp2040, raspi-pico (eos target `qemu_cortex_m3`, a Cortex-M3 stand-in, not a model of the board) |
+| `mps2-an505` | `qemu-system-arm` | `ebuild sim --platform qemu_cortex_m33` (no board maps to it) |
+| `q35` | `qemu-system-x86_64` | `ebuild qemu --arch x86_64` (default) |
+| `virt` (`-cpu cortex-a57`) | `qemu-system-aarch64` | `ebuild qemu --arch aarch64` |
+| `virt` | `qemu-system-riscv64` | `ebuild qemu --arch riscv64` |
 
 ## Python Dependencies
 
