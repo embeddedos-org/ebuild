@@ -69,7 +69,10 @@ Observed in the source tree:
   host build environment.
 - **Hardware analysis** — `ebuild analyze` reads a text description, KiCad
   or Eagle schematic, or BOM CSV and generates `board.yaml`, `boot.yaml`,
-  `build.yaml`, and `eos_product_config.h` (`ebuild/eos_ai/`).
+  `build.yaml`, and `eos_product_config.h`, then the eBoot integration files
+  `eboot_flash_layout.h`, `eboot_memory.ld`, `pack_image.sh`, and
+  `eboot_config.cmake`, plus `llm_prompt.txt` on every run
+  (`ebuild/eos_ai/`).
 - **Layers & recipes** — EoS component trees under `layers/` (added to the
   top-level CMake build) and package recipes under `ebuild/recipes/`.
 
