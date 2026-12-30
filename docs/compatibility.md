@@ -29,9 +29,9 @@ Supported versions of toolchains, host operating systems, and dependencies for e
 
 | Tool | Minimum Version | Recommended | Notes |
 |------|----------------|-------------|-------|
-| CMake | 3.20 | 3.28+ | Required for core builds |
+| CMake | 3.16 | 3.28+ | Required for core builds (`CMakeLists.txt` and `core/eos` declare 3.16, `core/eboot` 3.15) |
 | Make | 4.0 | 4.4+ | Required for EIPC layer |
-| Ninja | 1.11 | 1.12+ | Optional, faster builds |
+| Ninja | 1.11 | 1.12+ | Required by ebuild's own Ninja backend; a `ninja` on PATH is used first, else the `ninja` wheel pip installs with ebuild |
 | Meson | 0.60 | 1.3+ | Optional, for Meson-based modules |
 | Cargo | 1.70 | 1.80+ | Optional, for Rust components |
 
