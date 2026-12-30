@@ -1,5 +1,5 @@
 # Dev/test dependencies
-pytest>=7.0
+pytest>=9.0.3
 flake8>=6.0
 pypdf>=3.0
 Pillow>=9.0
