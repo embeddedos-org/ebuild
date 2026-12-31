@@ -152,7 +152,7 @@ class EosConfigGenerator:
 
         build = {
             "project": {
-                "name": f"{profile.mcu.lower()}-firmware",
+                "name": f"{profile.mcu.lower() or 'custom'}-firmware",
                 "version": "0.1.0",
             },
             "backend": "cmake",
@@ -177,11 +177,11 @@ class EosConfigGenerator:
     def generate_eos_config_h(self, profile: HardwareProfile) -> Path:
         """Generate an eos product profile header."""
         lines = [
-            f"/* Auto-generated EoS product config for {profile.mcu} */",
+            f"/* Auto-generated EoS product config for {profile.mcu or 'custom'} */",
             "#ifndef EOS_GENERATED_CONFIG_H",
             "#define EOS_GENERATED_CONFIG_H",
             "",
-            f'#define EOS_PRODUCT_NAME    "{profile.mcu.lower()}"',
+            f'#define EOS_PRODUCT_NAME    "{profile.mcu.lower() or "custom"}"',
             f'#define EOS_MCU             "{profile.mcu}"',
             f'#define EOS_ARCH            "{profile.arch}"',
             f'#define EOS_CORE            "{profile.core}"',
