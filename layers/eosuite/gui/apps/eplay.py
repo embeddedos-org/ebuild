@@ -145,16 +145,27 @@ class EPlay(ttk.Frame):
         self.app.set_status("ePlay: Forward")
 
     def _prev(self):
-        idx = self.playlist.curselection()
-        if idx and idx[0] > 0:
-            self.playlist.selection_clear(0, tk.END)
-            self.playlist.selection_set(idx[0] - 1)
+        self._step(-1)
 
     def _next(self):
+        self._step(1)
+
+    def _step(self, delta):
+        # Move from the highlighted entry, or from the loaded file when
+        # nothing is highlighted (as after Open), and make the new entry
+        # the file that Play opens.
         idx = self.playlist.curselection()
-        if idx and idx[0] < self.playlist.size() - 1:
+        if idx:
+            current = idx[0]
+        elif self._filepath in self._paths:
+            current = self._paths.index(self._filepath)
+        else:
+            return
+        target = current + delta
+        if 0 <= target < self.playlist.size():
             self.playlist.selection_clear(0, tk.END)
-            self.playlist.selection_set(idx[0] + 1)
+            self.playlist.selection_set(target)
+            self._play_selected()
 
     def _play_selected(self, _event=None):
         idx = self.playlist.curselection()
