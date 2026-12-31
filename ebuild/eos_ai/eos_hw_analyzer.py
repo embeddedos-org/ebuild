@@ -15,7 +15,10 @@ import io
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Set
+
+if TYPE_CHECKING:
+    from ebuild.eos_ai.kicad_parser import KiCadParseResult
 
 
 @dataclass
@@ -549,32 +552,22 @@ class EosHardwareAnalyzer:
                     seen_types.add(ptype)
 
         # Extract net-based peripheral connections (SDA, MOSI, UART_TX, etc.)
-        connections = self.kicad_parser.infer_peripheral_connections(result)
-        for bus_name, pins in connections.items():
-            bus_type = bus_name.split("_")[0].lower()
-            if bus_type == "i2c" and "i2c" not in seen_types:
-                profile.peripherals.append(PeripheralInfo(
-                    name="I2C", peripheral_type="i2c", bus="i2c"
-                ))
-                seen_types.add("i2c")
-            elif bus_type == "spi" and "spi" not in seen_types:
-                profile.peripherals.append(PeripheralInfo(
-                    name="SPI", peripheral_type="spi", bus="spi"
-                ))
-                seen_types.add("spi")
-            elif bus_type == "uart" and "uart" not in seen_types:
-                profile.peripherals.append(PeripheralInfo(
-                    name="UART", peripheral_type="uart", bus="uart"
-                ))
-                seen_types.add("uart")
-            elif bus_type == "can" and "can" not in seen_types:
-                profile.peripherals.append(PeripheralInfo(
-                    name="CAN", peripheral_type="can", bus="can"
-                ))
-                seen_types.add("can")
+        self._add_buses_from_nets(profile, result, seen_types)
 
         profile.confidence = 0.85
         return profile
+
+    def _add_buses_from_nets(
+        self, profile: HardwareProfile, result: "KiCadParseResult", seen_types: Set[str]
+    ) -> None:
+        """Add a peripheral for each I2C, SPI, UART or CAN bus the nets name."""
+        for bus_name in self.kicad_parser.infer_peripheral_connections(result):
+            bus_type = bus_name.split("_")[0].lower()
+            if bus_type not in seen_types:
+                profile.peripherals.append(PeripheralInfo(
+                    name=bus_type.upper(), peripheral_type=bus_type, bus=bus_type
+                ))
+                seen_types.add(bus_type)
 
     def interpret_eagle(self, filepath: str) -> HardwareProfile:
         """Parse an Eagle schematic file (.sch XML) for components and nets."""
@@ -627,7 +620,7 @@ class EosHardwareAnalyzer:
                     ))
                     seen_types.add(ptype)
 
-        # Extract peripherals from net names (SDA, SCL, MOSI, etc.)
+        # Extract peripherals from net names that spell one out (CAN_H, USB_DP)
         for net in result.nets:
             net_lower = net.name.lower()
             for keyword, ptype in self.PERIPHERAL_KEYWORDS.items():
@@ -636,6 +629,15 @@ class EosHardwareAnalyzer:
                         name=net.name, peripheral_type=ptype
                     ))
                     seen_types.add(ptype)
+
+        # ...and from bus signal names (SDA, SCL, MOSI), with the same rules
+        # as for a KiCad schematic.
+        from ebuild.eos_ai.kicad_parser import KiCadNet, KiCadParseResult
+        named_nets = KiCadParseResult(nets=[
+            KiCadNet(name=net.name, pins=[(p.part, p.pin) for p in net.pins])
+            for net in result.nets
+        ])
+        self._add_buses_from_nets(profile, named_nets, seen_types)
 
         profile.confidence = 0.80
         return profile
