@@ -24,7 +24,9 @@ class KernelBuilder:
 
     def __init__(self, build_dir: Path) -> None:
         self.build_dir = build_dir
-        self.kernel_dir = build_dir / "kernel"
+        # Absolute: make runs with -C <source>, so a relative O= would be
+        # created inside the kernel source tree instead of here.
+        self.kernel_dir = Path(os.path.abspath(build_dir)) / "kernel"
         self.kernel_dir.mkdir(parents=True, exist_ok=True)
 
     def configure(
@@ -98,7 +100,7 @@ class KernelBuilder:
         cmd = [
             "make", "-C", str(source_dir),
             f"O={self.kernel_dir}",
-            f"INSTALL_MOD_PATH={install_dir}",
+            f"INSTALL_MOD_PATH={os.path.abspath(install_dir)}",
             "modules_install",
         ]
         result = subprocess.run(cmd, capture_output=True, env={**dict(os.environ), **env})
