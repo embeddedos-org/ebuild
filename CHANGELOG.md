@@ -22,6 +22,12 @@
   `cjson` (v1.7.18), `nanopb` (v0.4.9.1), `lvgl` (v9.2.2), `tinyusb` (v0.18.0), and `unity` (v2.6.1).
 
 ### Fixed
+- **eConverter turns a JPEG into a PDF without Pillow (EoSuite).** Without
+  Pillow, Image → PDF fell back to a built-in converter that called a method
+  the class never had, so a JPEG gave "Error: 'EConverter' object has no
+  attribute '_embed_jpeg_pdf'" and no PDF. The method now exists: it puts the
+  JPEG as it is on a one-page PDF, sized at 150 pixels per inch like the Pillow
+  conversion (`layers/eosuite/gui/apps/econverter.py`).
 - **Minesweeper flags a cell with a right-click on macOS (EoSuite).** Tk 8.6
   on macOS reports the right button as button 2, and the game listened only to
   button 3, so a right-click did nothing. A Control-click opened the cell, mine

@@ -241,13 +241,107 @@ class EConverter(ttk.Frame):
                     img_data = f.read()
                 ext = os.path.splitext(self._source_path)[1].lower()
                 if ext in (".jpg", ".jpeg"):
-                    self._embed_jpeg_pdf(img_data, out)
+                    width, height = self._embed_jpeg_pdf(img_data, out)
+                    self._log(f"✅ Image → PDF: {out}")
+                    self._log(f"   Size: {width}×{height}")
+                    self.out_var.set(out)
                 else:
                     self._log("Built-in converter supports JPEG only.")
                     self._log("For PNG/BMP/GIF, the app bundles Pillow automatically.")
                     self._log("If you see this, the build may be incomplete.")
             except Exception as e:
                 self._log(f"Error: {e}")
+
+    @staticmethod
+    def _jpeg_frame(data):
+        """Return (width, height, colour components) from a JPEG's frame header."""
+        if data[:2] != b"\xff\xd8":
+            raise ValueError("the file is not a JPEG image")
+        pos = 2
+        while pos + 4 <= len(data):
+            if data[pos] != 0xFF:
+                break
+            marker = data[pos + 1]
+            if marker == 0xFF:  # fill byte before a marker
+                pos += 1
+                continue
+            if marker == 0x01 or 0xD0 <= marker <= 0xD8:  # markers without a length
+                pos += 2
+                continue
+            if marker in (0xD9, 0xDA):  # end of image, or the scan data begins
+                break
+            length = int.from_bytes(data[pos + 2:pos + 4], "big")
+            if length < 2:
+                break
+            if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+                frame = data[pos + 4:pos + 2 + length]
+                # A PDF viewer decodes baseline and progressive JPEG, 8 bits
+                # per sample, in grey, RGB or CMYK.
+                if marker > 0xC2 or len(frame) < 6 or frame[0] != 8:
+                    raise ValueError("the built-in converter cannot read this kind of JPEG")
+                height = int.from_bytes(frame[1:3], "big")
+                width = int.from_bytes(frame[3:5], "big")
+                if not width or not height or frame[5] not in (1, 3, 4):
+                    raise ValueError("the built-in converter cannot read this kind of JPEG")
+                # The picture itself begins at a start-of-scan marker.
+                if b"\xff\xda" not in data[pos:]:
+                    raise ValueError("the JPEG file has no picture data")
+                return width, height, frame[5]
+            pos += 2 + length
+        raise ValueError("no image size found in the JPEG file")
+
+    def _embed_jpeg_pdf(self, img_data, output_path):
+        """Write a one-page PDF that holds the JPEG as it is (no dependencies).
+
+        A PDF viewer decodes JPEG data itself (the DCTDecode filter), so the
+        file's bytes become the image stream unchanged. The page has the
+        image's size at 150 pixels per inch, like the Pillow conversion.
+        Returns (width, height) in pixels.
+        """
+        width, height, components = self._jpeg_frame(img_data)
+        colour = {1: "/DeviceGray", 3: "/DeviceRGB", 4: "/DeviceCMYK"}[components]
+        # CMYK JPEG files store inverted values, as Adobe's programs write them.
+        decode = " /Decode [1 0 1 0 1 0 1 0]" if components == 4 else ""
+        page_w = f"{width * 72 / 150:.2f}"
+        page_h = f"{height * 72 / 150:.2f}"
+        content = f"q {page_w} 0 0 {page_h} 0 0 cm /Im0 Do Q".encode("ascii")
+        objects = [
+            b"<< /Type /Catalog /Pages 2 0 R >>",
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
+            (f"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {page_w} {page_h}] "
+             f"/Contents 4 0 R /Resources << /XObject << /Im0 5 0 R >> >> >>").encode("ascii"),
+            b"<< /Length %d >>\nstream\n%s\nendstream" % (len(content), content),
+            (f"<< /Type /XObject /Subtype /Image /Width {width} /Height {height} "
+             f"/ColorSpace {colour} /BitsPerComponent 8 /Filter /DCTDecode{decode} "
+             f"/Length {len(img_data)} >>\nstream\n").encode("ascii")
+            + img_data + b"\nendstream",
+        ]
+        # Written to a new file beside the target and moved into place, so a
+        # failed write does not leave half a PDF under the output name. "x"
+        # refuses a name that is already taken, so no existing file is touched.
+        part_path = f"{output_path}.part"
+        created = False
+        try:
+            with open(part_path, "xb") as f:
+                created = True
+                f.write(b"%PDF-1.4\n")
+                offsets = []
+                for number, body in enumerate(objects, start=1):
+                    offsets.append(f.tell())
+                    f.write(b"%d 0 obj\n%s\nendobj\n" % (number, body))
+                xref_pos = f.tell()
+                f.write(b"xref\n0 %d\n" % (len(objects) + 1))
+                f.write(b"0000000000 65535 f \n")
+                for offset in offsets:
+                    f.write(b"%010d 00000 n \n" % offset)
+                f.write(b"trailer\n<< /Size %d /Root 1 0 R >>\n" % (len(objects) + 1))
+                f.write(b"startxref\n%d\n%%%%EOF\n" % xref_pos)
+            os.replace(part_path, output_path)
+        except BaseException:
+            if created and os.path.lexists(part_path):
+                os.remove(part_path)
+            raise
+        return width, height
 
     def _txt_to_pdf(self):
         out = self._get_output_path("pdf")
