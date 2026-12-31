@@ -14,6 +14,7 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import threading
 import sys
@@ -1273,6 +1274,27 @@ def pipeline(log: Logger, board: str, hardware: Optional[str],
         raise SystemExit(1)
 
 
+def _remove_tree(path: Path) -> None:
+    """Delete *path* recursively, including read-only files.
+
+    Windows refuses to unlink a read-only file. Git marks every object it
+    writes read-only, so a build directory holding a clone (CMake's
+    FetchContent puts one in ``_deps/``) could not be removed.
+    """
+    def retry_writable(func, name, _exc):
+        os.chmod(name, stat.S_IWRITE)
+        func(name)
+
+    if os.name != "nt":
+        # POSIX deletion depends on the directory's permissions, not the
+        # file's, so making the file writable would not help.
+        shutil.rmtree(path)
+    elif sys.version_info >= (3, 12):
+        shutil.rmtree(path, onexc=retry_writable)
+    else:
+        shutil.rmtree(path, onerror=retry_writable)
+
+
 @cli.command()
 @click.option(
     "--build-dir",
@@ -1287,7 +1309,11 @@ def clean(log: Logger, build_dir: str) -> None:
     build_path = Path(build_dir)
 
     if build_path.exists():
-        shutil.rmtree(build_path)
+        try:
+            _remove_tree(build_path)
+        except OSError as e:
+            log.error(f"Could not remove {build_path}: {e}")
+            raise SystemExit(1)
         log.success(f"Removed {build_path}/")
     else:
         log.info(f"Nothing to clean — {build_path}/ does not exist.")
