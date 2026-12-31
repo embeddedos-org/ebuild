@@ -28,6 +28,8 @@ import subprocess
 from pathlib import Path
 from typing import List, Optional
 
+from ebuild.deps import DEFAULT_EFIRMWARE_REPO_URL
+
 #: Where `ebuild setup` caches the sibling repositories.
 _EFW_REPO = "efirmware"
 
@@ -138,10 +140,13 @@ def missing_tool_message(repos_dir: Path) -> str:
     """What to tell a developer who has no efwtool."""
     root = Path(repos_dir) / _EFW_REPO
     if not root.is_dir():
+        # `ebuild setup` clones only eos and eboot, so naming it here sent
+        # the developer to a command that never fetches eFirmware.
         return (
             "eFirmware is not in the local cache, so no .efw image can be "
             "assembled.\n"
-            "  Run 'ebuild setup' to fetch it, or put efwtool on PATH."
+            f"  Clone it with: git clone {DEFAULT_EFIRMWARE_REPO_URL} {root}\n"
+            "  or put efwtool on PATH."
         )
     return (
         f"eFirmware is cached at {root} but efwtool could not be built.\n"
