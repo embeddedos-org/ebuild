@@ -5,6 +5,7 @@
 EoSuite Minesweeper — Classic mine-clearing puzzle game.
 """
 import random
+import sys
 import tkinter as tk
 from tkinter import ttk
 
@@ -67,6 +68,11 @@ class Minesweeper(ttk.Frame):
         self.canvas.pack(padx=16, pady=16)
         self.canvas.bind("<Button-1>", self._on_left_click)
         self.canvas.bind("<Button-3>", self._on_right_click)
+        if sys.platform == "darwin":
+            # Tk 8.6 on macOS reports the right button as button 2, Tk 9 as
+            # button 3. Control-click is the Mac's other secondary click.
+            self.canvas.bind("<Button-2>", self._on_right_click)
+            self.canvas.bind("<Control-Button-1>", self._on_right_click)
 
     def _on_new_game(self):
         diff = self.diff_var.get()

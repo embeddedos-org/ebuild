@@ -22,6 +22,12 @@
   `cjson` (v1.7.18), `nanopb` (v0.4.9.1), `lvgl` (v9.2.2), `tinyusb` (v0.18.0), and `unity` (v2.6.1).
 
 ### Fixed
+- **Minesweeper flags a cell with a right-click on macOS (EoSuite).** Tk 8.6
+  on macOS reports the right button as button 2, and the game listened only to
+  button 3, so a right-click did nothing. A Control-click opened the cell, mine
+  or not. On macOS the game now also takes button 2 and Control-click as the
+  flag click. Windows and Linux are unchanged
+  (`layers/eosuite/gui/apps/minesweeper.py`).
 - **`toolchain.compiler` selects the compiler again when `toolchain.target` is set.**
   Since `target:` was honoured (#171), a config that named a target ran `gcc`
   whatever `compiler:` said, so `{target: host, compiler: clang}` built with
