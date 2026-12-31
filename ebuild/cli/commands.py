@@ -1389,10 +1389,20 @@ def info(log: Logger, config_path: str) -> None:
         log.info(f"Source  : {cfg.source_dir.resolve()}")
 
         if cfg.toolchain:
+            # Shown as resolve_toolchain() sees it: the raw fields leave out
+            # `target:`, so a scaffolded arm-none-eabi project read as
+            # "gcc (arch: x86_64)", a host build.
             tc = cfg.toolchain
-            log.info(f"Compiler: {tc.compiler} (arch: {tc.arch})")
-            if tc.prefix:
-                log.info(f"Prefix  : {tc.prefix}")
+            if tc.target:
+                log.info(f"Target  : {tc.target}")
+            try:
+                resolved = resolve_toolchain(tc)
+            except ToolchainError as e:
+                log.warning(f"Toolchain: {e}")
+            else:
+                log.info(f"Compiler: {resolved.cc} (arch: {resolved.arch})")
+                if resolved.prefix:
+                    log.info(f"Prefix  : {resolved.prefix}")
         else:
             log.info("Compiler: gcc (native)")
 
