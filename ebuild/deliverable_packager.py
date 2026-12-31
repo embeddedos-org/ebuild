@@ -34,8 +34,10 @@ SOURCE_REPOS = {
     "eos":     {"dirs": ["core","hal","kernel","drivers","debug","services","systems",
                          "power","net","toolchains","include","products"],
                 "files": ["CMakeLists.txt","build.yaml","README.md","LICENSE"]},
+    # The checkout is often named eBoot (ebuild.deps.manager tries both).
     "eboot":   {"dirs": ["core","hal","boards","crypto","include"],
-                "files": ["CMakeLists.txt","build.yaml","README.md","LICENSE"]},
+                "files": ["CMakeLists.txt","build.yaml","README.md","LICENSE"],
+                "checkouts": ["eboot","eBoot"]},
     "eai":     {"dirs": ["core","runtime","tools","orchestrator","ebot","include"],
                 "files": ["CMakeLists.txt","build.yaml","README.md","LICENSE"]},
     "eni":     {"dirs": ["core","providers","platform","include"],
@@ -67,8 +69,10 @@ def _ignore_source(dirpath, names):
 def collect_source(workspace, out_src, target, info):
     collected = 0
     for repo, spec in SOURCE_REPOS.items():
-        repo_path = os.path.join(workspace, repo)
-        if not os.path.isdir(repo_path):
+        repo_path = next((os.path.join(workspace, name)
+                          for name in spec.get("checkouts", [repo])
+                          if os.path.isdir(os.path.join(workspace, name))), None)
+        if repo_path is None:
             continue
         repo_out = os.path.join(out_src, repo)
         os.makedirs(repo_out, exist_ok=True)
