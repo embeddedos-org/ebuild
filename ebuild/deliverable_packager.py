@@ -164,7 +164,11 @@ def package_deliverable(target, version="0.1.0", build_dir="build",
     # eApps (entire suite)
     eosuite_bd = os.path.join(build_dir, "eosuite")
     if os.path.exists(eosuite_bd):
-        for r,_,files in os.walk(eosuite_bd):
+        for r,subdirs,files in os.walk(eosuite_bd):
+            # CMakeFiles holds CMake's compiler probes (CompilerIdC/a.out or
+            # a.exe, CMakeDetermineCompilerABI_C.bin), which are executable
+            # but are not eApps binaries.
+            subdirs[:] = [d for d in subdirs if d != "CMakeFiles"]
             for fn in files:
                 fp = os.path.join(r,fn)
                 if fn.endswith((".a",".lib")):
