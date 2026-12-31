@@ -183,6 +183,9 @@ class DepsManager:
         dest = self.cache_dir / repo_name
 
         if dest.exists():
+            if url:
+                self._set_clone_url(dest, url)
+
             # Already cloned — only switch branches when one was
             # explicitly configured.
             if effective_branch:
@@ -439,6 +442,7 @@ class DepsManager:
         )
 
         repo_cfg["url"] = url
+        self._set_clone_url(self.cache_dir / repo_name, url)
         self.save_config()
 
     def set_branch(
@@ -504,6 +508,29 @@ class DepsManager:
         if result.returncode != 0:
             raise RuntimeError(
                 f"Failed to clone {url}: {result.stderr.strip()}"
+            )
+
+    @staticmethod
+    def _set_clone_url(repo_dir: Path, url: str) -> None:
+        """Point an existing clone at *url*; do nothing without a clone.
+
+        Recording the URL in the config alone left ``origin`` as it was, so
+        later updates kept pulling from the old repository.
+        """
+        # Without its own .git, git would act on whatever repository
+        # encloses the directory.
+        if not (repo_dir / ".git").exists():
+            return
+
+        result = subprocess.run(
+            ["git", "-C", str(repo_dir), "remote", "set-url", "--", "origin", url],
+            capture_output=True,
+            text=True,
+        )
+
+        if result.returncode != 0:
+            raise RuntimeError(
+                f"Failed to set the URL of {repo_dir}: {result.stderr.strip()}"
             )
 
     @staticmethod
