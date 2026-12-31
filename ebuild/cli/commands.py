@@ -3350,7 +3350,13 @@ def _hash_calibration(path: Path) -> str:
     """Content hash of calibration data (a file or a directory of samples)."""
     digest_hex = None
     if path.is_dir():
-        entries = sorted(p for p in path.rglob("*") if p.is_file())
+        # Sorted by the parts of the relative path, as strings. Path objects
+        # compare case-insensitively on Windows, so sorting those gave the
+        # same data a different hash there than on Linux.
+        entries = sorted(
+            (p for p in path.rglob("*") if p.is_file()),
+            key=lambda p: p.relative_to(path).parts,
+        )
         rel_paths = [str(p.relative_to(path)).replace(os.sep, "/") for p in entries]
         import hashlib
 
