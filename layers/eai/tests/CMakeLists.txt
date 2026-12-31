@@ -1,5 +1,5 @@
 add_executable(eai_test_common test_common.c)
-target_link_libraries(eai_test_common PRIVATE eai_common)
+target_link_libraries(eai_test_common PRIVATE eai_common eai_platform)
 add_test(NAME eai_common_tests COMMAND eai_test_common)
 
 add_executable(eai_test_min test_min.c)

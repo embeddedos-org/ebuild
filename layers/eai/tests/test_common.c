@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "eai/common.h"
+#include "eai/platform.h"
 
 static int tests_run = 0, tests_passed = 0, tests_failed = 0;
 #define TEST(name) do { tests_run++; printf("  TEST %-40s ", #name); } while(0)
@@ -96,6 +97,23 @@ static void test_status_strings(void)
     PASS();
 }
 
+static void test_platform_unavailable_adapter(void)
+{
+    TEST(platform_unavailable_adapter);
+    /* the other OS's adapter is a name-only stub; init used to call through NULL */
+#ifdef _WIN32
+    const eai_platform_ops_t *other = &eai_platform_linux_ops;
+#else
+    const eai_platform_ops_t *other = &eai_platform_windows_ops;
+#endif
+    eai_platform_t plat;
+    eai_status_t st = eai_platform_init(&plat, other);
+    if (st != EAI_ERR_UNSUPPORTED) { FAIL("expected EAI_ERR_UNSUPPORTED"); return; }
+    if (plat.initialized) { FAIL("stub adapter marked initialized"); return; }
+    eai_platform_shutdown(&plat);
+    PASS();
+}
+
 int main(void)
 {
     printf("=== EAI Common Tests ===\n\n");
@@ -105,6 +123,7 @@ int main(void)
     test_tool_exec();
     test_security_ctx();
     test_status_strings();
+    test_platform_unavailable_adapter();
 
     printf("\n=== Results: %d/%d passed, %d failed ===\n",
            tests_passed, tests_run, tests_failed);
