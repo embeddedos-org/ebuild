@@ -368,8 +368,9 @@ class EConverter(ttk.Frame):
 
     def _csv_to_json(self):
         content = self._read_text()
-        result = json.dumps(list(csv.DictReader(content.strip().split("\n"))), indent=2)
-        self._log(result)
+        # Not split("\n"): that drops the line breaks inside quoted fields.
+        reader = csv.DictReader(io.StringIO(content.strip(), newline=""))
+        self._log(json.dumps(list(reader), indent=2))
 
     def _json_to_csv(self):
         content = self._read_text()
