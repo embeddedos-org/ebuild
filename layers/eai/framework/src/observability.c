@@ -37,6 +37,8 @@ eai_status_t eai_fw_obs_init(eai_fw_observability_t *obs, bool enabled)
     return EAI_OK;
 }
 
+/* Callers refuse names of EAI_OBS_METRIC_NAME or more: a truncated name would
+ * never match again, so every update would create another metric. */
 static eai_metric_t *find_or_create_metric(eai_fw_observability_t *obs,
                                             const char *name,
                                             eai_metric_type_t type)
@@ -57,6 +59,7 @@ static eai_metric_t *find_or_create_metric(eai_fw_observability_t *obs,
 eai_status_t eai_fw_obs_counter_inc(eai_fw_observability_t *obs, const char *name, double val)
 {
     if (!obs || !obs->enabled || !name) return EAI_ERR_INVALID;
+    if (strlen(name) >= EAI_OBS_METRIC_NAME) return EAI_ERR_INVALID;
     eai_metric_t *m = find_or_create_metric(obs, name, EAI_METRIC_COUNTER);
     if (!m) return EAI_ERR_NOMEM;
     m->value += val;
@@ -67,6 +70,7 @@ eai_status_t eai_fw_obs_counter_inc(eai_fw_observability_t *obs, const char *nam
 eai_status_t eai_fw_obs_gauge_set(eai_fw_observability_t *obs, const char *name, double val)
 {
     if (!obs || !obs->enabled || !name) return EAI_ERR_INVALID;
+    if (strlen(name) >= EAI_OBS_METRIC_NAME) return EAI_ERR_INVALID;
     eai_metric_t *m = find_or_create_metric(obs, name, EAI_METRIC_GAUGE);
     if (!m) return EAI_ERR_NOMEM;
     m->value = val;
@@ -80,6 +84,8 @@ eai_status_t eai_fw_obs_span_start(eai_fw_observability_t *obs, const char *name
     if (!obs || !obs->enabled || !name) return EAI_ERR_INVALID;
     if (obs->span_count >= EAI_OBS_MAX_SPANS) return EAI_ERR_NOMEM;
 
+    /* a truncated name would never match again in span_end */
+    if (strlen(name) >= EAI_OBS_SPAN_NAME) return EAI_ERR_INVALID;
     eai_trace_span_t *span = &obs->spans[obs->span_count++];
     strncpy(span->name, name, EAI_OBS_SPAN_NAME - 1);
     span->start_us = get_time_us();
