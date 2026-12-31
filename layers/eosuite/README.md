@@ -64,7 +64,7 @@ python EoSuite_GUI.py
 | ⏱ **eTimer** | Stopwatch + countdown with lap times |
 | 📝 **eNote** | Text editor with find/replace/word count |
 | 🔢 **eViewer** | Hex inspector — color-coded bytes, any file type |
-| 🔄 **eConverter** | Word/Image/Text → PDF, CSV↔JSON, Base64, Hex |
+| 🔄 **eConverter** | Word/Image/Text → PDF (text outside Windows-1252 becomes `?`), CSV↔JSON, Base64, Hex |
 | 🛡 **eGuard** | Keep-awake — prevents sleep on all platforms |
 | 🌐 **eWeb** | Browser with rich HTML, clickable links, popups |
 | 📦 **eZip** | Archive manager — 7-Zip/tar/zip |

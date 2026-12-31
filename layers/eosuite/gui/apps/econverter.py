@@ -217,8 +217,9 @@ class EConverter(ttk.Frame):
             text_lines.append(para.text)
         full_text = "\n".join(text_lines)
 
-        self._text_to_pdf_file(full_text, out, title=os.path.basename(self._source_path))
+        replaced = self._text_to_pdf_file(full_text, out, title=os.path.basename(self._source_path))
         self._log(f"✅ Converted Word → PDF: {out}")
+        self._log_replaced(replaced)
         self.out_var.set(out)
 
     def _image_to_pdf(self):
@@ -252,8 +253,9 @@ class EConverter(ttk.Frame):
         out = self._get_output_path("pdf")
         with open(self._source_path, "r", encoding="utf-8") as f:
             content = f.read()
-        self._text_to_pdf_file(content, out, title=os.path.basename(self._source_path))
+        replaced = self._text_to_pdf_file(content, out, title=os.path.basename(self._source_path))
         self._log(f"✅ Text → PDF: {out}")
+        self._log_replaced(replaced)
         self.out_var.set(out)
 
     def _html_to_pdf(self):
@@ -274,13 +276,28 @@ class EConverter(ttk.Frame):
         s = HTMLStripper()
         s.feed(content)
         plain = "".join(s.text)
-        self._text_to_pdf_file(plain, out, title=os.path.basename(self._source_path))
+        replaced = self._text_to_pdf_file(plain, out, title=os.path.basename(self._source_path))
         self._log(f"✅ HTML → PDF: {out}")
+        self._log_replaced(replaced)
         self.out_var.set(out)
 
+    def _log_replaced(self, count):
+        if count:
+            self._log(f"⚠ {count} character(s) the PDF font cannot show were replaced with '?'.")
+
     def _text_to_pdf_file(self, text, output_path, title="eConverter"):
-        """Generate a simple PDF from text using raw PDF commands (no dependencies)."""
-        lines = text.split("\n")
+        """Generate a simple PDF from text using raw PDF commands (no dependencies).
+
+        The built-in Courier font is limited to WinAnsiEncoding (Windows-1252).
+        Any other character is written as "?"; returns how many were.
+        """
+        import unicodedata
+
+        # Compose first: "e" + a combining accent is not in Windows-1252, "é" is.
+        text = unicodedata.normalize("NFC", text).lstrip("\ufeff")
+        shown = text.encode("cp1252", "replace").decode("cp1252")
+        replaced = sum(a != b for a, b in zip(text, shown))
+        lines = shown.split("\n")
         page_lines = 58
         pages = [lines[i:i + page_lines] for i in range(0, max(len(lines), 1), page_lines)]
 
@@ -304,12 +321,13 @@ class EConverter(ttk.Frame):
                 safe = line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
                 stream_text += f"({safe}) Tj T*\n"
             stream_text += "ET"
-            stream_id = add_obj(f"<< /Length {len(stream_text.encode())} >>\nstream\n{stream_text}\nendstream")
+            stream_id = add_obj(f"<< /Length {len(stream_text.encode('cp1252'))} >>\nstream\n{stream_text}\nendstream")
             stream_ids.append(stream_id)
             page_id = add_obj(None)
             page_ids.append(page_id)
 
-        font_id = add_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>")
+        font_id = add_obj("<< /Type /Font /Subtype /Type1 /BaseFont /Courier "
+                          "/Encoding /WinAnsiEncoding >>")
 
         # Fill in deferred objects
         objects[catalog_id - 1] = (catalog_id,
@@ -330,7 +348,7 @@ class EConverter(ttk.Frame):
             offsets = {}
             for oid, content in objects:
                 offsets[oid] = f.tell()
-                f.write(f"{oid} 0 obj\n{content}\nendobj\n".encode())
+                f.write(f"{oid} 0 obj\n{content}\nendobj\n".encode("cp1252"))
             xref_pos = f.tell()
             f.write(b"xref\n")
             f.write(f"0 {len(objects) + 1}\n".encode())
@@ -342,6 +360,7 @@ class EConverter(ttk.Frame):
             f.write(b"startxref\n")
             f.write(f"{xref_pos}\n".encode())
             f.write(b"%%EOF\n")
+        return replaced
 
     def _system_convert_to_pdf(self):
         """Fallback: try LibreOffice or wkhtmltopdf for conversion."""
