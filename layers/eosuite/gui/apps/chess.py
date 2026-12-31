@@ -232,13 +232,21 @@ class Chess(ttk.Frame):
             else:
                 self._captured_white.append(captured)
 
-        self._board[dr][dc] = piece
+        # A pawn that reaches the last rank has no moves left, so it is
+        # promoted; to a queen, the usual choice, as the board has no
+        # dialog to ask for another piece.
+        promoted = ""
+        if piece in ("P", "p") and dr in (0, 7):
+            promoted = "Q" if piece == "P" else "q"
+        self._board[dr][dc] = promoted or piece
         self._board[sr][sc] = ""
 
         cols = "abcdefgh"
         notation = f"{PIECES.get(piece, piece)}{cols[sc]}{8 - sr}-{cols[dc]}{8 - dr}"
         if captured:
             notation += f" x{PIECES.get(captured, captured)}"
+        if promoted:
+            notation += f"={PIECES[promoted]}"
         self._move_history.append(notation)
 
         self.history_text.config(state=tk.NORMAL)
