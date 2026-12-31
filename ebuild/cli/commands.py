@@ -129,6 +129,21 @@ def _resolve_runner_args(
     return []
 
 
+def _package_toolchain_env(cfg: ProjectConfig) -> Dict[str, str]:
+    """Compiler variables that make a package build with the project toolchain.
+
+    CMake, autoconf, meson and make all read CC, CXX and AR from the
+    environment. Without them a package of a cross project is compiled by
+    the host compiler and then linked into the target binary. A project with
+    no `toolchain:` section builds for the host, so the user's own CC is left
+    alone there.
+    """
+    if getattr(cfg, "toolchain", None) is None:
+        return {}
+    tc = resolve_toolchain(cfg.toolchain)
+    return {"CC": tc.cc, "CXX": tc.cxx, "AR": tc.ar}
+
+
 def _install_packages(
     cfg: ProjectConfig,
     build_dir: Path,
@@ -184,7 +199,7 @@ def _install_packages(
 
     # Build each package, honouring dependency order. Independent packages run
     # concurrently when jobs > 1.
-    builder = PackageBuilder(cache, verbose=verbose)
+    builder = PackageBuilder(cache, toolchain_env=_package_toolchain_env(cfg), verbose=verbose)
     install_dirs: Dict[str, Path] = {}
     by_name = {r.name: r for r in resolved}
 
@@ -1473,6 +1488,9 @@ def install(log: Logger, config_path: str, build_dir: str) -> None:
 
     except FileNotFoundError as e:
         log.error(str(e))
+        raise SystemExit(1)
+    except ToolchainError as e:
+        log.error(f"Toolchain error: {e}")
         raise SystemExit(1)
     except (ConfigError, RecipeError) as e:
         log.error(f"Configuration error: {e}")
