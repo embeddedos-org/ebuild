@@ -47,6 +47,10 @@ class PeripheralInfo:
     irq: int = -1
     pins: List[PinMapping] = field(default_factory=list)
     config: Dict[str, Any] = field(default_factory=dict)
+    # The component database's own flag for the part (ComponentInfo.eos_enable),
+    # e.g. EOS_ENABLE_FLASH for a W25Q128. peripheral_type is the bus the part
+    # sits on ("spi"), so that flag cannot be derived from it.
+    eos_enable: str = ""
 
 
 @dataclass
@@ -98,6 +102,8 @@ class HardwareProfile:
             key = p.peripheral_type.lower()
             if key in mapping:
                 enables[mapping[key]] = True
+            if p.eos_enable:
+                enables[p.eos_enable] = True
         return enables
 
     def to_dict(self) -> Dict[str, Any]:
@@ -481,6 +487,7 @@ class EosHardwareAnalyzer:
                         peripheral_type=ptype,
                         bus=comp_info.bus,
                         config=config,
+                        eos_enable=comp_info.eos_enable,
                     ))
 
             # Fallback to keyword matching for unrecognized parts
@@ -538,6 +545,7 @@ class EosHardwareAnalyzer:
                         peripheral_type=ptype,
                         bus=comp_info.bus,
                         config=config,
+                        eos_enable=comp_info.eos_enable,
                     ))
                     seen_types.add(ptype)
 
@@ -618,6 +626,7 @@ class EosHardwareAnalyzer:
                         peripheral_type=ptype,
                         bus=comp_info.bus,
                         config=config,
+                        eos_enable=comp_info.eos_enable,
                     ))
                     seen_types.add(ptype)
 
@@ -732,6 +741,7 @@ class EosHardwareAnalyzer:
                     peripheral_type=ptype,
                     bus=comp_info.bus,
                     config=config,
+                    eos_enable=comp_info.eos_enable,
                 ))
                 seen_types.add(ptype)
 
