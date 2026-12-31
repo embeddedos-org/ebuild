@@ -137,15 +137,19 @@ jobs:
       - name: Install ebuild
         run: pip install -e .
 
+      # The recipes live in ebuild/recipes. This used to scan `recipes`,
+      # which does not exist; add_search_path ignores a missing directory,
+      # so the job found 0 recipes and passed every night.
       - name: Validate package pipeline
         run: |
           python -c "
           from ebuild.packages.registry import PackageRegistry
           from ebuild.packages.recipe import PackageRecipe
           registry = PackageRegistry()
-          registry.add_search_path('recipes')
+          registry.add_search_path('ebuild/recipes')
           count = registry.scan()
           print(f'Recipes found: {count}')
+          assert count > 0, 'no package recipes found in ebuild/recipes'
           for pkg in registry.list_packages():
               print(f'  {pkg.name} {pkg.version} ({pkg.build_system})')
           print('✅ Package registry validation passed')
