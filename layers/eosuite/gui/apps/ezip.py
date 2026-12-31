@@ -11,6 +11,31 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 
 
+def _extract_tar(tf, dest):
+    """Extract tf into dest, refusing any entry that would be written
+    outside dest: a name such as "../x" or "/etc/x", or a link that
+    points out of it."""
+    if hasattr(tarfile, "data_filter"):
+        tf.extractall(dest, filter="data")
+        return
+    # Python releases before the extraction filters (3.10.11 and older,
+    # 3.11.3 and older): check every entry before writing any of them.
+    root = os.path.realpath(dest)
+    for member in tf.getmembers():
+        target = os.path.realpath(os.path.join(root, member.name))
+        paths = [target]
+        if member.issym():
+            paths.append(os.path.realpath(os.path.join(
+                os.path.dirname(target), member.linkname)))
+        elif member.islnk():
+            paths.append(os.path.realpath(os.path.join(root, member.linkname)))
+        for path in paths:
+            if os.path.commonpath([root, path]) != root:
+                raise ValueError(
+                    f"{member.name} would be written outside {dest}")
+    tf.extractall(dest)
+
+
 class EZip(ttk.Frame):
     """Archive manager supporting zip and tar files."""
 
@@ -104,7 +129,7 @@ class EZip(ttk.Frame):
                     zf.extractall(dest)
             elif tarfile.is_tarfile(self._archive_path):
                 with tarfile.open(self._archive_path, "r:*") as tf:
-                    tf.extractall(dest)
+                    _extract_tar(tf, dest)
             messagebox.showinfo("Done", f"Extracted to {dest}")
             self.app.set_status(f"Extracted to {dest}")
         except Exception as e:
