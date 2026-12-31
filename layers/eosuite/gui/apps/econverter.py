@@ -378,8 +378,13 @@ class EConverter(ttk.Frame):
         if not isinstance(data, list) or not data:
             self._log("Error: JSON must be an array of objects")
             return
+        if not all(isinstance(row, dict) for row in data):
+            raise ValueError("JSON must be an array of objects")
+        # A later object may have a key the first one lacks, so the columns
+        # are the keys of all objects, in the order they first appear.
+        columns = list(dict.fromkeys(key for row in data for key in row))
         out = io.StringIO()
-        w = csv.DictWriter(out, fieldnames=data[0].keys())
+        w = csv.DictWriter(out, fieldnames=columns)
         w.writeheader()
         w.writerows(data)
         self._log(out.getvalue())
