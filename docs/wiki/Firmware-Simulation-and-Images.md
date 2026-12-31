@@ -83,6 +83,17 @@ ebuild monitor
 
 Supported tools: `openocd`, `pyocd`, `nrfjprog`, `esptool`, `stflash`. Defaults can live in the `flash:` section of `build.yaml`; `--no-runner-args` clears runner arguments from config and environment. A board recorded with `ebuild configure --board` is reused here.
 
+`ebuild monitor` prints what the board sends over its serial port until you press Ctrl-C. It only receives; it does not send what you type. It needs `pyserial`, which installing ebuild does not install:
+
+```bash
+pip install pyserial                              # in the same Python environment as ebuild
+ebuild monitor                                    # use the only board connected
+ebuild monitor --port /dev/ttyUSB0 --baud 9600    # name the port and speed
+```
+
+- **Port:** without `--port`, ebuild looks for `/dev/ttyUSB*`, `/dev/ttyACM*`, `/dev/tty.usb*` and, on Windows, USB `COM` ports. If it finds none, or more than one, it exits `1` and asks for `--port`.
+- **Baud rate:** the default is 115200. It is not read from the board configuration, so pass `--baud` if your firmware uses another speed.
+
 ## Linux system images
 
 ```bash
