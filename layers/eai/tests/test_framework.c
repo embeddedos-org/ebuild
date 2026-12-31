@@ -44,6 +44,32 @@ static void test_policy_check(void)
     PASS();
 }
 
+static void test_connector_long_name(void)
+{
+    TEST(connector_long_name);
+    static eai_fw_connector_mgr_t mgr;
+    eai_fw_conn_mgr_init(&mgr);
+
+    /* the longest name that fits must still be found */
+    const char *fits = "modbus-plc-assembly-line-3-nort";   /* 31 chars */
+    if (eai_fw_conn_add(&mgr, fits, &eai_connector_modbus_ops) != EAI_OK) {
+        FAIL("31-char name refused");
+        return;
+    }
+    if (!eai_fw_conn_find(&mgr, fits)) { FAIL("31-char name not found"); return; }
+
+    /* a longer name used to be stored cut short, so find() never matched it */
+    const char *too_long = "modbus-plc-assembly-line-3-north";  /* 32 chars */
+    eai_status_t st = eai_fw_conn_add(&mgr, too_long, &eai_connector_modbus_ops);
+    if (st == EAI_OK && !eai_fw_conn_find(&mgr, too_long)) {
+        FAIL("added connector cannot be found by its name");
+        return;
+    }
+    if (st != EAI_ERR_INVALID) { FAIL("expected EAI_ERR_INVALID"); return; }
+    if (mgr.count != 1) { FAIL("refused connector was still added"); return; }
+    PASS();
+}
+
 static void test_observability_counters(void)
 {
     TEST(observability_counters);
@@ -63,6 +89,7 @@ int main(void)
     printf("=== EAI Framework Tests ===\n\n");
 
     test_policy_init();
+    test_connector_long_name();
     test_policy_check();
     test_observability_counters();
 

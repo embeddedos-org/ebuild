@@ -105,6 +105,13 @@ eai_status_t eai_fw_conn_add(eai_fw_connector_mgr_t *mgr, const char *name,
     if (!mgr || !name || !ops) return EAI_ERR_INVALID;
     if (mgr->count >= EAI_CONNECTOR_MAX) return EAI_ERR_NOMEM;
 
+    /* a truncated name would never match again in eai_fw_conn_find */
+    if (strlen(name) >= EAI_CONNECTOR_NAME_MAX) {
+        EAI_LOG_ERROR("conn-mgr", "connector name too long (max %d): %s",
+                      EAI_CONNECTOR_NAME_MAX - 1, name);
+        return EAI_ERR_INVALID;
+    }
+
     eai_fw_connector_t *conn = &mgr->connectors[mgr->count];
     strncpy(conn->name, name, EAI_CONNECTOR_NAME_MAX - 1);
     conn->ops = ops;
