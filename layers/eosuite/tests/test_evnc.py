@@ -23,6 +23,15 @@ def _colors():
     }
 
 
+@pytest.fixture(autouse=True)
+def _connections_file(tmp_path, monkeypatch):
+    """Keep saved VNC connections out of the real home directory."""
+    import gui.apps.evnc as evnc
+    path = tmp_path / "eosuite" / "vnc_connections.json"
+    monkeypatch.setattr(evnc, "CONNECTIONS_FILE", str(path))
+    return path
+
+
 def _make_vnc(tk_root):
     from gui.apps.evnc import EVnc
     return EVnc(tk_root, type("App", (), {
@@ -116,3 +125,34 @@ class TestEVnc:
         cmd, name = vnc._find_viewer()
         assert cmd is None or isinstance(cmd, str)
         assert name is None or isinstance(name, str)
+
+
+@pytest.mark.gui
+class TestEVncSavedConnectionsPersist:
+    """Save Current and Remove must survive closing and reopening eVNC."""
+
+    def test_saved_connection_is_loaded_by_a_new_tab(self, tk_root):
+        vnc = _make_vnc(tk_root)
+        vnc.host_var.set("192.168.1.100")
+        vnc.port_var.set("5901")
+        vnc.display_var.set("1")
+        vnc._save_connection()
+
+        reopened = _make_vnc(tk_root)
+        rows = [reopened.saved_tree.item(i)["values"]
+                for i in reopened.saved_tree.get_children()]
+        assert [[str(v) for v in r] for r in rows] == \
+            [["192.168.1.100", "5901", "1"]]
+
+    def test_removed_connection_stays_removed(self, tk_root):
+        vnc = _make_vnc(tk_root)
+        for host in ("keep-host", "drop-host"):
+            vnc.host_var.set(host)
+            vnc._save_connection()
+        vnc.saved_tree.selection_set(vnc.saved_tree.get_children()[-1])
+        vnc._remove_saved()
+
+        reopened = _make_vnc(tk_root)
+        hosts = [str(reopened.saved_tree.item(i)["values"][0])
+                 for i in reopened.saved_tree.get_children()]
+        assert hosts == ["keep-host"]
