@@ -11,6 +11,7 @@ definitions from remote repositories (HTTPS) into a local user cache directory
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import logging
 import os
@@ -236,7 +237,9 @@ class IndexSyncManager:
                     )
         except IndexSyncError:
             raise
-        except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError) as e:
+        except (urllib.error.URLError, http.client.HTTPException, TimeoutError, OSError) as e:
+            # HTTPException covers a connection cut mid-body (IncompleteRead),
+            # a malformed reply, and a URL http.client refuses to request.
             # Fallback to local cache if available on network error
             cached = self.load_cached_entries()
             if cached:
