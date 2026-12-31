@@ -54,7 +54,16 @@ class EosConfigValidator:
     REQUIRED_BOARD_FIELDS = ["name", "arch"]
     REQUIRED_BOOT_FIELDS = ["board", "flash_size"]
     VALID_ARCHS = ["arm", "arm64", "xtensa", "riscv32", "riscv64", "x86_64",
-                   "x86", "mips", "mips64", "m68k", "powerpc", "sh", "sparc", "mipsel"]
+                   "x86", "mips", "mips64", "m68k", "powerpc", "sh", "sparc", "mipsel",
+                   # Every other arch the hardware analyzer detects, so a
+                   # board.yaml it generated is not flagged as unknown.
+                   "8051", "alpha", "arc", "avr", "avr32", "blackfin", "c166",
+                   "c28x", "c6000", "ceva", "cris", "dspic", "frv", "h8300",
+                   "hexagon", "ia64", "kalimba", "lm32", "loongarch",
+                   "microblaze", "mn103", "msp430", "nios2", "openrisc",
+                   "parisc", "pic16", "pic18", "pic24", "pic32", "ppc64", "pru",
+                   "rl78", "rx", "s390", "sharc", "sparc64", "tricore", "v850",
+                   "xtensa-hifi"]
     VALID_HASH_ALGOS = ["sha256", "sha512"]
     VALID_SIGN_ALGOS = ["ed25519", "rsa2048", "rsa4096", "ecdsa_p256"]
 
