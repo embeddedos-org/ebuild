@@ -222,7 +222,11 @@ jobs:
   release:
     name: Create Release
     runs-on: ubuntu-latest
-    needs: [validate, cibuildwheel, pypi]
+    # cross-compile is listed because this job downloads its ebuild-*
+    # tarballs. download-artifact only sees what was uploaded before it
+    # runs, so without the dependency the release raced cross-compile and
+    # shipped whichever tarballs happened to be there -- often none.
+    needs: [validate, cibuildwheel, cross-compile, pypi]
     if: github.event_name == 'push'
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

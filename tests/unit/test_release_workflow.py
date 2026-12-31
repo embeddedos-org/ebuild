@@ -21,6 +21,7 @@ error. The lesson generalises: assert the shape you meant, not that the file
 is loadable.
 """
 
+import fnmatch
 import re
 import shlex
 from pathlib import Path
@@ -146,4 +147,58 @@ def test_no_build_or_publish_step_swallows_its_exit_status(workflow):
                     )
     assert not offenders, (
         "these steps discard their exit status:\n  " + "\n  ".join(offenders)
+    )
+
+
+def _needs(job):
+    needs = job.get("needs", [])
+    return [needs] if isinstance(needs, str) else list(needs)
+
+
+def _artifact_pattern(name):
+    """An artifact name with each ``${{ ... }}`` expression read as ``*``."""
+    return re.sub(r"\$\{\{.*?\}\}", "*", str(name))
+
+
+def test_every_downloaded_artifact_comes_from_a_job_it_waits_for(workflow):
+    """download-artifact sees only what was uploaded before it ran.
+
+    The release job downloaded ``ebuild-*`` from cross-compile without
+    needing it, so the two ran side by side and the release published
+    whatever had been uploaded by then -- often none of the cross-compiled
+    tarballs, with nothing failing (``fail_on_unmatched_files: false``).
+    """
+    jobs = workflow["jobs"]
+    uploads = {}
+    for job_id, job in jobs.items():
+        for step in job.get("steps", []):
+            if "upload-artifact" in str(step.get("uses", "")):
+                name = (step.get("with") or {}).get("name", "artifact")
+                uploads.setdefault(job_id, []).append(_artifact_pattern(name))
+
+    def ancestors(job_id):
+        seen, todo = set(), _needs(jobs[job_id])
+        while todo:
+            parent = todo.pop()
+            if parent not in seen:
+                seen.add(parent)
+                todo.extend(_needs(jobs[parent]))
+        return seen
+
+    missing = []
+    for job_id, job in jobs.items():
+        waits_for = ancestors(job_id)
+        for step in job.get("steps", []):
+            if "download-artifact" not in str(step.get("uses", "")):
+                continue
+            spec = step.get("with") or {}
+            wanted = spec.get("pattern") or spec.get("name")
+            for producer, names in uploads.items():
+                if producer == job_id or producer in waits_for:
+                    continue
+                if any(fnmatch.fnmatch(n, wanted) for n in names):
+                    missing.append(f"{job_id} downloads {wanted!r} from {producer}")
+    assert not missing, (
+        "these jobs download artifacts from a job they do not need:\n  "
+        + "\n  ".join(missing)
     )
