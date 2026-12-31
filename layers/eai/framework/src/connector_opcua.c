@@ -6,6 +6,7 @@
 #include "eai/log.h"
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #define LOG_MOD "conn-opcua"
 
@@ -14,12 +15,12 @@ typedef struct {
     bool connected;
 } opcua_ctx_t;
 
-static opcua_ctx_t g_opcua_ctx;
-
 static eai_status_t opcua_connect(eai_fw_connector_t *conn,
                                    const eai_kv_t *params, int param_count)
 {
-    opcua_ctx_t *ctx = &g_opcua_ctx;
+    /* one context per connector, so two opcua devices keep their own settings */
+    opcua_ctx_t *ctx = conn->ctx ? (opcua_ctx_t *)conn->ctx : malloc(sizeof(*ctx));
+    if (!ctx) return EAI_ERR_NOMEM;
     memset(ctx, 0, sizeof(*ctx));
     strncpy(ctx->endpoint, "opc.tcp://localhost:4840", sizeof(ctx->endpoint) - 1);
 
@@ -38,7 +39,8 @@ static eai_status_t opcua_connect(eai_fw_connector_t *conn,
 static eai_status_t opcua_disconnect(eai_fw_connector_t *conn)
 {
     opcua_ctx_t *ctx = (opcua_ctx_t *)conn->ctx;
-    if (ctx) ctx->connected = false;
+    free(ctx);
+    conn->ctx = NULL;
     conn->state = EAI_CONN_DISCONNECTED;
     EAI_LOG_INFO(LOG_MOD, "disconnected");
     return EAI_OK;

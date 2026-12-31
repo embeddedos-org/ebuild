@@ -16,12 +16,12 @@ typedef struct {
     bool connected;
 } can_ctx_t;
 
-static can_ctx_t g_can_ctx;
-
 static eai_status_t can_connect(eai_fw_connector_t *conn,
                                  const eai_kv_t *params, int param_count)
 {
-    can_ctx_t *ctx = &g_can_ctx;
+    /* one context per connector, so two can devices keep their own settings */
+    can_ctx_t *ctx = conn->ctx ? (can_ctx_t *)conn->ctx : malloc(sizeof(*ctx));
+    if (!ctx) return EAI_ERR_NOMEM;
     memset(ctx, 0, sizeof(*ctx));
     strncpy(ctx->interface_name, "can0", sizeof(ctx->interface_name) - 1);
     ctx->bitrate = 500000;
@@ -43,7 +43,8 @@ static eai_status_t can_connect(eai_fw_connector_t *conn,
 static eai_status_t can_disconnect(eai_fw_connector_t *conn)
 {
     can_ctx_t *ctx = (can_ctx_t *)conn->ctx;
-    if (ctx) ctx->connected = false;
+    free(ctx);
+    conn->ctx = NULL;
     conn->state = EAI_CONN_DISCONNECTED;
     EAI_LOG_INFO(LOG_MOD, "disconnected");
     return EAI_OK;
