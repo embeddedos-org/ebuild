@@ -198,6 +198,10 @@ class BackendDispatcher:
             generator = config.get("generator")
             if generator:
                 cmd.extend(["-G", generator])
+            # Ahead of the defines, so an explicit CMAKE_BUILD_TYPE there wins.
+            build_type = config.get("build_type")
+            if build_type:
+                cmd.append(f"-DCMAKE_BUILD_TYPE={build_type}")
             for key, val in config.get("defines", {}).items():
                 cmd.append(f"-D{key}={val}")
             _run_or_log(cmd, dry_run)
@@ -233,6 +237,11 @@ class BackendDispatcher:
 
         if backend == "cmake":
             cmd = ["cmake", "--build", str(self.build_dir)]
+            # Multi-config generators (Visual Studio, Xcode) ignore
+            # CMAKE_BUILD_TYPE and choose here; the others ignore --config.
+            build_type = config.get("build_type")
+            if build_type:
+                cmd.extend(["--config", str(build_type)])
             jobs = config.get("jobs")
             if jobs:
                 cmd.extend(["-j", str(jobs)])
