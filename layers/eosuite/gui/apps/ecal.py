@@ -55,6 +55,8 @@ class ECal(ttk.Frame):
         for ch in cleaned:
             if ch not in allowed_chars:
                 raise ValueError(f"Invalid character: {ch}")
+        # Python rejects an integer such as "05", which a calculator accepts.
+        expr = re.sub(r"(?<![\w.])0+(?=\d)", "", expr)
         return eval(expr, {"__builtins__": {}}, allowed_names)
 
     # ═══════════════════════════════════════════════════════════════════════
