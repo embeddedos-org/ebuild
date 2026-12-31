@@ -192,3 +192,37 @@ def test_system_config_must_be_mapping(tmp_path):
 
     with pytest.raises(ConfigError, match="'system' must be a mapping"):
         load_config(path)
+
+
+def test_duplicate_target_names_are_all_reported(tmp_path):
+    target = {"type": "executable", "sources": ["main.c"]}
+    path = write_config(tmp_path, {
+        "project": {"name": "demo"},
+        "targets": [
+            dict(target, name="b"), dict(target, name="a"),
+            dict(target, name="b"), dict(target, name="a"),
+            dict(target, name="c"), dict(target, name="b"),
+        ],
+    })
+
+    with pytest.raises(ConfigError, match=r"duplicate target name\(s\): a, b$"):
+        load_config(path)
+
+
+# libyaml (yaml.CSafeLoader) parses several times faster, but it is not a
+# drop-in replacement for SafeLoader: it accepts a tab after a key's colon
+# that SafeLoader rejects, and reads an empty "!" tag as '' rather than None,
+# without raising in either case. load_config must keep SafeLoader semantics.
+def test_tab_after_colon_is_still_a_yaml_error(tmp_path):
+    path = tmp_path / "build.yaml"
+    path.write_text('project:\n  name: demo\n  version:\t"1.0"\n', encoding="utf-8")
+
+    with pytest.raises(ConfigError, match="found character '\\\\t' that cannot start any token"):
+        load_config(path)
+
+
+def test_empty_tag_still_reads_as_null(tmp_path):
+    path = tmp_path / "build.yaml"
+    path.write_text("name: demo\nversion: !\n", encoding="utf-8")
+
+    assert load_config(path).version == "None"

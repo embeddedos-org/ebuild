@@ -21,6 +21,23 @@
   Added 5 verified recipes with HTTPS release pins and SHA-256 integrity digests:
   `cjson` (v1.7.18), `nanopb` (v0.4.9.1), `lvgl` (v9.2.2), `tinyusb` (v0.18.0), and `unity` (v2.6.1).
 
+### Performance
+- **Faster CLI start-up.** `ebuild.__version__` is now resolved on first use
+  (PEP 562) instead of on every `import ebuild`, so commands no longer pay for
+  the package-metadata lookup unless they print the version. `ebuild --version`
+  output is unchanged.
+- **Linear duplicate-target check.** `load_config` counted each target name
+  with `list.count()`, which is quadratic in the number of targets; it now
+  counts once. (Parsing stays on PyYAML's `SafeLoader`: libyaml's
+  `CSafeLoader` is faster but silently accepts or reads differently some
+  input that `SafeLoader` rejects, such as a tab after a key's colon.)
+- **Faster Ninja generation.** `NinjaBackend.generate()` resolves each target's
+  flags and object paths once and shares them between `build.ninja` and
+  `compile_commands.json`, instead of resolving them separately for each file.
+  Generated files are byte-identical.
+- **`scripts/benchmark.py`** measures start-up, config loading and Ninja
+  generation for any checkout, for before/after comparisons.
+
 ### Fixed
 - **`toolchain.compiler` selects the compiler again when `toolchain.target` is set.**
   Since `target:` was honoured (#171), a config that named a target ran `gcc`

@@ -1033,3 +1033,22 @@ def test_the_same_source_listed_by_two_targets_is_still_allowed(tmp_path):
     ])
     outputs = _build_outputs(ninja)
     assert len(outputs) == len(set(outputs)) == 2
+
+
+def test_a_config_error_in_a_later_target_writes_neither_file(tmp_path):
+    """generate() resolves every target before writing anything, so a
+    collision found in the last target must not leave a build.ninja (or a
+    compile_commands.json) describing only the targets before it."""
+    build_dir = tmp_path / "_build"
+    config = ProjectConfig(
+        name="proj", version="1.0", source_dir=tmp_path,
+        targets=[
+            TargetConfig(name="lib", target_type="static_library", sources=["a.c"]),
+            TargetConfig(name="app", target_type="executable",
+                         sources=["../common/hal.c", "__/common/hal.c"]),
+        ],
+    )
+    with pytest.raises(ConfigError, match="would share one object file"):
+        NinjaBackend(config, build_dir, _toolchain()).generate()
+    assert not (build_dir / "build.ninja").exists()
+    assert not (build_dir / "compile_commands.json").exists()

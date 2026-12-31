@@ -26,7 +26,7 @@ if TYPE_CHECKING:
 import click
 import yaml
 
-from ebuild import __version__
+import ebuild
 from ebuild.build.ninja_backend import (
     NinjaBackend,
     PackagePaths,
@@ -978,8 +978,24 @@ def _generate_image(board, build_dir, log):
     return image_path
 
 
+def _print_version(ctx: click.Context, _param: click.Parameter, value: bool) -> None:
+    """Eager ``--version`` callback; prints what click.version_option did.
+
+    ``click.version_option(version=...)`` needs the string when the module
+    is imported, which forced the package-metadata lookup on every command.
+    Resolving ``ebuild.__version__`` here defers it to ``ebuild --version``.
+    """
+    if not value or ctx.resilient_parsing:
+        return
+    click.echo(f"ebuild, version {ebuild.__version__}")
+    ctx.exit()
+
+
 @click.group()
-@click.version_option(version=__version__, prog_name="ebuild")
+@click.option(
+    "--version", is_flag=True, expose_value=False, is_eager=True,
+    callback=_print_version, help="Show the version and exit.",
+)
 @click.option("-v", "--verbose", is_flag=True, help="Enable verbose output.")
 @click.pass_context
 def cli(ctx: click.Context, verbose: bool) -> None:
