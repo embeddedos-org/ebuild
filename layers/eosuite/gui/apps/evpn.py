@@ -226,7 +226,8 @@ class EVpn(ttk.Frame):
                     ip = data.get("ip", "unknown")
                 self.after(0, lambda: self._vpn_log_msg(f"  Public IP: {ip}"))
             except Exception as e:
-                self.after(0, lambda: self._vpn_log_msg(f"  Error: {e}"))
+                msg = f"  Error: {e}"
+                self.after(0, lambda: self._vpn_log_msg(msg))
 
         threading.Thread(target=fetch, daemon=True).start()
 
@@ -288,7 +289,8 @@ class EVpn(ttk.Frame):
                 self.after(0, update)
 
             except Exception as e:
-                self.after(0, lambda: self.status_var.set(f"Error fetching proxies: {e}"))
+                msg = f"Error fetching proxies: {e}"
+                self.after(0, lambda: self.status_var.set(msg))
 
         threading.Thread(target=fetch, daemon=True).start()
 
