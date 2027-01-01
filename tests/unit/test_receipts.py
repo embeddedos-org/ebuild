@@ -103,6 +103,27 @@ def test_moving_ref_pin_is_denied(bundle):
     assert any("moving refs" in r for r in verdict.reasons)
 
 
+@pytest.mark.parametrize("field_name", ["ecad_commit", "schema_digest", "bundle_digest"])
+def test_pin_with_trailing_newline_is_denied(bundle, field_name):
+    # "$" also matches before a final newline, so the pin format check must
+    # match the whole value. The receipt carries the same value, so only the
+    # pin format check can deny it.
+    _, bundle_dir, receipt_path, receipt, pin = bundle
+    value = getattr(pin, field_name) + "\n"
+    receipt[field_name] = value
+    receipt_path.write_text(json.dumps(receipt), encoding="utf-8")
+    fields = {
+        "ecad_commit": pin.ecad_commit,
+        "contract_version": pin.contract_version,
+        "schema_digest": pin.schema_digest,
+        "bundle_digest": pin.bundle_digest,
+        field_name: value,
+    }
+    verdict = validate_receipts(receipt_path, bundle_dir, ReceiptPin(**fields))
+    assert not verdict.authorized
+    assert any(f"pin {field_name} " in r for r in verdict.reasons)
+
+
 def test_gate_claiming_pass_with_failing_check_is_denied(bundle):
     tmp_path, bundle_dir, receipt_path, receipt, pin = bundle
     receipt["gates"][2]["checks"][0]["status"] = "FAIL"
