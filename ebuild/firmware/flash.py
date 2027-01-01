@@ -125,6 +125,12 @@ def reset(tool: str = "openocd", target: str = "stm32f4") -> None:
         cmd = ["pyocd", "reset", "--target", target]
     elif tool == "nrfjprog":
         cmd = ["nrfjprog", "--reset"]
+    # `ebuild flash --reset-after` offers every flash tool, so refusing these
+    # two failed the command after the image had been written.
+    elif tool == "esptool":
+        cmd = list(FLASH_TOOLS["esptool"]) + ["--chip", _esptool_chip(target), "run"]
+    elif tool == "stflash":
+        cmd = list(FLASH_TOOLS["stflash"]) + ["reset"]
     else:
         raise FlashError(f"Reset not supported for tool: {tool}")
 

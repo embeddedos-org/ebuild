@@ -176,3 +176,28 @@ def test_esptool_keeps_esp32_for_a_target_that_is_not_an_espressif_chip(
         ["esptool.py", "--chip", "esp32", "--port", "/dev/ttyUSB0",
          "write_flash", "0x10000", str(image_path)]
     ]
+
+
+# `ebuild flash --reset-after` is offered for every flash tool, but reset()
+# refused esptool and st-flash, so the command exited 1 after the image had
+# already been written. esptool's `run` and st-flash's `reset` are the tools'
+# own reset commands.
+@pytest.mark.parametrize(
+    "tool, target, expected",
+    [
+        ("esptool", "esp32-s3", ["esptool.py", "--chip", "esp32s3", "run"]),
+        ("esptool", "stm32f4", ["esptool.py", "--chip", "esp32", "run"]),
+        ("stflash", "stm32f4", ["st-flash", "reset"]),
+    ],
+)
+def test_reset_runs_the_tools_own_reset_command(record_run, tool, target, expected):
+    reset(tool=tool, target=target)
+
+    assert record_run == [expected]
+
+
+def test_reset_still_refuses_a_tool_it_does_not_know(record_run):
+    with pytest.raises(FlashError, match="Reset not supported for tool: jlink"):
+        reset(tool="jlink")
+
+    assert record_run == []
