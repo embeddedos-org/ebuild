@@ -1760,7 +1760,9 @@ def flash(log: Logger, image: str, tool: str, target: str, address: str,
         from ebuild.firmware.flash import flash as do_flash, reset as do_reset, FlashError
 
         image_path = Path(image)
-        addr = int(address, 0)
+        # --address is documented as hex. Base 0 read a bare "10000" as
+        # decimal and flashed at 0x2710; base 16 still accepts a 0x prefix.
+        addr = int(address, 16)
 
         runner_args = _resolve_runner_args(
             cli_args,
