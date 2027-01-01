@@ -246,11 +246,16 @@ def _write_newc_entry(
         raise ValueError(f"Unsupported initramfs file type: {path}")
 
     encoded_name = os.fsencode(name) + b"\0"
+    # Owner and group are always root. The build host's uid describes the
+    # host, not the target: copied through, a builder with uid 1000 made
+    # every file in the guest, /etc/shadow included, belong to the guest's
+    # first user (RootfsBuilder gives that user uid 1000 as well).
+    # ebuild.system.image normalises its tar members the same way.
     fields = (
         inode,
         mode,
-        getattr(metadata, "st_uid", 0),
-        getattr(metadata, "st_gid", 0),
+        0,
+        0,
         max(metadata.st_nlink, 1),
         int(metadata.st_mtime),
         file_size,
