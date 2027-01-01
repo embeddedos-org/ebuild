@@ -168,6 +168,8 @@ def test_entries_already_in_the_archive_are_not_rewritten(ezip, tmp_path):
     assert entries["old.txt"].compress_type == zipfile.ZIP_STORED
     assert entries["old.txt"].compress_size == len(TEXT)
     assert entries["new.txt"].compress_type == zipfile.ZIP_DEFLATED
+    with zipfile.ZipFile(archive) as zf:
+        assert zf.read("old.txt") == TEXT
 
 
 def test_status_bar_reports_the_added_files(ezip, tmp_path):
