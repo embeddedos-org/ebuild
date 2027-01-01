@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import sys
 from dataclasses import replace
 from pathlib import Path
 
@@ -26,6 +27,9 @@ from ebuild.eos_ai.hardware_contract import (
 )
 from ebuild.eos_ai.hardware_gate import HardwareGenerationGate
 from ebuild.eos_ai.hardware_verifier import HardwareReceiptVerifier
+
+if sys.platform == "win32":
+    import _winapi
 
 SYNTHETIC_PRODUCT_ID = "synthetic:validation-fixture"
 SYNTHETIC_COMMIT = "0123456789abcdef0123456789abcdef01234567"
@@ -419,6 +423,21 @@ def test_intermediate_evidence_directory_symlink_denies(synthetic_contract):
     moved_dir = synthetic_contract.root / "moved-evidence"
     evidence_dir.rename(moved_dir)
     evidence_dir.symlink_to(moved_dir, target_is_directory=True)
+
+    result = HardwareReceiptVerifier().verify(synthetic_contract.request)
+
+    assert result.authorized is False
+    assert "EVIDENCE_UNREADABLE" in result.denial_codes
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="directory junctions are Windows-only")
+def test_intermediate_evidence_directory_junction_denies(synthetic_contract):
+    # A junction is the link any Windows user can create without the
+    # symlink privilege, so it must be refused like a directory symlink.
+    evidence_dir = synthetic_contract.bundle_path.parent / "evidence"
+    moved_dir = synthetic_contract.root / "moved-evidence"
+    evidence_dir.rename(moved_dir)
+    _winapi.CreateJunction(str(moved_dir), str(evidence_dir))
 
     result = HardwareReceiptVerifier().verify(synthetic_contract.request)
 
