@@ -105,6 +105,20 @@ static void test_policy_allow_deny(void)
     PASS();
 }
 
+static void test_policy_later_rule_replaces_earlier(void)
+{
+    TEST(policy_later_rule_replaces_earlier);
+    eni_policy_engine_t pol;
+    eni_policy_init(&pol);
+    /* the services add the allow list first and then the deny list */
+    eni_policy_add_rule(&pol, "system.shutdown", ENI_POLICY_ALLOW, ENI_ACTION_SAFE);
+    eni_policy_add_rule(&pol, "system.shutdown", ENI_POLICY_DENY, ENI_ACTION_RESTRICTED);
+
+    if (eni_policy_evaluate(&pol, "system.shutdown") != ENI_POLICY_DENY) { FAIL("later deny ignored"); return; }
+    if (pol.count != 1) { FAIL("duplicate rule kept"); return; }
+    PASS();
+}
+
 static eni_status_t dummy_tool_exec(const eni_tool_call_t *call, eni_tool_result_t *result)
 {
     (void)call;
@@ -171,6 +185,7 @@ int main(void)
     test_event_set_raw();
     test_event_type_mismatch();
     test_policy_allow_deny();
+    test_policy_later_rule_replaces_earlier();
     test_tool_registry();
     test_config_defaults();
     test_status_strings();
