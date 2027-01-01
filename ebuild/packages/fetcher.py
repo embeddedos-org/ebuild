@@ -304,6 +304,10 @@ class PackageFetcher:
         on hid the archive extension from _extract() and put '?' in a file
         name, which Windows rejects. The download still uses the full URL.
 
+        A URL whose last path segment names no archive but an earlier
+        segment does -- SourceForge's ``.../foo-1.0.tar.gz/download`` -- is
+        named from that segment, for the same reason as the query form below.
+
         A URL whose path names no archive but whose query does -- the
         ``/download?file=foo.tar.gz`` form -- is named from the query, so
         _extract() still sees a format it supports instead of rejecting
@@ -321,9 +325,18 @@ class PackageFetcher:
         except ValueError:
             return ""
 
-        name = self._safe_name(parts.path.rstrip("/").split("/")[-1])
+        segments = parts.path.rstrip("/").split("/")
+        name = self._safe_name(segments[-1])
         if self._archive_suffix(name):
             return name
+
+        # SourceForge's form, ``.../files/foo-1.0.tar.gz/download``, names
+        # the archive in an earlier path segment: the last one is a fixed
+        # word that is not a file name at all.
+        for segment in reversed(segments[:-1]):
+            candidate = self._safe_name(segment)
+            if self._archive_suffix(candidate):
+                return candidate
 
         for _key, value in urllib.parse.parse_qsl(parts.query):
             candidate = self._safe_name(value.rstrip("/").split("/")[-1])

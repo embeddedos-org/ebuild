@@ -241,6 +241,26 @@ def test_an_archive_named_only_by_the_query_is_still_extracted(tmp_path, fake_do
     assert marker_in(tmp_path / "src") == url
 
 
+def test_an_archive_named_before_a_trailing_download_segment_is_extracted(
+    tmp_path, fake_download
+):
+    """Regression: SourceForge URLs end in ``/download`` after the file
+    name, ``.../files/foo-1.0.tar.gz/download``. Only the last path segment
+    was read, so the archive was cached as ``download`` and _extract()
+    rejected it as an unsupported format."""
+    url = (
+        "https://sourceforge.net/projects/littlefs/files/"
+        "littlefs-2.9.3.tar.gz/download"
+    )
+    fetcher = PackageFetcher(tmp_path / "dl")
+    recipe = make_recipe("littlefs", url=url)
+
+    assert fetcher._archive_path(recipe).name == "littlefs-2.9.3.tar.gz"
+
+    fetcher.fetch(recipe, tmp_path / "src")
+    assert marker_in(tmp_path / "src") == url
+
+
 def test_a_url_that_does_not_parse_is_a_FetchError(tmp_path, fake_download):
     """Regression (review of #200): urlsplit() raises ValueError on an
     unmatched '[' in the authority. That call runs ahead of _download()'s
