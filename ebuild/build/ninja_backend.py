@@ -278,6 +278,12 @@ class NinjaBackend:
         static_lib_counts = Counter(
             t.name for t in self.config.targets if t.target_type == "static_library"
         )
+        # An archive is never linked on its own, so the packages a static
+        # library `uses` have to be linked into whatever links the archive.
+        static_lib_uses: Dict[str, List[str]] = {}
+        for t in self.config.targets:
+            if t.target_type == "static_library":
+                static_lib_uses.setdefault(t.name, []).extend(t.uses)
 
         for target in self.config.targets:
             cflags = self._resolve_target_cflags(target)
@@ -298,7 +304,12 @@ class NinjaBackend:
                 ldflags = toolchain_ldflags + list(target.ldflags)
                 libs = []
                 dep_archives = []
-                for pkg_name in target.uses:
+                # Not deduplicated: dropping a repeat could move a library
+                # ahead of one that needs it, and a repeated -l is harmless.
+                link_packages = list(target.uses)
+                for dep_name in target.depends:
+                    link_packages.extend(static_lib_uses.get(dep_name, []))
+                for pkg_name in link_packages:
                     pkg = self.package_paths.get(pkg_name)
                     if pkg:
                         for lib_dir in pkg.lib_dirs:
