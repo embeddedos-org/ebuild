@@ -320,7 +320,10 @@ class KiCadParser:
             return result
 
         try:
-            content = path.read_text(encoding="utf-8", errors="replace")
+            # utf-8-sig drops a leading byte order mark. Editors and tools
+            # that save UTF-8 with a BOM put U+FEFF before "(kicad_sch",
+            # which the S-expression reader took for an atom.
+            content = path.read_text(encoding="utf-8-sig", errors="replace")
         except OSError as e:
             result.errors.append(f"Failed to read file: {e}")
             return result
