@@ -179,7 +179,10 @@ class EZip(ttk.Frame):
         if not files:
             return
         try:
-            with zipfile.ZipFile(self._archive_path, "a") as zf:
+            # Compressed like Create Zip; zipfile stores files as they are
+            # unless it is told a method.
+            with zipfile.ZipFile(self._archive_path, "a",
+                                 zipfile.ZIP_DEFLATED) as zf:
                 for f in files:
                     zf.write(f, os.path.basename(f))
             self._open_archive_file(self._archive_path)

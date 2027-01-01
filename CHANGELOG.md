@@ -22,6 +22,11 @@
   `cjson` (v1.7.18), `nanopb` (v0.4.9.1), `lvgl` (v9.2.2), `tinyusb` (v0.18.0), and `unity` (v2.6.1).
 
 ### Fixed
+- **eZip compresses the files that Add Files puts in a ZIP (EoSuite).** Add
+  Files opened the archive without a compression method, so the added files
+  were stored at full size while Create Zip compressed the same files. Add
+  Files now uses the same method as Create Zip
+  (`layers/eosuite/gui/apps/ezip.py`).
 - **eConverter turns a JPEG into a PDF without Pillow (EoSuite).** Without
   Pillow, Image → PDF fell back to a built-in converter that called a method
   the class never had, so a JPEG gave "Error: 'EConverter' object has no
