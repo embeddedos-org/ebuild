@@ -1500,14 +1500,30 @@ def install(log: Logger, config_path: str, build_dir: str) -> None:
         raise SystemExit(1)
 
 
-def _no_recipe_message(name: str, registry) -> str:
+def _no_recipe_message(name: str, registry, version: Optional[str] = None) -> str:
     """Say what is available, and what the developer probably meant.
 
     "No recipe found" on its own leaves them guessing at the spelling, at
     whether the package exists under another name, and at where recipes even
     come from.
+
+    When the package exists and only the requested *version* does not, the
+    message names the versions there are. Without this, ``ebuild add zlib
+    --version 1.3`` answered "No recipe for 'zlib'. Did you mean: zlib?".
     """
     import difflib
+
+    if version:
+        try:
+            versions = [r.version for r in registry.list_all_versions(name)]
+        except Exception:
+            versions = []
+        if versions:
+            return "\n".join([
+                f"No recipe for '{name}' version '{version}'.",
+                "  Available versions: " + ", ".join(versions),
+                f"  To add it anyway: ebuild add {name} --version {version} --force",
+            ])
 
     try:
         available = sorted({r.name for r in registry.list_packages()})
@@ -1564,7 +1580,7 @@ def add_package(log: Logger, package_name: str, pkg_version: Optional[str],
             # Writing an entry that cannot resolve trades one clear error now
             # for a confusing one at build time, in a file the developer has
             # since committed.
-            log.error(_no_recipe_message(package_name, registry))
+            log.error(_no_recipe_message(package_name, registry, pkg_version))
             raise SystemExit(1)
         else:
             log.warning(
