@@ -75,3 +75,74 @@ def test_resolve_runner_args_null_safety():
     )
     assert res == []
 
+
+
+class _ConfigWithStringArgs:
+    system_config = {"test_args": r"--config C:\boards\f4.cfg --port COM3"}
+
+
+@pytest.mark.parametrize(
+    "use_env",
+    [True, False],
+    ids=["environment", "config-string"],
+)
+def test_resolve_runner_args_keeps_windows_backslashes(monkeypatch, use_env):
+    """A Windows path in runner args must reach the tool unchanged.
+
+    POSIX shlex read each backslash as an escape and dropped it, so
+    C:\\boards\\f4.cfg became C:boardsf4.cfg.
+    """
+    import ebuild.cli.commands as commands
+
+    text = r"--config C:\boards\f4.cfg --port COM3"
+    if use_env:
+        monkeypatch.setenv("TEST_ENV_KEY", text)
+    else:
+        monkeypatch.delenv("TEST_ENV_KEY", raising=False)
+    monkeypatch.setattr(commands.os, "name", "nt")
+
+    res = _resolve_runner_args(
+        cli_args=(),
+        env_key="TEST_ENV_KEY",
+        cfg_loader=lambda: _ConfigWithStringArgs(),
+        config_section="system_config",
+        config_key="test_args",
+        log=DummyLogger(),
+    )
+    assert res == ["--config", r"C:\boards\f4.cfg", "--port", "COM3"]
+
+
+def test_resolve_runner_args_quotes_still_group_on_windows(monkeypatch):
+    import ebuild.cli.commands as commands
+
+    monkeypatch.setenv(
+        "TEST_ENV_KEY", r'-f "C:\Program Files\cfg\f4.cfg" -c "adapter speed 4000"'
+    )
+    monkeypatch.setattr(commands.os, "name", "nt")
+
+    res = _resolve_runner_args(
+        cli_args=(),
+        env_key="TEST_ENV_KEY",
+        cfg_loader=lambda: None,
+        config_section="system_config",
+        config_key="test_args",
+        log=DummyLogger(),
+    )
+    assert res == ["-f", r"C:\Program Files\cfg\f4.cfg", "-c", "adapter speed 4000"]
+
+
+def test_resolve_runner_args_posix_escapes_unchanged(monkeypatch):
+    import ebuild.cli.commands as commands
+
+    monkeypatch.setenv("TEST_ENV_KEY", r"--name my\ board")
+    monkeypatch.setattr(commands.os, "name", "posix")
+
+    res = _resolve_runner_args(
+        cli_args=(),
+        env_key="TEST_ENV_KEY",
+        cfg_loader=lambda: None,
+        config_section="system_config",
+        config_key="test_args",
+        log=DummyLogger(),
+    )
+    assert res == ["--name", "my board"]

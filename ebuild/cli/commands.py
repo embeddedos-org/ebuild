@@ -57,6 +57,22 @@ _find_recipe_dirs = find_recipe_dirs
 _RUNNER_ARGS_CONFIG_KEY = "runner_args"
 
 
+def _split_runner_args(text: str) -> list[str]:
+    """Split a runner-args string the way the user's shell would.
+
+    POSIX shlex treats a backslash as an escape, which on Windows turned
+    ``--config C:\\boards\\f4.cfg`` into ``C:boardsf4.cfg``. On Windows a
+    backslash is a path separator, so it is kept literally there; quotes still
+    group words on every platform.
+    """
+    lexer = shlex.shlex(text, posix=True)
+    lexer.whitespace_split = True
+    lexer.commenters = ""
+    if os.name == "nt":
+        lexer.escape = ""
+    return list(lexer)
+
+
 def _resolve_runner_args(
     cli_args: tuple,
     env_key: str,
@@ -96,7 +112,7 @@ def _resolve_runner_args(
     # Environment variable
     env_args = os.environ.get(env_key)
     if env_args and env_args.strip():
-        args_list = shlex.split(env_args.strip())
+        args_list = _split_runner_args(env_args.strip())
         log.debug(f"Loaded runner args from environment ({env_key}): {args_list}")
         return args_list
 
@@ -114,7 +130,7 @@ def _resolve_runner_args(
                 log.debug(f"Loaded runner args from config: {args_list}")
             return args_list
         elif isinstance(config_args, str):
-            args_list = shlex.split(config_args)
+            args_list = _split_runner_args(config_args)
             if args_list:
                 log.debug(f"Loaded runner args from config: {args_list}")
             return args_list
