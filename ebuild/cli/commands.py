@@ -2314,9 +2314,11 @@ def new(log: Logger, project_name: str, template_name: str, board_name: str,
     src_dir = project_dir / "src"
     src_dir.mkdir(parents=True)
 
-    # Template variable substitution
+    # Template variable substitution. The argument may be a path
+    # (``ebuild new ~/work/blink``); the project is named after its last
+    # component, because the whole path is not a valid target or file name.
     replacements = {
-        "{{PROJECT_NAME}}": project_name,
+        "{{PROJECT_NAME}}": project_dir.name,
         "{{BOARD_NAME}}": board_name,
         "{{ARCH}}": board_info["arch"],
         "{{CORE}}": board_info["core"],
@@ -2348,7 +2350,7 @@ def new(log: Logger, project_name: str, template_name: str, board_name: str,
 
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_text(content, encoding="utf-8")
-        log.success(f"  {output_path.relative_to(parent)}")
+        log.success(f"  {output_path.relative_to(project_dir.parent)}")
 
     log.success(f"\nProject created: {project_dir}")
     log.info("\nNext steps:")
