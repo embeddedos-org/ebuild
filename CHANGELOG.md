@@ -28,6 +28,17 @@
   or not. On macOS the game now also takes button 2 and Control-click as the
   flag click. Windows and Linux are unchanged
   (`layers/eosuite/gui/apps/minesweeper.py`).
+- **`ebuild system` reports what it really made.** It warns that `raw` and
+  `qcow2` images are created blank, rejects a non-positive `--size` for `raw`,
+  `qcow2` and `ext4` images, and leaves no file behind when `mkfs.ext4` is
+  missing or cannot be started.
+- **Packages installed into a rootfs keep their file modes** on hosts that have
+  them, so programs stay executable (`ebuild/system/rootfs.py`).
+- **Build profiles with an empty or wrongly typed `packages`, `exclude` or
+  `variables` key raise `ProfileError`** instead of crashing or splitting a
+  string into characters (`ebuild/packages/profiles.py`).
+- **An empty node no longer crashes the KiCad parser**, and a schematic that
+  falls back to text analysis keeps its path in `source_files`.
 - **`toolchain.compiler` selects the compiler again when `toolchain.target` is set.**
   Since `target:` was honoured (#171), a config that named a target ran `gcc`
   whatever `compiler:` said, so `{target: host, compiler: clang}` built with

@@ -141,6 +141,17 @@ def load_profile(profile_path: str | Path) -> BuildProfile:
     if not isinstance(raw, dict):
         raise ProfileError(f"Invalid profile format in {profile_path}")
 
+    # An empty key is None, and a bare string would be split into a set of its
+    # characters; both are mistakes in the file.
+    for key in ("packages", "exclude"):
+        names = raw.get(key, [])
+        if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+            raise ProfileError(
+                f"'{key}' must be a list of package names in {profile_path}"
+            )
+    if not isinstance(raw.get("variables", {}), dict):
+        raise ProfileError(f"'variables' must be a mapping in {profile_path}")
+
     profile = BuildProfile(
         name=raw.get("profile", raw.get("name", "")),
         description=raw.get("description", ""),

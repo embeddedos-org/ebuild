@@ -162,18 +162,23 @@ def test_load_profile_reads_non_ascii_text(tmp_path):
     assert load_profile(path).description == "à la carte — ✓"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    raises=TypeError,
-    reason="Known defect: an empty 'packages:'/'exclude:' key loads as None and "
-    "validate() crashes with TypeError. Expected fix: ProfileError. If the fix "
-    "instead treats the empty key as [], replace this test with one asserting that.",
-)
 @pytest.mark.parametrize("key", ["packages", "exclude"])
 def test_load_profile_with_null_list_raises_profile_error(tmp_path, key):
     path = _write(tmp_path / "p.yaml", f"profile: p\n{key}:\n")
 
     with pytest.raises(ProfileError):
+        load_profile(path)
+
+
+@pytest.mark.parametrize("body", [
+    "packages: core", "exclude: core", "variables: [a]",
+    "packages: [1]", "exclude: [{a: b}]",
+])
+def test_load_profile_with_wrongly_typed_key_raises_profile_error(tmp_path, body):
+    # A bare string would otherwise load as the set {'c', 'o', 'r', 'e'}.
+    path = _write(tmp_path / "p.yaml", f"profile: p\n{body}\n")
+
+    with pytest.raises(ProfileError, match="must be"):
         load_profile(path)
 
 
