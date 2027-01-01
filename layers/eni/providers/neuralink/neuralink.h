@@ -92,7 +92,10 @@ int  eni_neuralink_decode_intent(const eni_nl_packet_t *pkt,
 int  eni_neuralink_get_status(eni_nl_status_t *status);
 eni_nl_state_t eni_neuralink_get_state(void);
 
-/* Provider registration — integrates with ENI provider framework */
+/* Provider registration — integrates with ENI provider framework.
+ * The provider's init takes an optional eni_nl_config_t: without one it keeps
+ * a device the application has already initialised, or else uses the
+ * defaults. Its start connects the device if it is not connected yet. */
 const eni_provider_ops_t *eni_neuralink_get_provider(void);
 
 #ifdef __cplusplus

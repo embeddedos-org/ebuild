@@ -194,8 +194,19 @@ eni_nl_state_t eni_neuralink_get_state(void) {
 }
 
 /* Provider integration - register as ENI provider */
+/* config is an eni_nl_config_t. Without one, a device the application has
+   already set up is kept, and an uninitialised one gets the defaults. */
 static eni_status_t nl_prov_init(eni_provider_t *prov, const void *config) {
-    (void)prov; (void)config; return ENI_OK;
+    (void)prov;
+    if (config)
+        return eni_neuralink_init((const eni_nl_config_t *)config) == 0
+                   ? ENI_OK : ENI_ERR_INVALID;
+    if (!g_nl.initialized) {
+        eni_nl_config_t defaults;
+        memset(&defaults, 0, sizeof(defaults));
+        if (eni_neuralink_init(&defaults) != 0) return ENI_ERR_INVALID;
+    }
+    return ENI_OK;
 }
 static eni_status_t nl_prov_poll(eni_provider_t *prov, eni_event_t *ev) {
     (void)prov;
@@ -208,7 +219,12 @@ static eni_status_t nl_prov_poll(eni_provider_t *prov, eni_event_t *ev) {
     ev->timestamp.nsec = (uint32_t)((pkt.timestamp_us % 1000000) * 1000);
     return ENI_OK;
 }
-static eni_status_t nl_prov_start(eni_provider_t *prov) { (void)prov; return ENI_OK; }
+static eni_status_t nl_prov_start(eni_provider_t *prov) {
+    (void)prov;
+    if (g_nl.state != ENI_NL_STATE_DISCONNECTED) return ENI_OK;
+    return eni_neuralink_connect(g_nl.cfg.device_addr[0] ? g_nl.cfg.device_addr : NULL) == 0
+               ? ENI_OK : ENI_ERR_CONNECT;
+}
 static eni_status_t nl_prov_stop(eni_provider_t *prov) { (void)prov; return ENI_OK; }
 static void nl_prov_shutdown(eni_provider_t *prov) { (void)prov; eni_neuralink_deinit(); }
 static const eni_provider_ops_t g_nl_provider = {
