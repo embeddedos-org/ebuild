@@ -279,6 +279,25 @@ def test_jpeg_cut_off_before_the_picture_is_reported(conv, tmp_path):
     assert sorted(p.name for p in tmp_path.iterdir()) == ["photo.jpg"]
 
 
+def test_scan_marker_inside_a_comment_is_not_a_picture(conv, tmp_path):
+    jpeg = _jpeg()
+    # The scan is replaced by a comment that happens to hold its marker bytes.
+    note = b"note \xff\xda note"
+    comment = b"\xff\xfe" + (len(note) + 2).to_bytes(2, "big") + note
+    _convert(conv, _picture(
+        tmp_path, jpeg[:jpeg.index(b"\xff\xda")] + comment + b"\xff\xd9"))
+    assert "Error: the JPEG file has no picture data" in conv.preview.text
+    assert sorted(p.name for p in tmp_path.iterdir()) == ["photo.jpg"]
+
+
+@pytest.mark.parametrize("name", ["photo.jfif", "photo.jpe"])
+def test_jpeg_with_another_extension(conv, tmp_path, name):
+    jpeg = _jpeg()
+    _convert(conv, _picture(tmp_path, jpeg, name))
+    _dictionary, data = _image((tmp_path / "photo.pdf").read_bytes())
+    assert data == jpeg
+
+
 def test_existing_part_file_is_left_alone(conv, tmp_path):
     mine = tmp_path / "photo.pdf.part"
     mine.write_bytes(b"an unfinished download")

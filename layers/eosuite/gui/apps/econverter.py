@@ -240,7 +240,7 @@ class EConverter(ttk.Frame):
                 with open(self._source_path, "rb") as f:
                     img_data = f.read()
                 ext = os.path.splitext(self._source_path)[1].lower()
-                if ext in (".jpg", ".jpeg"):
+                if ext in (".jpg", ".jpeg", ".jpe", ".jfif"):
                     width, height = self._embed_jpeg_pdf(img_data, out)
                     self._log(f"✅ Image → PDF: {out}")
                     self._log(f"   Size: {width}×{height}")
@@ -258,6 +258,7 @@ class EConverter(ttk.Frame):
         if data[:2] != b"\xff\xd8":
             raise ValueError("the file is not a JPEG image")
         pos = 2
+        size = None
         while pos + 4 <= len(data):
             if data[pos] != 0xFF:
                 break
@@ -268,7 +269,9 @@ class EConverter(ttk.Frame):
             if marker == 0x01 or 0xD0 <= marker <= 0xD8:  # markers without a length
                 pos += 2
                 continue
-            if marker in (0xD9, 0xDA):  # end of image, or the scan data begins
+            if marker == 0xDA and size:  # the picture itself begins here
+                return size
+            if marker in (0xD9, 0xDA):  # end of image, or a scan without a frame
                 break
             length = int.from_bytes(data[pos + 2:pos + 4], "big")
             if length < 2:
@@ -283,11 +286,10 @@ class EConverter(ttk.Frame):
                 width = int.from_bytes(frame[3:5], "big")
                 if not width or not height or frame[5] not in (1, 3, 4):
                     raise ValueError("the built-in converter cannot read this kind of JPEG")
-                # The picture itself begins at a start-of-scan marker.
-                if b"\xff\xda" not in data[pos:]:
-                    raise ValueError("the JPEG file has no picture data")
-                return width, height, frame[5]
+                size = (width, height, frame[5])
             pos += 2 + length
+        if size:
+            raise ValueError("the JPEG file has no picture data")
         raise ValueError("no image size found in the JPEG file")
 
     def _embed_jpeg_pdf(self, img_data, output_path):
