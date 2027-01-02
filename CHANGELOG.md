@@ -44,6 +44,14 @@
   so `compiler: g++` does not compile the project's `.c` sources as C++. The
   "not found on PATH" check applies to the resolved compiler, so a target
   whose driver is not installed still fails with that existing error.
+- **The README of an `ebuild new` project no longer gives build commands
+  that cannot work.** The `bare-metal` README offered `cmake -B build
+  -DEOS_PRODUCT=iot` as a second way to build, but the new project has no
+  `CMakeLists.txt`, so CMake stopped at once. The `linux-app` README offered
+  a `gcc` line that names only `src/main.c`, so the EoS HAL calls in it were
+  undefined at link time. Both READMEs now give `ebuild build` only
+  (`ebuild/templates/bare-metal/README.md.template`,
+  `ebuild/templates/linux-app/README.md.template`).
 - **KiCad nets named `SCLK` are reported as an SPI clock.** In
   `KiCadParser.infer_peripheral_connections()` the I2C_SCL pattern `scl`
   was checked first and matched inside `SCLK`, so `SPI_SCLK`, `SCLK` and
