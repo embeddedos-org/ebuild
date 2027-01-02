@@ -12,7 +12,7 @@ Generates validated YAML configs for:
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Dict
+from typing import Dict, Tuple
 
 import yaml
 
@@ -37,6 +37,15 @@ def _flash_base_for(profile: "HardwareProfile") -> str:
         if key.startswith(prefix) or family.startswith(prefix):
             return base
     return "0x08000000"
+
+
+def _boot_region_sizes(flash: int) -> Tuple[int, int, int, int]:
+    """Return the (stage0, stage1, bootctl, slot) sizes for a flash size."""
+    stage0_size = max(8 * 1024, min(16 * 1024, flash // 32))
+    stage1_size = min(64 * 1024, flash // 8)
+    bootctl_size = 4096
+    slot_size = (flash - stage0_size - stage1_size - bootctl_size * 2) // 2
+    return stage0_size, stage1_size, bootctl_size, slot_size
 
 
 class EosConfigGenerator:
@@ -87,10 +96,17 @@ class EosConfigGenerator:
     def generate_boot_yaml(self, profile: HardwareProfile) -> Path:
         """Generate eboot-compatible boot configuration."""
         flash = profile.flash_size or 1024 * 1024
-        stage0_size = max(8 * 1024, min(16 * 1024, flash // 32))
-        stage1_size = min(64 * 1024, flash // 8)
-        bootctl_size = 4096
-        slot_size = (flash - stage0_size - stage1_size - bootctl_size * 2) // 2
+        stage0_size, stage1_size, bootctl_size, slot_size = _boot_region_sizes(flash)
+        if slot_size <= 0:
+            # stage1 grows with flash, so search for the smallest size that fits.
+            min_flash = max(flash, 1)
+            while _boot_region_sizes(min_flash)[3] <= 0:
+                min_flash += 1
+            raise ValueError(
+                f"Flash size {flash} bytes is too small for the eboot A/B layout: "
+                f"stage0, stage1 and two boot-control blocks leave no room for two "
+                f"image slots (minimum {min_flash} bytes)"
+            )
 
         boot = {
             "boot": {
