@@ -91,8 +91,20 @@ class NinjaBackend:
     def generate(self) -> None:
         """Generate build.ninja and compile_commands.json."""
         self.build_dir.mkdir(parents=True, exist_ok=True)
-        self._write_ninja()
-        self._write_compile_commands()
+        # Each target's flags and object paths feed both outputs. Building
+        # every object Path and checking it for collisions dominated
+        # generation time, so it is done once here rather than per writer.
+        # A colliding source still raises ConfigError before either file is
+        # written, as it did from inside _write_ninja(). Both writers only
+        # use str() of each object path, so the strings are kept rather
+        # than every target's Path objects at once.
+        resolved = [
+            (target, self._resolve_target_cflags(target),
+             [str(obj) for obj in self._target_object_paths(target)])
+            for target in self.config.targets
+        ]
+        self._write_ninja(resolved)
+        self._write_compile_commands(resolved)
 
     def _get_toolchain_cflags(self) -> List[str]:
         """Return toolchain-level cflags including sysroot.
@@ -223,8 +235,13 @@ class NinjaBackend:
             )
         return objects
 
-    def _write_ninja(self) -> None:
-        """Write the build.ninja file."""
+    def _write_ninja(self, resolved) -> None:
+        """Write the build.ninja file.
+
+        Args:
+            resolved: ``(target, cflags, object_paths)`` per target, in
+                config order, as generate() computes them.
+        """
         ninja_path = self.build_dir / "build.ninja"
         # Invoke recreate_archive.py by absolute path so Ninja does not need
         # `ebuild` on sys.path (cwd/PYTHONPATH checkouts, not only installs).
@@ -279,12 +296,11 @@ class NinjaBackend:
             t.name for t in self.config.targets if t.target_type == "static_library"
         )
 
-        for target in self.config.targets:
-            cflags = self._resolve_target_cflags(target)
+        for target, cflags, object_paths in resolved:
             cflags_line = f"  cflags = {' '.join(cflags)}" if cflags else None
 
             obj_files = []
-            for src, obj_path in zip(target.sources, self._target_object_paths(target)):
+            for src, obj_path in zip(target.sources, object_paths):
                 obj = escape_ninja_path(obj_path)
                 obj_files.append(obj)
                 lines.append(
@@ -362,16 +378,19 @@ class NinjaBackend:
 
         ninja_path.write_text("\n".join(lines), encoding="utf-8")
 
-    def _write_compile_commands(self) -> None:
-        """Write compile_commands.json for IDE integration."""
+    def _write_compile_commands(self, resolved) -> None:
+        """Write compile_commands.json for IDE integration.
+
+        Args:
+            resolved: ``(target, cflags, object_paths)`` per target, as for
+                _write_ninja().
+        """
         commands = []
         source_dir = str(self.config.source_dir.resolve())
 
-        for target in self.config.targets:
-            cflags = self._resolve_target_cflags(target)
-
+        for target, cflags, object_paths in resolved:
             flags_str = f" {' '.join(cflags)}" if cflags else ""
-            for src, obj in zip(target.sources, self._target_object_paths(target)):
+            for src, obj in zip(target.sources, object_paths):
                 # A source shared by two targets yields two entries, which the
                 # compilation database format allows. The -o keeps them
                 # distinguishable, and matches what ninja actually runs.
