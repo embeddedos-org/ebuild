@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Optional
 
 from ebuild.cli.logger import Logger
+from ebuild.system.rootfs import STICKY_DIRS, TARGET_STICKY_DIR_MODE
 
 IS_WINDOWS = sys.platform == "win32"
 IS_MACOS = sys.platform == "darwin"
@@ -96,7 +97,8 @@ def _target_member(
     if not IS_WINDOWS:
         return member
     if member.isdir():
-        member.mode = 0o755
+        dirname = member.name[2:] if member.name.startswith("./") else member.name
+        member.mode = TARGET_STICKY_DIR_MODE if dirname in STICKY_DIRS else 0o755
         return member
     # arcname is ".", so names arrive as "./etc/init.d/rcS". Strip exactly
     # that prefix: lstrip("./") strips *characters*, so "./.bin/data"
